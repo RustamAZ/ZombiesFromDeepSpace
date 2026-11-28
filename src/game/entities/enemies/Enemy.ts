@@ -1,6 +1,5 @@
 import type { AbstractMesh, Vector3 } from '@babylonjs/core';
 import type { VoxelMaterialType } from '../voxel/VoxelImpact';
-import type { NavigationFrameStats } from '../../navigation/NavigationFrameStats';
 
 export type EnemyState = 'idle'|'chase'|'investigate'|'windup'|'recovery'|'dead';
 export interface EnemyConfig {
@@ -28,6 +27,5 @@ export abstract class Enemy {
   abstract get position(): Readonly<Vector3>;
   abstract get aimPoint(): Vector3;
   abstract ownsMesh(mesh: AbstractMesh): boolean;
-  abstract get debug(): { position:Vector3; route:readonly Vector3[]; lastSeen?:Vector3; strikePoint?:Vector3 };
-  abstract update(dt: number, target: EnemyTarget, stats?:NavigationFrameStats, animate?:boolean): void;
+  abstract update(dt: number, target: EnemyTarget, animate?:boolean): void;
 }

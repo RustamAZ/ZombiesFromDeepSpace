@@ -19,8 +19,7 @@ export class CubeTurret extends Turret {
   private levelIndex=0;
   constructor(private readonly scene: Scene, readonly visual: CubeTurretVisual,
     private readonly projectiles: ProjectileSystem, private readonly enemies: () => readonly Enemy[],
-    readonly config=cubeTurretConfig, private readonly onShot:()=>void = () => {},
-    private readonly onSightRay?:()=>void) {
+    readonly config=cubeTurretConfig, private readonly onShot:()=>void = () => {}) {
     super(); this.currentHealth=config.maxHealth; this.currentAmmo=config.startingAmmo;
     this.applyLevelVisual();
   }
@@ -122,7 +121,6 @@ export class CubeTurret extends Turret {
   private canSee(enemy: Enemy): boolean {
     const origin=this.visual.muzzle.getAbsolutePosition(), delta=enemy.aimPoint.subtract(origin), distance=delta.length();
     if (distance<0.001) return true;
-    this.onSightRay?.();
     const hit=this.scene.pickWithRay(new Ray(origin,delta.scale(1/distance),distance),mesh=>mesh.isPickable && mesh.checkCollisions && mesh.isEnabled());
     return !hit?.hit || (hit.pickedMesh!==null && enemy.ownsMesh(hit.pickedMesh));
   }

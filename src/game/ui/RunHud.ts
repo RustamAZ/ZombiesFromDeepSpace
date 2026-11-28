@@ -6,7 +6,6 @@ import type { EnemyWaveController } from '../waves/EnemyWaveController';
 import { texts } from './texts';
 import { levelTexts } from './levelTexts';
 import type { LevelScenario } from '../levels/scenarios/LevelScenario';
-import type { NavigationFrameReport } from '../navigation/NavigationFrameStats';
 
 type HealthMeter={track:HTMLDivElement;fill:HTMLDivElement;value:HTMLSpanElement};
 
@@ -23,10 +22,7 @@ export class RunHud {
   private readonly centerMain: HTMLDivElement;
   private readonly objective=document.createElement('p');
   private readonly tasks=document.createElement('ul');
-  private readonly living=document.createElement('div');
-  private lastLiving=0;
   private readonly dropHint=document.createElement('div');
-  private navigationFrame?:HTMLDivElement;
   constructor() {
     this.root=document.createElement('div'); this.root.className='run-hud';
     this.player=this.createMeter(texts.player,'player');
@@ -36,9 +32,7 @@ export class RunHud {
     objective.textContent=texts.objective;
     this.root.append(objective);
     this.tasks.className='run-hud__tasks';
-    this.living.className='run-hud__living';
-    this.living.textContent=texts.livingEnemies(0);
-    this.root.append(this.tasks,this.living);
+    this.root.append(this.tasks);
     this.wallet=document.createElement('div'); this.wallet.className='run-wallet';
     const coin=document.createElement('span'); coin.className='run-wallet__coin';
     coin.setAttribute('aria-hidden','true');
@@ -72,10 +66,6 @@ export class RunHud {
     this.gold.textContent=`${texts.coins}: ${run.coins}`;
     this.experience.textContent=`${texts.experience}: ${profile.experience}`;
     const s=waves.status;
-    if(s.alive!==this.lastLiving) {
-      this.living.textContent=texts.livingEnemies(s.alive);
-      this.lastLiving=s.alive;
-    }
     const counting=s.phase==='preparation' || s.phase==='intermission';
     const cleaning=s.phase==='objectives';
     const complete=s.phase==='complete';
@@ -88,14 +78,6 @@ export class RunHud {
       ? String(Math.ceil(s.secondsRemaining)) : cleaning ? levelTexts.tasks : complete ? levelTexts.victory : '';
   }
   showDropHint(show:boolean):void { this.dropHint.hidden=!show; }
-  showNavigationFrame(report:NavigationFrameReport):void {
-    if(!this.navigationFrame) {
-      this.navigationFrame=document.createElement('div');
-      this.navigationFrame.className='run-hud__nav-stats';
-      this.root.append(this.navigationFrame);
-    }
-    this.navigationFrame.textContent=texts.navigationFrame(report);
-  }
   dispose(): void { this.root.remove(); this.wallet.remove(); this.wave.remove(); this.center.remove(); this.dropHint.remove(); }
   private createMeter(label:string,kind:string):HealthMeter {
     const root=document.createElement('div'); root.className=`health-meter health-meter--${kind}`;

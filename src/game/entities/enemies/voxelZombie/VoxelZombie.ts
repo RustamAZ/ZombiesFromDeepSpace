@@ -1,4 +1,4 @@
-import { type AbstractMesh, Color3, Mesh, MeshBuilder, Ray, Scene, StandardMaterial, TransformNode, Vector3, VertexData } from '@babylonjs/core';
+import { type AbstractMesh, Color3, type Mesh, MeshBuilder, Ray, Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core';
 import { Enemy, type EnemyTarget } from '../Enemy';
 import { EnemyController } from '../EnemyController';
 import { VoxelModel } from '../../voxel/VoxelModel';
@@ -7,8 +7,6 @@ import type { VoxVoxel } from '../../voxel/VoxAsset';
 import type { NavigationCell, NavigationGrid } from '../../../navigation/NavigationGrid';
 import type { PathBuildQueue } from '../../../navigation/PathBuildQueue';
 import type { CrowdIndex } from '../../../navigation/CrowdIndex';
-import type { NavigationFrameStats } from '../../../navigation/NavigationFrameStats';
-import type { ActiveMeshBreakdown } from '../../../navigation/ActiveMeshBreakdown';
 import { VoxelDamageTarget } from '../../../shooter/VoxelDamageTarget';
 import type { Impact } from '../../projectiles/Projectile';
 import { zombieConfig as cfg } from './config';
@@ -23,13 +21,9 @@ export class VoxelZombie extends Enemy {
   readonly target: VoxelDamageTarget;
   private readonly ai: EnemyController;
   private readonly priority: ZombieTargetPriority;
-  private targetRefreshIn:number;
   private readonly face: TransformNode;
   private readonly eyes: Mesh[]=[];
   private readonly eyePaint: StandardMaterial;
-  private readonly visionRoot: TransformNode;
-  private readonly visionMaterials: StandardMaterial[]=[];
-  private hearingArea?: Mesh;
   private health: number=cfg.maxHealth;
   private deathTime = -1;
   private deathCollapsed = false;
@@ -54,7 +48,6 @@ export class VoxelZombie extends Enemy {
   private readonly ownMeshes: ReadonlySet<AbstractMesh>;
   get state() { return this.ai.state; }
   get deathComplete(): boolean { return this.deathCollapsed; }
-  get debug() { return this.ai.debug; }
   get position(): Readonly<Vector3> { return this.ai.position; }
   get aimPoint(): Vector3 { return this.aimPointToRef(Vector3.Zero()); }
   aimPointToRef(out:Vector3):Vector3 {
@@ -65,14 +58,12 @@ export class VoxelZombie extends Enemy {
 
   constructor(private readonly scene: Scene, spawn: Vector3, private readonly grid: NavigationGrid, debris: VoxelDebrisController,
     private readonly obstacleBreaker: ZombieObstacleBreaker,
-    private readonly crowd:CrowdIndex, private readonly core: EnemyTarget,
-    private readonly onDefeated?: (position:Vector3)=>void,
-    private readonly getTargetContext?:(position:Vector3,player:EnemyTarget)=>TargetContext,
-    pathfinding=true, private readonly targetRefreshSeconds=0, builds?:PathBuildQueue, meshStats?:ActiveMeshBreakdown) {
+    private readonly crowd:CrowdIndex, core: EnemyTarget,
+    private readonly onDefeated: (position:Vector3)=>void,
+    private readonly getTargetContext:(position:Vector3,player:EnemyTarget)=>TargetContext,
+    builds?:PathBuildQueue) {
     super();
     this.priority=new ZombieTargetPriority(core);
-    // Spread target queries from a single spawn batch across the interval.
-    this.targetRefreshIn=targetRefreshSeconds>0 ? Math.random()*targetRefreshSeconds : 0;
     const voxels: VoxVoxel[]=[];
     for (let x=0;x<cfg.width;++x) for (let y=0;y<cfg.depth;++y) for (let z=0;z<cfg.height;++z)
       voxels.push({x,y,z,colorIndex:z<3?0:z<cfg.headStartRow?1:2});
@@ -87,12 +78,8 @@ export class VoxelZombie extends Enemy {
     this.ownMeshes=new Set<AbstractMesh>(model.getIntactMeshes());
     for (const m of this.ownMeshes) {
       m.isPickable=m.checkCollisions=true;
-      meshStats?.tag(m,'zombies');
     }
     this.face=new TransformNode('zombie-face',scene);
-    this.visionRoot=new TransformNode('zombie-vision',scene);
-    meshStats?.tag(this.face,'zombies');
-    meshStats?.tag(this.visionRoot,'zombies');
     this.eyePaint=new StandardMaterial('zombie-eyes',scene);
     for (const side of [-1,1]) {
       const eye=MeshBuilder.CreateBox('eye',{size:cfg.cell*0.8},scene);
@@ -101,16 +88,7 @@ export class VoxelZombie extends Enemy {
       eye.material=this.eyePaint; eye.isPickable=false;
       this.eyes.push(eye);
     }
-    if (cfg.showVisionDebug) {
-      this.createVisionArea(scene,'zombie-near-awareness',cfg.proximityAwarenessRadius,Math.PI*2,
-        new Color3(0.12,0.9,0.82),0.08);
-      this.createVisionArea(scene,'zombie-sight-cone',cfg.sightRange,cfg.sightAngle*Math.PI/180,
-        new Color3(1,0.76,0.18),0.1);
-      this.hearingArea=this.createVisionArea(scene,'zombie-alerted-hearing',cfg.alertedHearingRadius,Math.PI*2,
-        new Color3(0.72,0.3,1),0.065);
-      this.hearingArea.setEnabled(false);
-    }
-    this.ai=new EnemyController(spawn.clone(),grid,cfg,crowd,pathfinding,builds);
+    this.ai=new EnemyController(spawn.clone(),grid,cfg,crowd,builds);
     crowd.sync(this.ai.position);
     this.syncPose();
   }
@@ -161,24 +139,19 @@ export class VoxelZombie extends Enemy {
     });
   }
 
-  update(dt: number, player: EnemyTarget, stats?:NavigationFrameStats, animate=true): void {
-    let stamp=stats?.enemyClock() ?? 0;
+  update(dt: number, player: EnemyTarget, animate=true): void {
     if (this.state==='dead') {
       this.updateDeath(dt,animate);
-      stats?.endEnemyStage('death',stamp);
       return;
     }
-    const target=this.selectTarget(dt,player);
-    if(stats)stamp=stats.endEnemyStage('target',stamp);
+    this.priority.update(this.getTargetContext(this.ai.position,player));
+    const target=this.priority.resolve(Vector3.DistanceSquared(this.ai.position,player.feet));
     this.ai.update(dt,target,player,()=>this.canSee(this.scene,this.ownMeshes,player));
     this.crowd.sync(this.ai.position,this.ai.assaultPosition);
-    if (this.getTargetContext && this.ai.playerBlocked && target!==player) this.priority.blockedBy(player);
-    if(stats)stamp=stats.endEnemyStage('movement',stamp);
+    if (this.ai.playerBlocked && target!==player) this.priority.blockedBy(player);
     this.updateWallAttack(dt);
-    if(stats)stamp=stats.endEnemyStage('wall',stamp);
     this.updateHeadTurn(dt,target);
     this.syncPose(animate);
-    stats?.endEnemyStage('pose',stamp);
   }
 
   private updateHeadTurn(dt:number,target:EnemyTarget):void {
@@ -200,17 +173,6 @@ export class VoxelZombie extends Enemy {
     }
   }
 
-  private selectTarget(dt:number,player:EnemyTarget):EnemyTarget {
-    if (!this.getTargetContext) return this.core;
-    this.targetRefreshIn-=dt;
-    if(this.targetRefreshIn<=0) {
-      this.priority.update(this.getTargetContext(this.ai.position,player));
-      this.targetRefreshIn=this.targetRefreshSeconds>0
-        ? this.targetRefreshSeconds+(this.targetRefreshIn%this.targetRefreshSeconds) : 0;
-    }
-    return this.priority.resolve(Vector3.DistanceSquared(this.ai.position,player.feet));
-  }
-
   private takeProjectileDamage(amount: number): void {
     if (this.state==='dead') return;
     this.health=Math.max(0,this.health-amount);
@@ -229,11 +191,9 @@ export class VoxelZombie extends Enemy {
     else this.skipVisualPose();
     if (this.deathTime>0) return;
     this.face.dispose();
-    this.visionRoot.dispose();
     this.eyePaint.dispose();
-    for (const material of this.visionMaterials) material.dispose();
     this.target.model.collapseRigidBands(cfg.headStartRow,this.appliedHeadYaw);
-    this.onDefeated?.(this.ai.position.clone());
+    this.onDefeated(this.ai.position.clone());
     this.deathCollapsed = true;
   }
 
@@ -241,7 +201,6 @@ export class VoxelZombie extends Enemy {
     if(this.poseSkipped)return;
     this.poseSkipped=true;
     this.face.setEnabled(false);
-    if(cfg.showVisionDebug)this.visionRoot.setEnabled(false);
   }
 
   private syncPose(animate=true): void {
@@ -257,7 +216,6 @@ export class VoxelZombie extends Enemy {
     if(resume) {
       this.poseSkipped=false;
       this.face.setEnabled(true);
-      if(cfg.showVisionDebug)this.visionRoot.setEnabled(true);
     }
     const turning=resume || yaw!==this.lastBodyYaw, tilting=resume || lean!==this.lastLean;
     const moved=resume || !this.lastFeet.equals(feet), headTurn=this.headYaw!==this.appliedHeadYaw;
@@ -273,11 +231,6 @@ export class VoxelZombie extends Enemy {
       this.appliedHeadYaw=this.headYaw;
     }
     this.syncFace(moved,turning,tilting,headTurn);
-    if(cfg.showVisionDebug) {
-      if(moved)this.visionRoot.position.set(feet.x,feet.y+0.025,feet.z);
-      if(turning || headTurn)this.visionRoot.rotation.y=yaw+this.headYaw;
-      this.hearingArea?.setEnabled(this.ai.isAlerted);
-    }
     if(moved)this.lastFeet.copyFrom(feet);
     this.lastBodyYaw=yaw;
     this.lastLean=lean;
@@ -338,38 +291,6 @@ export class VoxelZombie extends Enemy {
     this.attackCell=undefined;
     this.wallAttackPhase='recovery';
     this.wallAttackTime=cfg.wallBreakRecovery;
-  }
-
-  private createVisionArea(scene: Scene, name: string, radius: number, angle: number,
-    color: Color3, alpha: number): Mesh {
-    const segments=Math.max(12,Math.ceil(48*angle/(Math.PI*2)));
-    const positions:number[]=[0,0,0];
-    const indices:number[]=[];
-    for (let i=0;i<=segments;++i) {
-      const direction=-angle/2+angle*i/segments;
-      positions.push(Math.sin(direction)*radius,0,Math.cos(direction)*radius);
-      if (i>0) indices.push(0,i,i+1);
-    }
-    const normals:number[]=[];
-    VertexData.ComputeNormals(positions,indices,normals);
-    const data=new VertexData();
-    data.positions=positions;
-    data.indices=indices;
-    data.normals=normals;
-    const mesh=new Mesh(name,scene);
-    data.applyToMesh(mesh);
-    mesh.parent=this.visionRoot;
-    mesh.isPickable=false;
-    mesh.renderingGroupId=1;
-    const material=new StandardMaterial(`${name}-material`,scene);
-    material.diffuseColor=color;
-    material.emissiveColor=color.scale(0.35);
-    material.specularColor=Color3.Black();
-    material.alpha=alpha;
-    material.backFaceCulling=false;
-    mesh.material=material;
-    this.visionMaterials.push(material);
-    return mesh;
   }
 
   private normalizeAngle(angle: number): number {

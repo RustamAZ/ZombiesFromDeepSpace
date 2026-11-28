@@ -27,7 +27,6 @@ class PointBuckets {
 export class CrowdIndex {
   private readonly bodies=new PointBuckets();
   private readonly reservations=new PointBuckets();
-  constructor(private readonly record?:(ms:number,candidates:number)=>void) {}
 
   sync(position:Vector3,reservation?:Vector3):void {
     this.bodies.set(position,position);
@@ -40,21 +39,16 @@ export class CrowdIndex {
   has(position:Vector3):boolean { return this.bodies.membership.has(position); }
 
   some(self:Vector3,from:Vector3,to:Vector3,radius:number,test:(p:Vector3)=>boolean,reserved=false):boolean {
-    const start=this.record ? performance.now() : 0;
     const cells=(reserved ? this.reservations : this.bodies).cells;
     const x0=Math.floor((Math.min(from.x,to.x)-radius)/cellSize),x1=Math.floor((Math.max(from.x,to.x)+radius)/cellSize);
     const z0=Math.floor((Math.min(from.z,to.z)-radius)/cellSize),z1=Math.floor((Math.max(from.z,to.z)+radius)/cellSize);
-    let candidates=0,found=false;
-    search: for(let x=x0;x<=x1;++x)for(let z=z0;z<=z1;++z) {
+    for(let x=x0;x<=x1;++x)for(let z=z0;z<=z1;++z) {
       const bucket=cells.get(x+':'+z);
       if(!bucket)continue;
       for(const [owner,point] of bucket) {
-        if(owner===self)continue;
-        ++candidates;
-        if(test(point)){found=true;break search;}
+        if (owner!==self && test(point)) return true;
       }
     }
-    this.record?.(performance.now()-start,candidates);
-    return found;
+    return false;
   }
 }

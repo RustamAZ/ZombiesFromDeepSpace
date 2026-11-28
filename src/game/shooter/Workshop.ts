@@ -1,4 +1,4 @@
-import { type AbstractMesh, Color3, Color4, Mesh, MeshBuilder, Ray, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
+import { type AbstractMesh, Color3, Mesh, MeshBuilder, Ray, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
 import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import { VoxelModel } from '../entities/voxel/VoxelModel';
@@ -11,7 +11,6 @@ import type { BlastTarget, Impact, ProjectileContact } from '../entities/project
 import { NavigationGrid } from '../navigation/NavigationGrid';
 import { PathBuildQueue } from '../navigation/PathBuildQueue';
 import { CrowdIndex } from '../navigation/CrowdIndex';
-import type { NavigationFrameStats } from '../navigation/NavigationFrameStats';
 import { VoxelZombie } from '../entities/enemies/voxelZombie/VoxelZombie';
 import { ZombieAnimationVisibility } from '../entities/enemies/voxelZombie/ZombieAnimationVisibility';
 import type { RoomTurret, TargetContext } from '../entities/enemies/voxelZombie/ZombieTargetPriority';
@@ -108,25 +107,20 @@ export class Workshop {
   get placedCleanupButtons(): readonly CleanupButton[] { return this.cleanupButtons; }
   enemyBlockers(playerPosition:Vector3): {position:Vector3;radius:number}[] {
     return this.enemies.filter(enemy=>enemy.state!=='dead' &&
-      Vector3.DistanceSquared(enemy.debug.position,playerPosition)<4 &&
-      this.grid.passable(playerPosition,enemy.debug.position))
-      .map(enemy=>({position:enemy.debug.position,radius:enemy.config.personalSpaceRadius}));
+      Vector3.DistanceSquared(enemy.position,playerPosition)<4 &&
+      this.grid.passable(playerPosition,enemy.position))
+      .map(enemy=>({position:enemy.position,radius:enemy.config.personalSpaceRadius}));
   }
-  private showNav=false;
-  private debugGrid?: Mesh;
-  private debugPath?: Mesh;
-  private debugRevision=-1;
-  private debugIn=0;
   private readonly debris = new VoxelDebrisController(shooterDebrisConfig.maxBodies);
 
   constructor(private readonly scene: Scene, private readonly projectiles: ProjectileSystem,
     private readonly profile: PlayerProfile, readonly level:LevelDefinition, onCoreDestroyed?: () => void,
-    private readonly onSound:(sound:GameSound)=>void = () => {}, private readonly stats?:NavigationFrameStats) {
-    this.crowd=new CrowdIndex(stats?.recordCrowd);
+    private readonly onSound:(sound:GameSound)=>void = () => {}) {
+    this.crowd=new CrowdIndex();
     if(level.maxPathBuildsPerFrame!==undefined)
       this.pathBuilds=new PathBuildQueue(level.maxPathBuildsPerFrame);
     this.grid=new NavigationGrid(Math.hypot(zombieConfig.width,zombieConfig.depth)*zombieConfig.cell/2+0.03,
-      zombieConfig.height*zombieConfig.cell,stats?.recordPath);
+      zombieConfig.height*zombieConfig.cell);
     this.runProfile=new RunProfile();
     this.runProfile.addCoins(level.startingCoins ?? 0);
     const {rooms,tunnels}=level;
@@ -155,7 +149,7 @@ export class Workshop {
     };
     const addTurret=(x:number,z:number,yaw=0)=>{
       const turret=new CubeTurret(scene,new CubeTurretVisual(scene,new Vector3(x,0,z),yaw),projectiles,
-        ()=>this.enemies,cubeTurretConfig,()=>this.onSound('turret'),stats?.recordTurretSightRay);
+        ()=>this.enemies,cubeTurretConfig,()=>this.onSound('turret'));
       const source: EnemyTarget={
         get feet() { return turret.position.clone(); },
         get eyes() { return turret.position.add(new Vector3(0,0.75,0)); },
@@ -200,13 +194,7 @@ export class Workshop {
     };
     this.scenario=level.id==='tutorial' ? new TutorialScenario(context) :
       new SurvivalScenario(context,level.finishAfterLastWave ? level.waves.length : undefined);
-    this.waves=new EnemyWaveController(level.waves,()=>{
-      const work=stats?.currentWaveWork;
-      const start=work ? performance.now() : 0;
-      const enemy=this.spawnZombie(obstacleBreaker);
-      if (work) { work.spawnMs+=performance.now()-start; ++work.spawned; }
-      return enemy;
-    },{
+    this.waves=new EnemyWaveController(level.waves,()=>this.spawnZombie(obstacleBreaker),{
       ready:()=>this.scenario.requirements.complete,
       completed:wave=>this.scenario.onWaveCompleted(wave),
       started:wave=>this.scenario.onWaveStarted(wave)
@@ -301,82 +289,47 @@ export class Workshop {
   }
 
 
-  updateEnemies(dt: number, player: EnemyTarget, timeSeconds: number, stats?:NavigationFrameStats): void {
+  update(dt: number, player: EnemyTarget, timeSeconds: number): void {
     this.debris.update(dt);
+    this.collectCoins(dt,player.feet);
+    this.updateEnemyActors(dt,player,timeSeconds);
+    this.waves.update(dt);
+    this.removeFinishedEnemies();
+    for (const button of this.cleanupButtons) button.setActive(this.needsCleaning(button.roomId));
+    for (const turret of this.turrets) turret.update(dt,timeSeconds);
+    for (const door of this.slidingDoors) door.update(dt,point=>Vector3.DistanceSquared(point,player.feet)<1.4);
+  }
+
+  private collectCoins(dt:number, position:Vector3):void {
     for (let i=this.coins.length-1;i>=0;--i) {
-      this.coins[i].update(dt,player.feet);
-      if (!this.coins[i].canPickUp(player.feet)) continue;
+      this.coins[i].update(dt,position);
+      if (!this.coins[i].canPickUp(position)) continue;
       this.runProfile.addCoins(economyConfig.coinsPerZombie);
       this.onSound('coin');
       this.coins[i].dispose(); this.coins.splice(i,1);
     }
-    stats?.mark('debrisAndCoins');
+  }
+
+  private updateEnemyActors(dt:number, player:EnemyTarget, timeSeconds:number):void {
     this.pathBuilds?.beginFrame();
-    const stamp=stats?.enemyClock() ?? 0;
     this.animationVisibility.update(this.scene,this.enemies,timeSeconds);
-    stats?.endEnemyStage('visibility',stamp);
     for (const enemy of this.enemies) {
       if(enemy.deathComplete)continue;
       const animate=this.animationVisibility.shouldAnimate(enemy);
-      stats?.recordPoseVisibility(animate);
-      enemy.update(dt,player,stats,animate);
+      enemy.update(dt,player,animate);
     }
-    stats?.mark('enemies');
-    this.waves.update(dt);
-    const work=stats?.currentWaveWork;
+  }
+
+  private removeFinishedEnemies():void {
     for (let i=this.enemies.length-1;i>=0;--i) {
       const enemy=this.enemies[i];
       if (!(enemy instanceof VoxelZombie) || !enemy.deathComplete || this.debris.hasOwner(enemy.target.model)) continue;
-      const start=work ? performance.now() : 0;
       this.enemies.splice(i,1);
       this.enemyTargets.delete(enemy.target);
       const index=this.targets.indexOf(enemy.target);
       if (index>=0) this.targets.splice(index,1);
       enemy.target.model.disposeAll();
-      if (work) { work.removeMs+=performance.now()-start; ++work.removed; }
     }
-    stats?.recordAlive(this.waves.status.alive);
-    stats?.mark('wave');
-    for (const button of this.cleanupButtons) button.setActive(this.needsCleaning(button.roomId));
-    stats?.mark('defenseOther');
-    for (const turret of this.turrets) turret.update(dt,timeSeconds);
-    stats?.mark('turrets');
-    for (const door of this.slidingDoors) door.update(dt,point=>Vector3.DistanceSquared(point,player.feet)<1.4);
-    stats?.mark('doors');
-    if (this.showNav && (this.debugIn-=dt)<=0) {
-      this.debugIn=0.2;
-      if (this.debugRevision!==this.grid.revision) {
-        this.debugGrid?.dispose();
-        const lines=this.grid.debugPoints().map(p=>[p.add(new Vector3(-0.05,0.035,0)),p.add(new Vector3(0.05,0.035,0))]);
-        const mesh=MeshBuilder.CreateLineSystem('nav-nodes',{lines},this.scene);
-        mesh.color=new Color3(0.1,0.9,0.85); mesh.isPickable=false;
-        this.debugGrid=mesh; this.debugRevision=this.grid.revision;
-      }
-      this.debugPath?.dispose();
-      const lines:Vector3[][]=[];
-      const colors:Color4[][]=[];
-      const line=(points:Vector3[],color:Color4)=>{
-        lines.push(points); colors.push(points.map(()=>color));
-      };
-      for (const e of this.enemies) {
-        if (e.state==='dead') continue;
-        const {position,route,lastSeen,strikePoint}=e.debug;
-        if (route.length) line([position,...route].map(p=>p.add(new Vector3(0,0.09,0))),new Color4(1,0.8,0.15,1));
-        if (lastSeen) line([lastSeen,lastSeen.add(new Vector3(0,0.65,0))],new Color4(0.2,0.85,1,1));
-        if (strikePoint) line([position.add(new Vector3(0,0.9,0)),strikePoint],new Color4(1,0.2,0.15,1));
-      }
-      if (lines.length) {
-        const mesh=MeshBuilder.CreateLineSystem('nav-route-and-memory',{lines,colors},this.scene);
-        mesh.isPickable=false; this.debugPath=mesh;
-      }
-    }
-    stats?.mark('defenseOther');
-  }
-
-  toggleNavigationDebug(): void {
-    this.showNav=!this.showNav; this.debugIn=0; this.debugRevision=-1;
-    this.debugGrid?.dispose(); this.debugPath?.dispose();
-    this.debugGrid=undefined; this.debugPath=undefined;
   }
 
   tryInteract(position: Vector3, aim:Ray): boolean {
@@ -551,7 +504,7 @@ export class Workshop {
       const old=this.accessibility.get(key);
       if(old?.revision===this.grid.revision)return old.reachable;
       let result=this.grid.passable(position,to);
-      if(!result && this.level.enemyPathfinding!==false) {
+      if(!result) {
         // The zombie's persistent position object is its FIFO identity, even as it moves.
         if(this.pathBuilds && !this.pathBuilds.tryAcquire(position))return undefined;
         const path=this.grid.path(position,to,false).points;
@@ -578,7 +531,7 @@ export class Workshop {
         mesh.isPickable && mesh.checkCollisions && !mesh.metadata?.voxelDebris))?.hit;
     const valid=visible && this.cellFits(cell,definition.footprint,this.placementBlockers()) &&
       Vector3.Distance(p,position)>1.3 &&
-      this.enemies.every(e=>e.state==='dead'||Vector3.Distance(p,e.debug.position)>1.5);
+      this.enemies.every(e=>e.state==='dead'||Vector3.Distance(p,e.position)>1.5);
     this.candidate={...cell,valid};
   }
 
@@ -625,7 +578,6 @@ export class Workshop {
     mesh.material = material;
     mesh.isPickable = mesh.checkCollisions = solid;
     if (solid) {
-      this.stats?.meshes.tag(mesh,'environment');
       const run=depth*Math.cos(tilt), rise=-Math.sin(tilt)*depth;
       const sin=Math.sin(yaw),cos=Math.cos(yaw);
       const hx=(Math.abs(cos)*width+Math.abs(sin)*run)/2,hz=(Math.abs(sin)*width+Math.abs(cos)*run)/2;
@@ -643,10 +595,7 @@ export class Workshop {
   private mergeTrim(): void {
     for (const material of this.materials.values()) {
       const group = this.trim.filter(mesh => mesh.material === material);
-      if (group.length) {
-        const merged=Mesh.MergeMeshes(group, true, true);
-        if(merged) this.stats?.meshes.tag(merged,'environment');
-      }
+      if (group.length) Mesh.MergeMeshes(group,true,true);
     }
     this.trim.length = 0;
   }
@@ -774,8 +723,7 @@ export class Workshop {
     const zombie=new VoxelZombie(this.scene,this.zombieSpawnPosition(),this.grid,this.debris,
       obstacleBreaker,this.crowd,this.coreTarget,
       position=>this.coins.push(new CoinPickup(this.scene,position.add(new Vector3(0,coinConfig.spawnHeight,0)))),
-      this.level.enemyTargetMode==='coreOnly' ? undefined : (position,player)=>this.targetContext(position,player),
-      this.level.enemyPathfinding,this.level.enemyTargetRefreshSeconds,this.pathBuilds,this.stats?.meshes);
+      (position,player)=>this.targetContext(position,player),this.pathBuilds);
     this.enemies.push(zombie); this.targets.push(zombie.target); this.enemyTargets.add(zombie.target);
     for (const mesh of zombie.target.model.getIntactMeshes()) this.enemyMeshOwners.set(mesh,zombie.target);
     return zombie;
@@ -822,7 +770,6 @@ export class Workshop {
     for (const cell of cells) this.doors.set(cell,target);
     for (const mesh of target.model.getIntactMeshes()) {
       mesh.checkCollisions=mesh.isPickable=true;
-      this.stats?.meshes.tag(mesh,'environment');
     }
     target.model.setStaticCollisionEnabled(true);
   }
@@ -859,7 +806,6 @@ export class Workshop {
     this.obstacles.set(target,cells);
     for (const mesh of model.getIntactMeshes()) {
       mesh.checkCollisions = mesh.isPickable = true;
-      this.stats?.meshes.tag(mesh,'environment');
     }
   }
 }

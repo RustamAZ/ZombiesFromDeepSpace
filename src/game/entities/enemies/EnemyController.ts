@@ -28,7 +28,7 @@ export class EnemyController {
 
   constructor(home: Vector3, private readonly grid: NavigationGrid, private readonly cfg: EnemyConfig,
     private readonly crowd:CrowdIndex,
-    private readonly pathfinding=true, builds?:PathBuildQueue) {
+    builds?:PathBuildQueue) {
     this.position=home.clone();
     this.agent=new NavigationAgent(grid,builds);
     this.assaultAgent=new NavigationAgent(grid,builds);
@@ -37,18 +37,12 @@ export class EnemyController {
 
   get assaultPosition(): Vector3|undefined { return this.assault?.position; }
 
-  get debug() {
-    const cell=this.breachCell;
-    return {position:this.position,route:this.agent.waypoints,lastSeen:undefined,
-      strikePoint:cell?.min.add(cell.max).scaleInPlace(0.5)};
-  }
   get breachCell() {
     if (this.state!=='chase') return undefined;
     return this.stuckDoor ?? (this.assault && this.assault.revision===this.grid.revision &&
       Vector3.DistanceSquared(this.position,this.assault.position)<0.25 ? this.assault.cell : undefined)
       ?? this.agent.readyToBreak;
   }
-  get isAlerted(): boolean { return true; }
   get attackLean(): number {
     if (this.state==='windup') return 1-Math.max(0,this.timer)/this.cfg.windup;
     if (this.state==='recovery') {
@@ -110,22 +104,6 @@ export class EnemyController {
     }
     const before=this.position.clone();
     const travel=this.cfg.chaseSpeed*movementFactor*dt;
-    if (!this.pathfinding) {
-      const delta=target.feet.subtract(this.position);
-      delta.y=0;
-      const distance=delta.length();
-      if (distance>0.001) {
-        this.yaw=Math.atan2(delta.x,delta.z);
-        const next=this.position.add(delta.scale(Math.min(1,travel/distance)));
-        if (!this.grid.passable(this.position,next)) {
-          this.stuckDoor=this.grid.breakableAhead(this.position,next,1.05);
-        } else if (this.flow.canStep(this.position,next)) {
-          this.position.copyFrom(next);
-          this.playerBlocked=this.applyPlayerSpace(player) || this.playerBlocked;
-        }
-      }
-      return;
-    }
     this.flow.tick(dt);
     const speed=this.cfg.chaseSpeed*movementFactor;
     const activeAgent=this.assault ? this.assaultAgent : this.agent;

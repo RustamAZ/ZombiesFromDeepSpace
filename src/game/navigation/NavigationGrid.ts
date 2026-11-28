@@ -43,7 +43,7 @@ export class NavigationGrid {
   private readonly edgeCache = new Map<string, boolean>();
   revision = 0;
 
-  constructor(readonly radius: number, readonly height: number, private readonly onPathMeasured?:(ms:number)=>void) {}
+  constructor(readonly radius: number, readonly height: number) {}
 
   add(s: Solid): void { this.index(s, true); }
 
@@ -277,12 +277,6 @@ export class NavigationGrid {
     return support ? null : undefined;
   }
 
-  debugPoints(): Vector3[] {
-    const points: Vector3[]=[];
-    this.graph.forEachNode(n=>{ if (this.passable(n.data,n.data)) points.push(n.data); });
-    return points;
-  }
-
   findWanderTarget(position: Vector3, forward: Vector3, radius: number,
     preferences: WanderPreferences): Vector3 | undefined {
     const start=this.nearest(position) ?? this.nearest(position,true);
@@ -361,13 +355,6 @@ export class NavigationGrid {
   }
 
   path(from: Vector3, to: Vector3, canBreach=true): NavigationPath {
-    if(!this.onPathMeasured)return this.buildPath(from,to,canBreach);
-    const startMs=performance.now();
-    try { return this.buildPath(from,to,canBreach); }
-    finally { this.onPathMeasured(performance.now()-startMs); }
-  }
-
-  private buildPath(from: Vector3, to: Vector3, canBreach:boolean):NavigationPath {
     if (this.passable(from,to)) return {points:[to.clone()]};
     const start=this.nearest(from);
     const end=this.nearest(to) ?? this.nearest(to,true);

@@ -76,8 +76,6 @@ body {
 .level-menu button:disabled { opacity:.5; cursor:not-allowed; }
 .run-hud__tasks { padding-left:18px; margin:8px 0 0; max-width:260px; font-size:12px; line-height:1.4; }
 .run-hud__tasks:empty { display:none; }
-.run-hud__living { font-size:12px; font-weight:700; font-variant-numeric:tabular-nums; }
-.run-hud__nav-stats { white-space:pre-line; font-size:11px; line-height:1.4; font-variant-numeric:tabular-nums; color:#fff; }
 .run-hud__tasks .is-complete { color:#9cded0; }
 .defeat-screen p { max-width:440px; margin:0 auto; padding:0 16px; color:white; }
 .main-menu, .defeat-screen { overflow-y:auto; }

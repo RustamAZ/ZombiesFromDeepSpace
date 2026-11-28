@@ -110,7 +110,7 @@ export class SceneController {
       const game = await LevelSession.create(this.canvas,this.audio,levels[id],this.profile,completed=>{
         this.backToMenu();
         void this.start(touch,completed?'firstLevel':id);
-      },()=>this.backToMenu());
+      },()=>this.backToMenu(),()=>this.repository.save(this.profile));
       if (this.events.signal.aborted) { game.dispose(); return; }
       this.game = game;
       document.querySelector<HTMLElement>('#hud-room')!.textContent=levelTexts[id];
@@ -120,9 +120,8 @@ export class SceneController {
       this.state = 'workshop';
       if (touch || document.pointerLockElement === this.canvas) await game.play(touch);
       game.start();
-    } catch (error) {
+    } catch {
       if (this.events.signal.aborted) return;
-      console.error(error);
       this.game?.dispose();
       this.game = undefined;
       if (document.pointerLockElement === this.canvas) document.exitPointerLock();

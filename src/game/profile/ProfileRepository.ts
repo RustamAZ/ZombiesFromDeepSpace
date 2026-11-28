@@ -11,6 +11,6 @@ export class LocalProfileRepository implements ProfileRepository {
   }
   save(profile: PlayerProfile): void {
     try { localStorage.setItem(this.key,JSON.stringify(profile.serialize())); }
-    catch(error) { console.warn('Profile could not be persisted',error); }
+    catch { /* Progress remains in memory when browser storage is unavailable. */ }
   }
 }

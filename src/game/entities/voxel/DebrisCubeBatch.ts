@@ -56,7 +56,7 @@ export class DebrisCubeBatch {
     material.specularColor.setAll(0.04);
     this.mesh.material = material;
     this.mesh.isPickable = this.mesh.checkCollisions = false;
-    this.mesh.metadata = {voxelDebris:true, batchedDebris:true};
+    this.mesh.metadata = {voxelDebris:true};
     // The source is at the origin, but the instances have world-space transforms.
     this.mesh.alwaysSelectAsActiveMesh = this.mesh.doNotSyncBoundingInfo = true;
     this.mesh.setEnabled(false);
