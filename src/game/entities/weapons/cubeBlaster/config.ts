@@ -9,6 +9,7 @@ export interface CubeBlasterConfig extends WeaponConfig {
 
 export const cubeBlasterConfig: CubeBlasterConfig = {
   ...defaultWeaponConfig,
+  displayName: 'Бластер',
   damage: cubeProjectileConfig.damage,
   shotIntervalSeconds: 0.35,
   createProjectile: (direction,source) => new CubeProjectile(direction,source)

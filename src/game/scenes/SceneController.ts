@@ -30,8 +30,6 @@ export class SceneController {
   constructor() {
     document.title=texts.documentTitle;
     document.querySelector<HTMLElement>('#game-title')!.textContent=texts.gameTitle;
-    document.querySelector<HTMLElement>('#hud-title')!.textContent=texts.gameTitle;
-    document.querySelector<HTMLElement>('#hud-room')!.textContent=texts.roomTitle;
     this.workshop.setAttribute('aria-label',texts.gameSceneLabel);
     this.canvas.setAttribute('aria-label',texts.canvasLabel);
     document.querySelector<HTMLButtonElement>('#play-button')!.textContent=texts.continue;
@@ -114,7 +112,6 @@ export class SceneController {
       },()=>this.backToMenu(),()=>this.repository.save(this.profile));
       if (this.events.signal.aborted) { game.dispose(); return; }
       this.game = game;
-      document.querySelector<HTMLElement>('#hud-room')!.textContent=levelTexts[id];
       await lock;
       if (this.events.signal.aborted) return;
       this.menu.hidden = true;

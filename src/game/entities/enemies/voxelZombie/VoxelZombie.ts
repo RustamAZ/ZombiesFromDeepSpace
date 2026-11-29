@@ -55,6 +55,13 @@ export class VoxelZombie extends Enemy {
     return out.set(feet.x,feet.y+cfg.height*cfg.cell*0.5,feet.z);
   }
   ownsMesh(mesh: AbstractMesh): boolean { return this.ownMeshes.has(mesh) && !mesh.isDisposed(); }
+  hitByMelee(amount:number,direction:Vector3):void {
+    if(this.state==='dead' || amount<=0) return;
+    const push=direction.clone(); push.y=0;
+    if(push.lengthSquared()>0.0001) this.ai.applyKnockback(push.normalize(),cfg.hitKnockbackSpeed*0.55);
+    this.ai.applyHitSlow(cfg.hitSlowSeconds);
+    this.takeDamage(amount);
+  }
 
   constructor(private readonly scene: Scene, spawn: Vector3, private readonly grid: NavigationGrid, debris: VoxelDebrisController,
     private readonly obstacleBreaker: ZombieObstacleBreaker,
@@ -73,7 +80,7 @@ export class VoxelZombie extends Enemy {
       // The surface normal faces the shooter, so the opposite direction pushes the zombie back.
       this.ai.applyKnockback(normal.negate(),cfg.hitKnockbackSpeed);
       this.ai.applyHitSlow(cfg.hitSlowSeconds);
-      this.takeProjectileDamage(impact.damage);
+      this.takeDamage(impact.damage);
     });
     this.ownMeshes=new Set<AbstractMesh>(model.getIntactMeshes());
     for (const m of this.ownMeshes) {
@@ -173,7 +180,7 @@ export class VoxelZombie extends Enemy {
     }
   }
 
-  private takeProjectileDamage(amount: number): void {
+  private takeDamage(amount: number): void {
     if (this.state==='dead') return;
     this.health=Math.max(0,this.health-amount);
     if (this.health>0) return;

@@ -1,6 +1,8 @@
 import { inputConfig } from './config';
 import { GameInput,type InputCommand,type LookDelta } from './GameInput';
 import { MobileControls } from '../ui/mobile/MobileControls';
+import type { MobileEquipmentSlot } from '../ui/mobile/MobileControls';
+import type { EquipmentSlotId } from '../entities/weapons/WeaponSlot';
 
 type Pointer={id:number;startX:number;startY:number;x:number;y:number};
 type FirePointer=Pointer&{minX:number;maxX:number;minY:number;maxY:number};
@@ -14,7 +16,7 @@ export class MobileInput extends GameInput {
   private movementX=0;
   private movementZ=0;
   private look:LookDelta={x:0,y:0};
-  private firingValue=false;
+  private primaryActionValue=false;
   private enabled=false;
   constructor(private readonly canvas:HTMLCanvasElement) {
     super();
@@ -36,16 +38,27 @@ export class MobileInput extends GameInput {
   }
   get moveX():number { return this.movementX; }
   get moveZ():number { return this.movementZ; }
-  get firing():boolean { return this.firingValue; }
+  get primaryAction():boolean { return this.primaryActionValue; }
   setEnabled(enabled:boolean):void { this.enabled=enabled; this.controls.setVisible(enabled); if (!enabled) this.reset(); }
   setActions(interact?:string,purchase?:string,alternate?:string,interactDisabled=false):void {
     this.controls.setActions(interact,purchase,alternate,interactDisabled);
   }
+  setEquipmentSlots(slots: readonly MobileEquipmentSlot[]):void {
+    this.controls.setEquipmentSlots(slots);
+    const commandById:Record<EquipmentSlotId,InputCommand>={
+      primary:'selectPrimary',maintenance:'selectMaintenance',cleanup:'selectCleanup'
+    };
+    for (const [id,button] of this.controls.equipmentButtons) {
+      this.bindCommand(button,commandById[id],{signal:this.events.signal});
+    }
+  }
+  setSelectedEquipment(id:EquipmentSlotId):void { this.controls.setSelectedEquipment(id); }
+  setVacuumAvailable(available:boolean):void { this.controls.setVacuumAvailable(available); }
   consumeLook():LookDelta { const value=this.look; this.look={x:0,y:0}; return value; }
   consume(command:InputCommand):boolean { return this.commands.delete(command); }
   reset():void {
     this.movement=undefined; this.lookPointer=undefined; this.firePointer=undefined;
-    this.movementX=this.movementZ=0; this.look={x:0,y:0}; this.firingValue=false;
+    this.movementX=this.movementZ=0; this.look={x:0,y:0}; this.primaryActionValue=false;
     this.commands.clear(); this.controls.hideJoystick(); this.controls.resetFirePosition();
   }
   dispose():void { this.reset(); this.events.abort(); this.controls.dispose(); }
@@ -104,7 +117,7 @@ export class MobileInput extends GameInput {
         minY:canvasRect.top-buttonRect.top,maxY:canvasRect.bottom-buttonRect.bottom
       };
       button.setPointerCapture(event.pointerId);
-      this.firingValue=true;
+      this.primaryActionValue=true;
       this.controls.setFireDragging(true);
     },options);
     button.addEventListener('pointermove',event=>{
@@ -120,7 +133,7 @@ export class MobileInput extends GameInput {
     },options);
     const stop=(event:PointerEvent)=>{
       if (this.firePointer?.id!==event.pointerId) return;
-      event.stopPropagation(); this.firePointer=undefined; this.firingValue=false;
+      event.stopPropagation(); this.firePointer=undefined; this.primaryActionValue=false;
       this.controls.resetFirePosition();
     };
     button.addEventListener('pointerup',stop,options); button.addEventListener('pointercancel',stop,options);

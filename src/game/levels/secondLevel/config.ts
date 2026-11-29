@@ -1,12 +1,14 @@
 import type { LevelDefinition } from '../LevelDefinition';
 import { firstLevel } from '../firstLevel/config';
 
-const enemyCounts = [200, 30, 30, 40, 40, 40] as const;
+const enemyCounts = [10, 20, 40, 80] as const;
 
 export const secondLevel: LevelDefinition = {
   ...firstLevel,
   id: 'secondLevel',
   sideWindowRoomIds: ['core', 'defense', 'spawn'],
+  trashAirlock:{roomId:'core',side:'left',offset:-5.1},
+  ammoDepotPosition:[-5,0,-7],
   turrets: [
     {id:'core-left',position:[-4,0,-1.5],level:2,fullyLoaded:true},
     {id:'core-right',position:[4,0,-1.5],level:2,fullyLoaded:true},

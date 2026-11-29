@@ -2,6 +2,8 @@ import { DesktopInput } from './DesktopInput';
 import { MobileInput } from './MobileInput';
 import type { InputCommand,LookDelta } from './GameInput';
 import { LookSensitivity,type InputMode } from './LookSensitivity';
+import type { MobileEquipmentSlot } from '../ui/mobile/MobileControls';
+import type { EquipmentSlotId } from '../entities/weapons/WeaponSlot';
 
 export class InputController {
   readonly sensitivity=new LookSensitivity();
@@ -13,7 +15,7 @@ export class InputController {
   get mode():InputMode { return this.modeValue; }
   get moveX():number { return this.active.moveX; }
   get moveZ():number { return this.active.moveZ; }
-  get firing():boolean { return this.active.firing; }
+  get primaryAction():boolean { return this.active.primaryAction; }
   setMode(mode:InputMode):void {
     this.desktop.reset(); this.mobile.reset(); this.modeValue=mode; this.applyEnabled();
   }
@@ -21,6 +23,9 @@ export class InputController {
   setMobileActions(interact?:string,purchase?:string,alternate?:string,interactDisabled=false):void {
     this.mobile.setActions(interact,purchase,alternate,interactDisabled);
   }
+  setEquipmentSlots(slots:readonly MobileEquipmentSlot[]):void { this.mobile.setEquipmentSlots(slots); }
+  setSelectedEquipment(id:EquipmentSlotId):void { this.mobile.setSelectedEquipment(id); }
+  setVacuumAvailable(available:boolean):void { this.mobile.setVacuumAvailable(available); }
   consumeLook():LookDelta {
     const delta=this.active.consumeLook();
     const scale=this.sensitivity.scale(this.modeValue);

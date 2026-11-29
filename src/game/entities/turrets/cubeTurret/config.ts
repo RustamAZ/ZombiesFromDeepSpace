@@ -26,8 +26,6 @@ export const cubeTurretConfig = {
   maxAmmo: 50,
   footprint: 1.25,
   startingAmmo: 30,
-  repairAmount: 35,
-  repairCostGold: 10,
   range: 13,
   targetRefreshSeconds: 0.15,
   turnRadiansPerSecond: 4.8,

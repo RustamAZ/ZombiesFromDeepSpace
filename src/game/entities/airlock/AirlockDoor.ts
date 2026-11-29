@@ -1,0 +1,67 @@
+import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
+import type { SlidingDoorState } from '../doors/SlidingDoor';
+
+const config={slideDurationSeconds:0.4,interactionRange:2.5,slideDistance:1.05} as const;
+
+export class AirlockDoor {
+  readonly config=config;
+  private readonly panels:readonly [Mesh,Mesh];
+  private readonly closed:readonly [Vector3,Vector3];
+  private stateValue:SlidingDoorState='closed';
+  private progress=0;
+  private locked=false;
+
+  constructor(scene:Scene,readonly position:Vector3,readonly yaw:number,width:number) {
+    const axis=new Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+    const halfWidth=width/2;
+    const create=(name:string,offset:number)=>{
+      const panel=MeshBuilder.CreateBox(name,{width:halfWidth,height:3,depth:0.22},scene);
+      panel.position.copyFrom(position.add(axis.scale(offset))); panel.position.y=1.5; panel.rotation.y=yaw;
+      const material=new StandardMaterial(`${name}-material`,scene);
+      material.diffuseColor=Color3.FromHexString('#D85840'); material.specularColor=Color3.Black();
+      panel.material=material; panel.isPickable=true; panel.checkCollisions=false;
+      return panel;
+    };
+    this.panels=[create('airlock-inner-left',-width/4),create('airlock-inner-right',width/4)];
+    this.closed=[this.panels[0].position.clone(),this.panels[1].position.clone()];
+  }
+  get state():SlidingDoorState { return this.stateValue; }
+  get isLocked():boolean { return this.locked; }
+  get movementBlockers():readonly {position:Vector3;radius:number}[] {
+    if(this.stateValue==='open' || this.stateValue==='opening') return [];
+    return this.panels.map(panel=>({position:panel.position,radius:0.48}));
+  }
+  inRange(point:Vector3):boolean {
+    return Vector3.DistanceSquared(point,this.position)<=this.config.interactionRange**2;
+  }
+  tryInteract(playerPosition:Vector3):boolean {
+    if(this.locked || !this.inRange(playerPosition)) return false;
+    if(this.stateValue==='closed' || this.stateValue==='closing') this.open(); else this.close();
+    return true;
+  }
+  update(dt:number,occupied:(point:Vector3)=>boolean):void {
+    if(this.stateValue==='opening') {
+      this.progress=Math.min(1,this.progress+dt/this.config.slideDurationSeconds);
+      this.setOffset(this.progress*this.config.slideDistance);
+      if(this.progress===1) this.stateValue='open';
+    } else if(this.stateValue==='closing') {
+      if(occupied(this.position)) { this.stateValue='opening'; return; }
+      this.progress=Math.max(0,this.progress-dt/this.config.slideDurationSeconds);
+      this.setOffset(this.progress*this.config.slideDistance);
+      if(this.progress===0) this.stateValue='closed';
+    }
+  }
+  open():void {
+    if(this.locked) return;
+    this.stateValue='opening';
+  }
+  close():void { if(this.stateValue!=='closed') this.stateValue='closing'; }
+  setLocked(locked:boolean):void { this.locked=locked; if(locked) this.close(); }
+  dispose():void { for(const panel of this.panels) panel.dispose(false,true); }
+
+  private setOffset(distance:number):void {
+    const axis=new Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
+    this.panels[0].position.copyFrom(this.closed[0]).addInPlace(axis.scale(-distance));
+    this.panels[1].position.copyFrom(this.closed[1]).addInPlace(axis.scale(distance));
+  }
+}

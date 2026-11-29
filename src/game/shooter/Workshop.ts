@@ -45,6 +45,20 @@ import { PlacementGrid, type PlacementCell } from '../building/PlacementGrid';
 import { BuildCatalog } from '../building/BuildCatalog';
 import { BuildingView } from '../building/BuildingView';
 import { buildingConfig } from '../building/config';
+import type { HandItemActionContext } from '../entities/weapons/HandItem';
+import type { VacuumConfig } from '../entities/weapons/vacuum/config';
+import { Vacuum } from '../entities/weapons/vacuum/Vacuum';
+import type { HandItem } from '../entities/weapons/HandItem';
+import { TrashAirlock } from '../entities/airlock/TrashAirlock';
+import { TrashAirlockVisual } from '../entities/airlock/TrashAirlockVisual';
+import { trashAirlockConfig } from '../entities/airlock/config';
+import { slidingDoorConfig, type SlidingDoorConfig } from '../entities/doors/config';
+import { AirlockDoor } from '../entities/airlock/AirlockDoor';
+import type { HammerConfig } from '../entities/weapons/hammer/config';
+import { AmmoCrate } from '../entities/ammo/AmmoCrate';
+import { AmmoDepot } from '../entities/ammo/AmmoDepot';
+import { TurretAmmoZoneVisual } from '../entities/ammo/TurretAmmoZoneVisual';
+import { ammoCrateConfig } from '../entities/ammo/config';
 
 const voxelSize = 0.25;
 
@@ -57,7 +71,7 @@ type Paint = keyof typeof paint;
 type NavigationObstacle = VoxelWorldBounds & { voxelId:number; breakable?: boolean };
 type ShopBlock = 'full'|'noSpace'|'kitPending';
 type Interactions = {
-  e?:'cleanup'|'open'|'close'|'buy'|'take'; q?:'door'|'ammo'|'turret'|'install'; r?:'upgrade'|'drop';
+  e?:'cleanup'|'open'|'close'|'buy'|'take'|'unload'|'launch'|'buyAmmo'|'takeAmmo'; q?:'ammo'|'install'; r?:'upgrade'|'drop';
   ePosition?:Vector3; qPosition?:Vector3; rPosition?:Vector3;
   cost?:number; buyCost?:number; upgradeCost?:number; shopBlock?:ShopBlock;
 };
@@ -73,6 +87,9 @@ export class Workshop {
   private groundKit?:{item:CarryItem;position:Vector3;dispensed:boolean};
   private readonly shopPosition:Vector3;
   private readonly buildingView:BuildingView;
+  readonly ammoDepot?:AmmoDepot;
+  private readonly ammoCrates:AmmoCrate[]=[];
+  private readonly turretAmmoZones:TurretAmmoZoneVisual[]=[];
   private candidate?:PlacementCell & {valid:boolean};
   private readonly materials = new Map<Paint, StandardMaterial>();
   private readonly trim: Mesh[] = [];
@@ -96,6 +113,7 @@ export class Workshop {
   readonly runProfile:RunProfile;
   private readonly cleanupButtons: CleanupButton[]=[];
   readonly core: Core;
+  readonly trashAirlock?:TrashAirlock;
   private readonly coreTarget: EnemyTarget;
   readonly waves: EnemyWaveController;
   readonly scenario:LevelScenario;
@@ -107,12 +125,21 @@ export class Workshop {
   get placedDoors(): readonly SlidingDoor[] { return this.slidingDoors; }
   get placedCleanupButtons(): readonly CleanupButton[] { return this.cleanupButtons; }
   enemyBlockers(playerPosition:Vector3): {position:Vector3;radius:number}[] {
-    return this.enemies.filter(enemy=>enemy.state!=='dead' &&
+    const blockers=this.enemies.filter(enemy=>enemy.state!=='dead' &&
       Vector3.DistanceSquared(enemy.position,playerPosition)<4 &&
       this.grid.passable(playerPosition,enemy.position))
       .map(enemy=>({position:enemy.position,radius:enemy.config.personalSpaceRadius}));
+    for(const blocker of this.trashAirlock?.innerDoor.movementBlockers ?? []) {
+      if(Vector3.DistanceSquared(blocker.position,playerPosition)<9) blockers.push(blocker);
+    }
+    return blockers;
   }
   private readonly debris = new VoxelDebrisController(shooterDebrisConfig.maxBodies);
+  private vacuum?:Vacuum;
+  get canMaintain():boolean {
+    return this.waves.status.phase==='objectives' || this.waves.status.phase==='intermission';
+  }
+  get canUseVacuum():boolean { return this.canMaintain; }
 
   constructor(private readonly scene: Scene, private readonly projectiles: ProjectileSystem,
     private readonly profile: PlayerProfile, readonly level:LevelDefinition, onCoreDestroyed?: () => void,
@@ -132,11 +159,13 @@ export class Workshop {
       return rooms[id];
     });
     this.roomEntries.forEach(([id, room], i) => this.buildRoom(id, room, i + 1));
+    if(level.trashAirlock) this.trashAirlock=this.buildTrashAirlock(level.trashAirlock);
+    if(level.ammoDepotPosition) this.ammoDepot=new AmmoDepot(scene,new Vector3(...level.ammoDepotPosition));
     for (const [a, b] of tunnels) this.buildTunnel(rooms[a], rooms[b]);
     this.grid.build();
     this.gridReady=true;
     for (const door of this.slidingDoors)
-      this.grid.addDoorLanes(door.position.x,door.position.z,door.yaw,doorWidth,voxelSize);
+      this.grid.addDoorLanes(door.position.x,door.position.z,door.yaw,door.width,voxelSize);
     const obstacleBreaker={
       break:(cell:VoxelWorldBounds,direction:Vector3,impact:Impact) => this.breakObstacle(cell,direction,impact)
     };
@@ -163,6 +192,7 @@ export class Workshop {
       if(!local)this.roomTurrets.set(roomId,local=[]);
       local.push({target:source,position:turret.position,get armed(){return turret.isArmed;}});
       this.turrets.push(turret);
+      this.turretAmmoZones.push(new TurretAmmoZoneVisual(scene,turret.position,ammoCrateConfig.feedRadius));
       return turret;
     };
     for (const placement of level.turrets) {
@@ -181,7 +211,9 @@ export class Workshop {
     this.shopPosition=new Vector3(coreRoom.cell[0]*cellSpacing+(level.roomShape==='octagon'?2.8:5),0,coreRoom.cell[1]*cellSpacing-halfRoom+1);
     this.buildingView=new BuildingView(scene,this.shopPosition);
     const context:ScenarioContext={
-      isClean:()=>this.cleanupButtons.every(button=>this.debris.countIn(button.bounds,true)===0),
+      isClean:()=>this.trashAirlock
+        ? this.debris.count===0 && (this.vacuum?.fill ?? 0)===0
+        : this.cleanupButtons.every(button=>this.debris.countIn(button.bounds,true)===0),
       doorsRepaired:()=>this.slidingDoors.every(door=>!door.isDamaged && door.state==='closed'),
       turretReady:id=>{
         const turret=this.startingTurret(id);
@@ -208,14 +240,83 @@ export class Workshop {
 
   private trainingServiceCost():number {
     const turret=this.startingTurret(tutorialRules.turretId);
-    return this.slidingDoors.filter(door=>door.isDamaged).length*economyConfig.doorRepairCost+
-      (!turret ? 0 : turret.isDestroyed ? economyConfig.turretRebuildCost :
-        turret.ammo<turret.maxAmmo ? economyConfig.turretRefillCost : 0);
+    return !turret || !turret.isDestroyed && turret.ammo===turret.maxAmmo
+      ? 0 : economyConfig.turretRefillCost;
   }
 
   needsCleaning(id:string):boolean {
     const button=this.cleanupButtons.find(item=>item.roomId===id);
     return this.waves.canPurchase && !!button && this.debris.countIn(button.bounds)>0;
+  }
+
+  registerVacuum(vacuum:Vacuum):void {
+    if(this.vacuum && this.vacuum!==vacuum) throw new Error('Workshop vacuum is already registered');
+    this.vacuum=vacuum;
+  }
+
+  collectDebris(context:HandItemActionContext,config:VacuumConfig,collector:object,
+    collected:()=>void,cancelled:()=>void):boolean {
+    if(!this.canUseVacuum) return false;
+    const origin=context.aimRay.origin.add(context.aimRay.direction.scale(0.55));
+    const destination=origin.add(context.aimRay.direction.scale(0.18));
+    destination.y-=0.08;
+    return this.debris.pullNearest(origin,context.aimRay.direction,destination,config.suctionRange,
+      config.suctionHalfAngleRadians,config.pullSpeed,collector,(from,to)=>{
+        const delta=to.subtract(from),distance=delta.length();
+        if(distance<=0.001) return false;
+        const obstruction=this.scene.pickWithRay(new Ray(from,delta.scale(1/distance),distance),mesh=>
+          mesh.isEnabled() && mesh.isPickable && mesh.checkCollisions && !mesh.metadata?.voxelDebris);
+        if(!obstruction?.hit) return false;
+        // A fragment can settle partly inside a damaged door or wall. If the only obstruction is
+        // immediately around the fragment, treat the protruding piece as reachable instead of
+        // leaving an impossible cleanup objective that blocks the next wave forever.
+        return obstruction.distance<distance-config.embeddedDebrisTolerance;
+      },()=>{ collected(); this.onSound('vacuum'); },cancelled);
+  }
+
+  cancelDebrisCollection(collector:object):void { this.debris.cancelPulls(collector); }
+
+  strikeWithHammer(context:HandItemActionContext,config:HammerConfig):boolean {
+    type Candidate={along:number;kind:'enemy'|'turret'|'door';target:VoxelZombie|Turret|SlidingDoor};
+    const candidates:Candidate[]=[];
+    const consider=(kind:Candidate['kind'],target:Candidate['target'],center:Vector3,radius:number)=>{
+      const offset=center.subtract(context.aimRay.origin);
+      const along=Vector3.Dot(offset,context.aimRay.direction);
+      if(along<=0 || along>config.meleeRange) return;
+      if(offset.lengthSquared()-along*along>radius*radius || !this.aimedAt(context.aimRay,center,radius)) return;
+      candidates.push({along,kind,target});
+    };
+    for(const enemy of this.enemies) if(enemy instanceof VoxelZombie && enemy.state!=='dead')
+      consider('enemy',enemy,enemy.aimPoint,0.65);
+    for(const turret of this.turrets)
+      consider('turret',turret,turret.position.add(new Vector3(0,0.65,0)),0.75);
+    for(const door of this.slidingDoors)
+      consider('door',door,door.position.add(new Vector3(0,1.35,0)),1.05);
+    const hit=candidates.sort((a,b)=>a.along-b.along)[0];
+    if(!hit) return false;
+    if(hit.kind==='enemy') {
+      (hit.target as VoxelZombie).hitByMelee(config.damage,context.aimRay.direction);
+      return true;
+    }
+    const repairPhase=this.canMaintain;
+    if(hit.kind==='door') {
+      const door=hit.target as SlidingDoor;
+      if(!repairPhase || !door.isDamaged) return false;
+      this.replaceDoor(door);
+      return true;
+    }
+    const turret=hit.target as Turret;
+    if(turret.isDestroyed) {
+      if(!repairPhase) return false;
+      turret.rebuildEmpty();
+      return true;
+    }
+    if(repairPhase && turret.health<turret.maxHealth) {
+      turret.repair(turret.maxHealth);
+      return true;
+    }
+    turret.boostFireRate(config.turretFireRateMultiplier,config.turretBoostDurationSeconds,context.timeSeconds);
+    return true;
   }
 
   nearestRoomId(x:number,z:number):string {
@@ -298,7 +399,9 @@ export class Workshop {
     this.removeFinishedEnemies();
     for (const button of this.cleanupButtons) button.setActive(this.needsCleaning(button.roomId));
     for (const turret of this.turrets) turret.update(dt,timeSeconds);
+    this.feedEmptyTurrets();
     for (const door of this.slidingDoors) door.update(dt,point=>Vector3.DistanceSquared(point,player.feet)<1.4);
+    this.trashAirlock?.update(dt,point=>Vector3.DistanceSquared(point,player.feet)<1.4);
   }
 
   private collectCoins(dt:number, position:Vector3):void {
@@ -333,8 +436,40 @@ export class Workshop {
     }
   }
 
-  tryInteract(position: Vector3, aim:Ray): boolean {
-    const action=this.getInteractions(position,aim);
+  tryInteract(position: Vector3, aim:Ray,heldItem?:HandItem): boolean {
+    const action=this.getInteractions(position,aim,heldItem);
+    if(action.e==='unload' && heldItem instanceof Vacuum && this.trashAirlock) {
+      const amount=heldItem.fill;
+      if(!this.trashAirlock.load(amount)) return false;
+      heldItem.unload(); this.onSound('vacuum'); return true;
+    }
+    if(action.e==='launch' && this.trashAirlock?.launch()) {
+      this.onSound('door'); return true;
+    }
+    if((action.e==='open' || action.e==='close') && this.trashAirlock &&
+      action.ePosition && Vector3.DistanceSquared(action.ePosition,this.trashAirlock.innerDoor.position)<0.01) {
+      const changed=this.trashAirlock.innerDoor.tryInteract(position);
+      if(changed) this.onSound('door');
+      return changed;
+    }
+    if(action.e==='takeAmmo') {
+      const crate=this.nearAmmoCrate(position,aim);
+      const camera=this.scene.activeCamera;
+      if(!crate || !camera || !this.carry.take(crate)) return false;
+      crate.hold(camera);
+      return true;
+    }
+    if(action.e==='buyAmmo' && this.ammoDepot) {
+      const camera=this.scene.activeCamera;
+      const cost=this.ammoDepot.config.price;
+      if(!camera || this.carry.item || !this.runProfile.spendCoins(cost)) return false;
+      const crate=new AmmoCrate(this.scene,this.ammoDepot.config);
+      if(!this.carry.take(crate)) { crate.dispose(); this.runProfile.addCoins(cost); return false; }
+      this.ammoCrates.push(crate);
+      crate.hold(camera);
+      this.onSound('purchase');
+      return true;
+    }
     if (action.e==='take') {
       if (!this.groundKit || !this.carry.take(this.groundKit.item)) return false;
       this.groundKit=undefined;
@@ -363,7 +498,14 @@ export class Workshop {
     return changed;
   }
 
-  getInteractions(position:Vector3,aim:Ray):Interactions {
+  getInteractions(position:Vector3,aim:Ray,heldItem?:HandItem):Interactions {
+    if(!this.carry.item) {
+      const crate=this.nearAmmoCrate(position,aim);
+      if(crate) return {e:'takeAmmo',ePosition:crate.position.clone()};
+      if(this.ammoDepot?.inRange(position) &&
+        this.aimedAt(aim,this.ammoDepot.position.add(new Vector3(0,1.05,0)),0.9))
+        return {e:'buyAmmo',ePosition:this.ammoDepot.position.clone(),buyCost:this.ammoDepot.config.price};
+    }
     const kit=this.groundKit;
     if (!this.carry.item && kit && Vector3.Distance(position,kit.position)<=buildingConfig.kitReach &&
         this.aimedAt(aim,kit.position,buildingConfig.kitSize*0.7)) return {e:'take',ePosition:kit.position};
@@ -372,6 +514,21 @@ export class Workshop {
         this.aimedAt(aim,this.shopPosition.add(new Vector3(0,1,0.55)),0.9)) {
       const shopBlock=this.shopBlock();
       return shopBlock ? {shopBlock} : {e:'buy',ePosition:this.shopPosition,buyCost:this.catalog.get(shopItemType)!.price};
+    }
+    const airlock=this.trashAirlock;
+    if(airlock) {
+      const atButton=Vector3.DistanceSquared(position,airlock.buttonPosition)<=airlock.config.buttonInteractionRange**2 &&
+        this.aimedAt(aim,airlock.buttonPosition,0.55);
+      if(atButton && airlock.ready) return {e:'launch',ePosition:airlock.buttonPosition};
+      const canUnload=!this.carry.item && heldItem instanceof Vacuum && !heldItem.isEmpty && airlock.canLoad &&
+        Vector3.DistanceSquared(position,airlock.chamberTarget)<=airlock.config.loadInteractionRange**2 &&
+        this.aimedAt(aim,airlock.chamberTarget,1.35);
+      if(canUnload) return {e:'unload',ePosition:airlock.chamberTarget};
+      const innerDoor=airlock.innerDoor;
+      if(innerDoor.inRange(position) && this.aimedAt(aim,innerDoor.position.add(new Vector3(0,1.5,0)),1.05)) {
+        const opening=innerDoor.state==='closed' || innerDoor.state==='closing';
+        if(!innerDoor.isLocked) return {e:opening?'open':'close',ePosition:innerDoor.position.clone()};
+      }
     }
     const button=this.cleanupButtons.find(item=>item.inRange(position) && this.needsCleaning(item.roomId) &&
       this.aimedAt(aim,item.position.add(new Vector3(0,0.7,0)),0.65));
@@ -389,18 +546,15 @@ export class Workshop {
     }
     if (this.carry.item) {
       if (this.candidate?.valid) { result.q='install'; result.qPosition=this.candidate.position; }
-      result.r='drop';
+      if(!this.trashAirlock?.blocksPlacement(position)) result.r='drop';
       return result;
     }
     if (!this.waves.canPurchase) return result;
     const turret=this.nearTurret(position,aim);
-    const doorDistance=door ? Vector3.DistanceSquared(door.position,position) : Infinity;
-    const turretDistance=turret ? Vector3.DistanceSquared(turret.position,position) : Infinity;
-    if (door && doorDistance<=turretDistance && door.state==='closed' && door.isDamaged) {
-      result.q='door'; result.cost=economyConfig.doorRepairCost; result.qPosition=door.position.clone();
-    } else if (turret) {
-      if (turret.isDestroyed) { result.q='turret'; result.cost=economyConfig.turretRebuildCost; }
-      else if (turret.ammo<turret.maxAmmo) { result.q='ammo'; result.cost=economyConfig.turretRefillCost; }
+    if (turret) {
+      if (!this.ammoDepot && !turret.isDestroyed && turret.ammo<turret.maxAmmo) {
+        result.q='ammo'; result.cost=economyConfig.turretRefillCost;
+      }
       if (result.q) result.qPosition=turret.position.clone();
       const upgrade=turret.getNextUpgrade();
       if (upgrade) { result.r='upgrade'; result.upgradeCost=upgrade.cost; result.rPosition=turret.position.clone(); }
@@ -417,30 +571,23 @@ export class Workshop {
     }
     if (!this.waves.canPurchase) return false;
     const action=this.getInteractions(position,aim);
-    if (!action.q || !action.cost || !this.runProfile.spendCoins(action.cost)) return false;
-    if (action.q==='door') {
-      const old=this.nearDoor(position)!;
-      const index=this.slidingDoors.indexOf(old);
-      for (const target of old.targets) {
-        this.unregisterVoxelDoor(target);
-        this.registeredTargets.delete(target);
-        const targetIndex=this.targets.indexOf(target);
-        if (targetIndex>=0) this.targets.splice(targetIndex,1);
-        target.model.disposeAll();
-      }
-      this.slidingDoors[index]=this.makeDoor(old.position.clone(),old.yaw);
-    } else {
-      const turret=this.nearTurret(position,aim)!;
-      if (action.q==='turret') turret.rebuild();
-      else turret.reload(turret.maxAmmo);
-    }
+    if (action.q!=='ammo' || !action.cost || !this.runProfile.spendCoins(action.cost)) return false;
+    const turret=this.nearTurret(position,aim);
+    if(!turret || turret.isDestroyed) { this.runProfile.addCoins(action.cost); return false; }
+    turret.reload(turret.maxAmmo);
     this.onSound('purchase');
     return true;
   }
 
   tryAlternate(position:Vector3,aim:Ray):boolean {
+    if(this.carry.item && this.trashAirlock?.blocksPlacement(position)) return false;
     const item=this.carry.release();
     if (item) {
+      if(item instanceof AmmoCrate) {
+        item.place(new Vector3(position.x,0,position.z));
+        this.candidate=undefined;
+        return true;
+      }
       this.groundKit={item,position:new Vector3(position.x,position.y+buildingConfig.kitSize/2,position.z),dispensed:false};
       this.candidate=undefined;
       return true;
@@ -460,6 +607,43 @@ export class Workshop {
   private nearDoor(position:Vector3): SlidingDoor|undefined {
     return this.slidingDoors.filter(item=>Vector3.DistanceSquared(item.position,position)<=item.config.interactionRange**2)
       .sort((a,b)=>Vector3.DistanceSquared(a.position,position)-Vector3.DistanceSquared(b.position,position))[0];
+  }
+
+  private nearAmmoCrate(position:Vector3,aim:Ray):AmmoCrate|undefined {
+    return this.ammoCrates.filter(crate=>crate.isPlaced &&
+      Vector3.DistanceSquared(crate.position,position)<=crate.config.pickupRange**2 &&
+      this.aimedAt(aim,crate.position.add(new Vector3(0,crate.config.size*0.4,0)),crate.config.size*0.75))
+      .sort((a,b)=>Vector3.DistanceSquared(a.position,position)-Vector3.DistanceSquared(b.position,position))[0];
+  }
+
+  private feedEmptyTurrets():void {
+    for(const turret of this.turrets) {
+      if(turret.isDestroyed || turret.ammo>0) continue;
+      const crate=this.ammoCrates.filter(item=>item.isPlaced &&
+        Vector3.DistanceSquared(item.position,turret.position)<=item.config.feedRadius**2)
+        .sort((a,b)=>Vector3.DistanceSquared(a.position,turret.position)-
+          Vector3.DistanceSquared(b.position,turret.position))[0];
+      if(!crate) continue;
+      turret.reload(crate.config.ammo);
+      const index=this.ammoCrates.indexOf(crate);
+      if(index>=0) this.ammoCrates.splice(index,1);
+      crate.dispose();
+    }
+  }
+
+  private replaceDoor(old:SlidingDoor):SlidingDoor {
+    const index=this.slidingDoors.indexOf(old);
+    if(index<0) throw new Error('Cannot repair an unregistered door');
+    for (const target of old.targets) {
+      this.unregisterVoxelDoor(target);
+      this.registeredTargets.delete(target);
+      const targetIndex=this.targets.indexOf(target);
+      if(targetIndex>=0) this.targets.splice(targetIndex,1);
+      target.model.disposeAll();
+    }
+    const restored=this.makeDoor(old.position.clone(),old.yaw,old.width,old.config);
+    this.slidingDoors[index]=restored;
+    return restored;
   }
 
   private roomCenter(roomId:string):Vector3 {
@@ -536,12 +720,18 @@ export class Workshop {
     this.candidate={...cell,valid};
   }
 
-  updateBuilding(dt:number,position:Vector3,aim:Ray):Interactions {
+  updateBuilding(dt:number,position:Vector3,aim:Ray,heldItem?:HandItem):Interactions {
     this.updatePlacement(position,aim);
-    const action=this.getInteractions(position,aim);
+    const action=this.getInteractions(position,aim,heldItem);
     const camera=this.scene.activeCamera;
-    if(camera)this.buildingView.update(dt,this.shopPosition,position,camera,!!this.carry.item,this.groundKit,
-      this.candidate,action,this.optionalPurchaseCoins);
+    if(camera)this.buildingView.update(dt,this.shopPosition,position,camera,
+      this.carry.item?.type==='construction-kit',this.groundKit,this.candidate,action,this.optionalPurchaseCoins);
+    const carriedAmmo=this.carry.item instanceof AmmoCrate;
+    for(const zone of this.turretAmmoZones) zone.setVisible(carriedAmmo);
+    for(const crate of this.ammoCrates) crate.showPickup(position,action.e==='takeAmmo' && !!action.ePosition &&
+      Vector3.DistanceSquared(action.ePosition,crate.position)<0.01);
+    this.ammoDepot?.visual.showPurchase(position,action.e==='buyAmmo',
+      this.ammoDepot.config.price,this.runProfile.coins);
     return action;
   }
   private nearTurret(position:Vector3,aim:Ray): Turret|undefined {
@@ -639,7 +829,7 @@ export class Workshop {
         return along>=halfRoom-0.2 && along<=a.end+0.2 && Math.abs(dx*a.dz-dz*a.dx)<=doorWidth/2+0.2;
       });
     } : undefined;
-    this.cleanupButtons.push(new CleanupButton(id,
+    if(!this.level.trashAirlock) this.cleanupButtons.push(new CleanupButton(id,
       new CleanupButtonVisual(this.scene,octagonal?new Vector3(x-6,0,z-1.5):new Vector3(x+5.6,0,z+4)),
       {min,max,contains}));
     this.box('teal', x, 5.45, z, size, 0.3, size, true,0,false,0,octagonal);
@@ -656,10 +846,12 @@ export class Workshop {
     for(let i=0;i<sides;i++) {
       const yaw=i*2*Math.PI/sides, dx=Math.sin(yaw),dz=Math.cos(yaw);
       const open=neighbors.some(([nx,nz])=>nx===cx+Math.round(dx) && nz===cz+Math.round(dz));
-      const sideWindow=!octagonal && !open && Math.abs(dx)>0.5 &&
+      const airlockFace=!octagonal && this.level.trashAirlock?.roomId===id &&
+        (this.level.trashAirlock.side==='left' ? dx<-.5 : dx>.5);
+      const sideWindow=!octagonal && !open && !airlockFace && Math.abs(dx)>0.5 &&
         this.level.sideWindowRoomIds?.includes(id)===true;
       this.buildRoomFace(x+dx*halfRoom,z+dz*halfRoom,yaw,
-        octagonal?halfRoom*Math.tan(Math.PI/8):halfRoom,open,room.accent,sideWindow);
+        octagonal?halfRoom*Math.tan(Math.PI/8):halfRoom,open||airlockFace,room.accent,sideWindow,airlockFace);
     }
     // A pixel room number on the north wall remains visible above crates and doors.
     const digits = ['010110010010111','111001111100111','111001111001111',
@@ -673,13 +865,36 @@ export class Workshop {
   }
 
   private buildRoomFace(x: number, z: number, yaw:number, halfFace:number,
-    open: boolean, accent: Paint, sideWindow=false): void {
+    open: boolean, accent: Paint, sideWindow=false, airlock=false): void {
     // t runs across the wall, inset points toward the interior on all four sides.
     const panel = (paint: Paint, t: number, y: number, inset: number,
       w: number, h: number, d: number, solid = false) =>
       this.box(paint,x+Math.cos(yaw)*t-Math.sin(yaw)*inset,y,z-Math.sin(yaw)*t-Math.cos(yaw)*inset,
         w,h,d,solid,0,false,yaw);
 
+    if(airlock) {
+      const bottom=1.15,top=4.1;
+      const levelAirlock=this.level.trashAirlock!;
+      const doorCenter=(levelAirlock.side==='left'?1:-1)*levelAirlock.offset;
+      const doorHalf=trashAirlockConfig.innerDoorWidth/2;
+      const windowCenter=trashAirlockConfig.observationWindowOffset;
+      const windowHalf=trashAirlockConfig.observationWindowWidth/2;
+      for(const [from,to] of [[-halfFace,doorCenter-doorHalf],[doorCenter+doorHalf,halfFace]] as const)
+        panel('mint',(from+to)/2,bottom/2,0,to-from,bottom,0.4,true);
+      panel('mint',0,top+(5.4-top)/2,0,halfFace*2,5.4-top,0.4,true);
+      const segments=[[-halfFace,doorCenter-doorHalf],[doorCenter+doorHalf,windowCenter-windowHalf],
+        [windowCenter+windowHalf,halfFace]] as const;
+      for(const [from,to] of segments) if(to-from>0.01)
+        panel('mint',(from+to)/2,(bottom+top)/2,0,to-from,top-bottom,0.4,true);
+      panel('mint',doorCenter,(doorHeight+top)/2,0,trashAirlockConfig.innerDoorWidth,top-doorHeight,0.4,true);
+      panel('glass',windowCenter,(bottom+top)/2,0,trashAirlockConfig.observationWindowWidth,top-bottom,0.08,true);
+      panel('navy',windowCenter,bottom-0.02,0.25,trashAirlockConfig.observationWindowWidth+0.35,0.25,0.2);
+      panel('navy',windowCenter,top+0.02,0.25,trashAirlockConfig.observationWindowWidth+0.35,0.25,0.2);
+      for(const t of [windowCenter-windowHalf,windowCenter+windowHalf])
+        panel('navy',t,(bottom+top)/2,0.25,0.22,top-bottom+0.3,0.2);
+      panel('navy',doorCenter,doorHeight+0.16,0.18,trashAirlockConfig.innerDoorWidth+0.55,0.32,0.4);
+      return;
+    }
     if(sideWindow) {
       const wallWidth=halfFace*2, windowWidth=7.4;
       const windowBottom=1.2, windowTop=4.15, windowHeight=windowTop-windowBottom;
@@ -749,6 +964,35 @@ export class Workshop {
     this.mergeTrim();
   }
 
+  private buildTrashAirlock(definition:NonNullable<LevelDefinition['trashAirlock']>):TrashAirlock {
+    const room=this.level.rooms[definition.roomId];
+    if(!room) throw new Error(`Unknown trash airlock room: ${definition.roomId}`);
+    const side=definition.side==='left'?-1:1;
+    const wallCenter=new Vector3(room.cell[0]*cellSpacing+side*halfRoom,0,
+      room.cell[1]*cellSpacing+definition.offset);
+    const outward=new Vector3(side,0,0),across=new Vector3(0,0,-side);
+    const chamberCenter=wallCenter.add(outward.scale(trashAirlockConfig.chamberLength/2));
+    const floor=this.box('floor',chamberCenter.x,-0.2,chamberCenter.z,
+      trashAirlockConfig.chamberLength,0.4,trashAirlockConfig.chamberWidth,true);
+    floor.metadata={...floor.metadata,placementBlocker:true};
+    this.box('teal',chamberCenter.x,5.45,chamberCenter.z,
+      trashAirlockConfig.chamberLength,0.3,trashAirlockConfig.chamberWidth,true);
+    for(const edge of [-1,1]) this.box('mint',chamberCenter.x,2.7,
+      chamberCenter.z+edge*trashAirlockConfig.chamberWidth/2,
+      trashAirlockConfig.chamberLength,5.4,0.35,true);
+    const outerX=wallCenter.x+side*trashAirlockConfig.chamberLength;
+    const wing=(trashAirlockConfig.chamberWidth-trashAirlockConfig.innerDoorWidth)/2;
+    for(const edge of [-1,1]) this.box('mint',outerX,2.7,
+      wallCenter.z+edge*(trashAirlockConfig.innerDoorWidth/2+wing/2),0.35,5.4,wing,true);
+    this.box('teal',outerX,4.2,wallCenter.z,0.35,2.4,trashAirlockConfig.innerDoorWidth,true);
+    // The visible outer leaves animate, while this transparent closed-door collision keeps space inaccessible.
+    this.box('glass',outerX,1.5,wallCenter.z,0.18,3,trashAirlockConfig.innerDoorWidth,true);
+    const innerDoor=new AirlockDoor(this.scene,wallCenter.clone(),Math.PI/2,trashAirlockConfig.innerDoorWidth);
+    this.mergeTrim();
+    return new TrashAirlock(innerDoor,
+      new TrashAirlockVisual(this.scene,wallCenter,outward,across,Math.PI/2));
+  }
+
   private spawnZombie(obstacleBreaker: { break(cell: VoxelWorldBounds, direction: Vector3, impact: Impact): boolean }): Enemy {
     const zombie=new VoxelZombie(this.scene,this.zombieSpawnPosition(),this.grid,this.debris,
       obstacleBreaker,this.crowd,this.coreTarget,
@@ -783,9 +1027,9 @@ export class Workshop {
     return new Vector3(centerX,0,centerZ);
   }
 
-  private makeDoor(position:Vector3,yaw:number): SlidingDoor {
-    return new SlidingDoor(this.scene,this.debris,position,yaw,doorWidth,
-      (target,initial)=>this.registerVoxelDoor(target,initial),target=>this.unregisterVoxelDoor(target));
+  private makeDoor(position:Vector3,yaw:number,width=doorWidth,config:SlidingDoorConfig=slidingDoorConfig): SlidingDoor {
+    return new SlidingDoor(this.scene,this.debris,position,yaw,width,
+      (target,initial)=>this.registerVoxelDoor(target,initial),target=>this.unregisterVoxelDoor(target),config);
   }
 
   private registerVoxelDoor(target: VoxelDamageTarget, initial: boolean): void {

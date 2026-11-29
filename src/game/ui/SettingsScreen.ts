@@ -54,8 +54,9 @@ export class SettingsScreen {
   get isOpen():boolean { return !this.root.hidden; }
   open():void {
     this.root.hidden=false;
+    document.body.classList.add('settings-open');
     this.resume.focus();
   }
-  close():void { this.root.hidden=true; }
-  dispose():void { this.root.remove(); }
+  close():void { this.root.hidden=true; document.body.classList.remove('settings-open'); }
+  dispose():void { document.body.classList.remove('settings-open'); this.root.remove(); }
 }

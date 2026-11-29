@@ -24,6 +24,9 @@ export class WorldLabelsOverlay {
   private readonly turretNotices:WorldInteractionPanel[];
   private readonly doorNotices:WorldInteractionPanel[];
   private readonly cleanupNotices:WorldInteractionPanel[];
+  private readonly airlockButtonPanel?:WorldInteractionPanel;
+  private readonly airlockChamberPanel?:WorldInteractionPanel;
+  private readonly airlockDoorPanel?:WorldInteractionPanel;
   private noticeTime=0;
 
   constructor(private readonly scene:Scene,private readonly workshop:Workshop) {
@@ -35,6 +38,11 @@ export class WorldLabelsOverlay {
     this.turretNotices=workshop.placedTurrets.map(()=>new WorldInteractionPanel(scene));
     this.doorNotices=workshop.placedDoors.map(()=>new WorldInteractionPanel(scene));
     this.cleanupNotices=workshop.placedCleanupButtons.map(()=>new WorldInteractionPanel(scene));
+    if(workshop.trashAirlock) {
+      this.airlockButtonPanel=new WorldInteractionPanel(scene);
+      this.airlockChamberPanel=new WorldInteractionPanel(scene);
+      this.airlockDoorPanel=new WorldInteractionPanel(scene);
+    }
   }
 
   update(playerPosition:Vector3,interaction:ReturnType<Workshop['getInteractions']>):void {
@@ -55,26 +63,34 @@ export class WorldLabelsOverlay {
       eye,viewport:camera.viewport.toGlobal(width,height),forward:camera.getForwardRay().direction,
       roomId:this.workshop.nearestRoomId(eye.x,eye.z)};
     const canPurchase=this.workshop.waves.canPurchase;
+    const canRepair=this.workshop.canMaintain;
     this.noticeTime+=Math.min(0.05,this.scene.getEngine().getDeltaTime()/1000);
     const isSelected=(position:Vector3|undefined,anchor:Vector3)=>
       !!position && Vector3.DistanceSquared(position,anchor)<0.01;
+    const eAction:InteractionAction|undefined=interaction.e
+      ? {key:'E',label:texts.interactE[interaction.e]} : undefined;
+    const qAction:InteractionAction|undefined=interaction.q
+      ? {key:'Q',label:texts.interactQ[interaction.q],cost:interaction.cost,
+        affordable:interaction.cost===undefined || this.workshop.runProfile.coins>=interaction.cost} : undefined;
 
     this.workshop.placedTurrets.forEach((turret,i)=>{
       this.place(this.ammoLabels[i],`${texts.turretLevel(turret.level)} · ${turret.ammo}/${turret.maxAmmo}`,
         turret.position.add(new Vector3(0,1.6,0)),projection);
-      const action=canPurchase && !isSelected(interaction.qPosition,turret.position) &&
+      const action=!isSelected(interaction.qPosition,turret.position) &&
         !isSelected(interaction.rPosition,turret.position)
-        ? turret.isDestroyed ? texts.worldPrompts.rebuild
-          : turret.ammo<turret.maxAmmo ? texts.worldPrompts.ammo : undefined
+        ? turret.isDestroyed
+          ? canRepair ? texts.worldPrompts.hammerRestore : undefined
+          : (canPurchase || !!this.workshop.ammoDepot) && turret.ammo<turret.maxAmmo
+            ? this.workshop.ammoDepot ? texts.worldPrompts.ammoCrate : texts.worldPrompts.ammo
+            : undefined
         : undefined;
       this.turretNotices[i].showNotice(turret.position,2.1,
         this.noticeVisible(turret.position,projection) ? action : undefined,this.noticeTime,
-        action===texts.worldPrompts.ammo);
+        action===texts.worldPrompts.ammo || action===texts.worldPrompts.ammoCrate);
     });
     this.workshop.placedDoors.forEach((door,i)=>{
-      const action=canPurchase && !isSelected(interaction.qPosition,door.position) &&
-        door.state==='closed' && door.isDamaged
-        ? texts.worldPrompts.repair : undefined;
+      const action=canRepair && door.state==='closed' && door.isDamaged
+        ? texts.worldPrompts.hammerRepair : undefined;
       this.doorNotices[i].showNotice(door.position,3.5,
         this.noticeVisible(door.position,projection) ? action : undefined,this.noticeTime,true,door.yaw);
     });
@@ -85,19 +101,23 @@ export class WorldLabelsOverlay {
       this.cleanupNotices[i].showNotice(button.position,1.45,
         this.noticeVisible(button.position,projection) ? action : undefined,this.noticeTime);
     });
+    const airlock=this.workshop.trashAirlock;
+    if(airlock) {
+      const launch=interaction.e==='launch' && isSelected(interaction.ePosition,airlock.buttonPosition);
+      const unload=interaction.e==='unload' && isSelected(interaction.ePosition,airlock.chamberTarget);
+      const door=(interaction.e==='open' || interaction.e==='close') &&
+        isSelected(interaction.ePosition,airlock.innerDoor.position);
+      this.airlockButtonPanel?.showFacing(airlock.buttonPosition,playerPosition,0.25,0.25,
+        launch && eAction ? [eAction] : []);
+      this.airlockChamberPanel?.showFacing(airlock.chamberTarget,playerPosition,0.6,0.4,
+        unload && eAction ? [eAction] : []);
+      this.airlockDoorPanel?.showFacing(airlock.innerDoor.position,playerPosition,1.05,0.35,
+        door && eAction ? [eAction] : []);
+    }
     this.place(this.coreLabel,this.workshop.core.isDestroyed ? undefined : texts.defendMe,
       this.workshop.core.position.add(new Vector3(0,2.15,0)),projection);
-    const eAction:InteractionAction|undefined=interaction.e
-      ? {key:'E',label:texts.interactE[interaction.e]} : undefined;
-    const qAction:InteractionAction|undefined=interaction.q
-      ? {key:'Q',label:texts.interactQ[interaction.q],cost:interaction.cost,
-        affordable:interaction.cost===undefined || this.workshop.runProfile.coins>=interaction.cost} : undefined;
-    const doorActions=canPurchase ? [
-      interaction.e==='open' || interaction.e==='close' ? eAction : undefined,
-      interaction.q==='door' ? qAction : undefined
-    ].filter((action):action is InteractionAction=>!!action) : [];
-    const doorAnchor=interaction.e==='open' || interaction.e==='close'
-      ? interaction.ePosition : interaction.q==='door' ? interaction.qPosition : undefined;
+    const doorActions=canPurchase && (interaction.e==='open' || interaction.e==='close') && eAction ? [eAction] : [];
+    const doorAnchor=interaction.e==='open' || interaction.e==='close' ? interaction.ePosition : undefined;
     this.workshop.placedDoors.forEach((door,i)=>{
       const selected=doorAnchor && isSelected(doorAnchor,door.position);
       this.doorPanels[i].showDoor(door,playerPosition,selected ? doorActions : []);
@@ -105,7 +125,7 @@ export class WorldLabelsOverlay {
     this.workshop.placedTurrets.forEach((turret,i)=>{
       const actions:InteractionAction[]=[];
       if (canPurchase && qAction && isSelected(interaction.qPosition,turret.position) &&
-        (interaction.q==='ammo' || interaction.q==='turret')) actions.push(qAction);
+        interaction.q==='ammo') actions.push(qAction);
       if (canPurchase && interaction.r==='upgrade' && isSelected(interaction.rPosition,turret.position)) {
         const cost=interaction.upgradeCost!;
         actions.push({key:'R',label:texts.interactR.upgrade,cost,affordable:this.workshop.optionalPurchaseCoins>=cost});
@@ -125,6 +145,8 @@ export class WorldLabelsOverlay {
     this.coreLabel.remove();
     for (const panel of [...this.doorPanels,...this.turretPanels,...this.cleanupPanels,
       ...this.doorNotices,...this.turretNotices,...this.cleanupNotices]) panel.dispose();
+    this.airlockButtonPanel?.dispose(); this.airlockChamberPanel?.dispose();
+    this.airlockDoorPanel?.dispose();
   }
 
   private createLabel(className:string):HTMLDivElement {

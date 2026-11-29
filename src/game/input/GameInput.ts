@@ -1,10 +1,11 @@
-export type InputCommand='interact'|'purchase'|'alternate'|'pause';
+export type InputCommand='interact'|'purchase'|'alternate'|'pause'|
+  'selectPrimary'|'selectMaintenance'|'selectCleanup';
 export type LookDelta={x:number;y:number};
 
 export abstract class GameInput {
   abstract get moveX():number;
   abstract get moveZ():number;
-  abstract get firing():boolean;
+  abstract get primaryAction():boolean;
   abstract setEnabled(enabled:boolean):void;
   abstract consumeLook():LookDelta;
   abstract consume(command:InputCommand):boolean;

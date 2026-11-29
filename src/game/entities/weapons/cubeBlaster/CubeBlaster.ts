@@ -1,11 +1,13 @@
 import { Weapon, type ShotContext } from '../Weapon';
 import { cubeBlasterConfig } from './config';
 import type { ProjectileSpawner } from '../../../shooter/ProjectileSpawner';
+import type { CubeBlasterView } from './CubeBlasterView';
 
 export class CubeBlaster extends Weapon<typeof cubeBlasterConfig> {
   private nextShotTime = 0;
 
-  constructor(private readonly spawner: ProjectileSpawner, readonly config = cubeBlasterConfig) {
+  constructor(private readonly spawner: ProjectileSpawner, readonly view: CubeBlasterView,
+    readonly config = cubeBlasterConfig) {
     super();
   }
 
@@ -13,6 +15,7 @@ export class CubeBlaster extends Weapon<typeof cubeBlasterConfig> {
     if (context.timeSeconds < this.nextShotTime) return false;
     this.spawner.spawn(context.aimRay, this.config.createProjectile);
     this.nextShotTime = context.timeSeconds + this.config.shotIntervalSeconds;
+    this.view.fired();
     return true;
   }
 }

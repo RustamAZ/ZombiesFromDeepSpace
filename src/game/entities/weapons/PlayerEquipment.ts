@@ -1,0 +1,77 @@
+import type { HandItemActionContext } from './HandItem';
+import { type EquipmentSlotId, WeaponSlot } from './WeaponSlot';
+
+export class PlayerEquipment {
+  readonly slots: readonly WeaponSlot[];
+  private selected: WeaponSlot;
+  private actionActive = false;
+  private blockActionUntilRelease = false;
+
+  constructor(slots: readonly WeaponSlot[], initialSlotId: EquipmentSlotId) {
+    if (slots.length === 0) throw new Error('Player equipment requires at least one slot');
+    const ids = new Set<EquipmentSlotId>();
+    const orders = new Set<number>();
+    for (const slot of slots) {
+      if (ids.has(slot.id)) throw new Error(`Duplicate equipment slot id: ${slot.id}`);
+      if (orders.has(slot.order)) throw new Error(`Duplicate equipment slot order: ${slot.order}`);
+      ids.add(slot.id); orders.add(slot.order);
+    }
+    this.slots = [...slots].sort((a, b) => a.order - b.order);
+    const selected = this.slots.find(slot => slot.id === initialSlotId);
+    if (!selected) throw new Error(`Initial equipment slot is missing: ${initialSlotId}`);
+    this.selected = selected;
+  }
+
+  get selectedId(): EquipmentSlotId { return this.selected.id; }
+  get selectedSlot(): WeaponSlot { return this.selected; }
+
+  select(id: EquipmentSlotId, primaryActionPressed: boolean): boolean {
+    const next = this.slots.find(slot => slot.id === id);
+    if (!next || next === this.selected) return false;
+    this.finishAction();
+    this.selected = next;
+    this.blockActionUntilRelease = primaryActionPressed;
+    return true;
+  }
+
+  updatePrimaryAction(pressed: boolean, enabled: boolean, context: HandItemActionContext): boolean {
+    if (!pressed) this.blockActionUntilRelease = false;
+    if (!enabled || this.blockActionUntilRelease) {
+      this.finishAction();
+      if (!enabled && pressed) this.blockActionUntilRelease = true;
+      return false;
+    }
+    if (!pressed) {
+      this.finishAction();
+      return false;
+    }
+    if (!this.actionActive) {
+      this.actionActive = true;
+      return this.selected.item.startPrimaryAction(context);
+    }
+    return this.selected.item.continuePrimaryAction(context);
+  }
+
+  updateViews(deltaSeconds: number, aspectRatio: number, itemsVisible: boolean): void {
+    for (const slot of this.slots) {
+      slot.item.view.setVisible(itemsVisible && slot === this.selected);
+      slot.item.view.update(deltaSeconds, aspectRatio);
+    }
+  }
+
+  cancelPrimaryAction(): void {
+    this.finishAction();
+    this.blockActionUntilRelease = true;
+  }
+
+  dispose(): void {
+    this.finishAction();
+    for (const slot of this.slots) slot.item.dispose();
+  }
+
+  private finishAction(): void {
+    if (!this.actionActive) return;
+    this.selected.item.endPrimaryAction();
+    this.actionActive = false;
+  }
+}

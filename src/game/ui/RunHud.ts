@@ -11,12 +11,12 @@ type HealthMeter={track:HTMLDivElement;fill:HTMLDivElement;value:HTMLSpanElement
 
 export class RunHud {
   private readonly root: HTMLDivElement;
+  private readonly left: HTMLDivElement;
   private readonly player: HealthMeter;
   private readonly core: HealthMeter;
   private readonly wallet: HTMLDivElement;
   private readonly gold: HTMLSpanElement;
   private readonly experience: HTMLSpanElement;
-  private readonly wave: HTMLDivElement;
   private readonly center: HTMLDivElement;
   private readonly centerHeading: HTMLDivElement;
   private readonly centerMain: HTMLDivElement;
@@ -25,29 +25,30 @@ export class RunHud {
   private readonly dropHint=document.createElement('div');
   constructor() {
     this.root=document.createElement('div'); this.root.className='run-hud';
-    this.player=this.createMeter(texts.player,'player');
-    this.core=this.createMeter(texts.core,'core');
+    this.left=document.createElement('div'); this.left.className='run-hud__left';
+    this.center=document.createElement('div'); this.center.className='run-hud__center';
+    this.root.append(this.left,this.center);
+    this.player=this.createMeter(texts.player,'player',this.left);
     const objective=this.objective;
     objective.className='run-hud__objective';
     objective.textContent=texts.objective;
-    this.root.append(objective);
-    this.tasks.className='run-hud__tasks';
-    this.root.append(this.tasks);
     this.wallet=document.createElement('div'); this.wallet.className='run-wallet';
     const coin=document.createElement('span'); coin.className='run-wallet__coin';
     coin.setAttribute('aria-hidden','true');
     this.gold=document.createElement('span'); this.gold.className='run-wallet__amount';
     this.experience=document.createElement('span'); this.experience.className='run-wallet__experience';
     this.wallet.append(coin,this.gold,this.experience);
-    this.wave=document.createElement('div'); this.wave.className='wave-indicator';
-    this.center=document.createElement('div'); this.center.className='wave-center-status';
+    this.left.append(this.wallet,objective);
+    this.tasks.className='run-hud__tasks';
+    this.left.append(this.tasks);
+    this.core=this.createMeter(texts.core,'core',this.center);
     this.centerHeading=document.createElement('div'); this.centerHeading.className='wave-center-status__heading';
     this.centerMain=document.createElement('div'); this.centerMain.className='wave-center-status__main';
     this.center.append(this.centerHeading,this.centerMain);
     this.dropHint.className='held-kit-action';
     this.dropHint.textContent=`R · ${texts.interactR.drop}`;
     this.dropHint.hidden=true;
-    document.querySelector('#workshop')!.append(this.root,this.wallet,this.wave,this.center,this.dropHint);
+    document.querySelector('#workshop')!.append(this.root,this.dropHint);
   }
   update(player: PlayerCharacter, core: Core, profile: PlayerProfile,
     run: RunProfile, waves: EnemyWaveController, scenario:LevelScenario): void {
@@ -69,17 +70,14 @@ export class RunHud {
     const counting=s.phase==='preparation' || s.phase==='intermission';
     const cleaning=s.phase==='objectives';
     const complete=s.phase==='complete';
-    this.wave.hidden=counting || cleaning || complete;
-    if (!this.wave.hidden) this.wave.textContent=texts.waveEnemies(s.wave,s.remaining);
-    this.center.hidden=!counting && !cleaning && !complete;
     this.center.classList.toggle('wave-center-status--cleanup',cleaning || complete);
-    this.centerHeading.textContent=counting ? texts.waveStartsIn(s.wave) : '';
-    this.centerMain.textContent=counting
-      ? String(Math.ceil(s.secondsRemaining)) : cleaning ? levelTexts.tasks : complete ? levelTexts.victory : '';
+    this.centerHeading.textContent=texts.waveProgress(s.wave,waves.totalWaves);
+    this.centerMain.textContent=complete ? levelTexts.victory : cleaning ? levelTexts.tasks : counting
+      ? `${Math.ceil(s.secondsRemaining)} с` : texts.enemiesRemaining(s.remaining);
   }
   showDropHint(show:boolean):void { this.dropHint.hidden=!show; }
-  dispose(): void { this.root.remove(); this.wallet.remove(); this.wave.remove(); this.center.remove(); this.dropHint.remove(); }
-  private createMeter(label:string,kind:string):HealthMeter {
+  dispose(): void { this.root.remove(); this.dropHint.remove(); }
+  private createMeter(label:string,kind:string,parent:HTMLElement):HealthMeter {
     const root=document.createElement('div'); root.className=`health-meter health-meter--${kind}`;
     const heading=document.createElement('div'); heading.className='health-meter__heading';
     const name=document.createElement('span'); name.textContent=label;
@@ -89,7 +87,7 @@ export class RunHud {
     track.setAttribute('role','progressbar'); track.setAttribute('aria-label',label);
     track.setAttribute('aria-valuemin','0');
     const fill=document.createElement('div'); fill.className='health-meter__fill';
-    track.append(fill); root.append(heading,track); this.root.append(root);
+    track.append(fill); root.append(heading,track); parent.append(root);
     return {track,fill,value};
   }
   private updateMeter(meter:HealthMeter,health:number,maxHealth:number):void {

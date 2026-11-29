@@ -1,6 +1,14 @@
 import { Vector3 } from '@babylonjs/core';
 
-type VacuumData = { start: Vector3; destination: Vector3; elapsed: number; duration: number };
+type VacuumData = {
+  start: Vector3;
+  destination: Vector3;
+  elapsed: number;
+  duration: number;
+  collector?: object;
+  collected?: () => void;
+  cancelled?: () => void;
+};
 export type DebrisArea = {min:Vector3;max:Vector3;contains?:(point:Vector3)=>boolean};
 const inArea=(p:Vector3,b:DebrisArea)=>p.x>=b.min.x && p.x<=b.max.x && p.z>=b.min.z && p.z<=b.max.z && (!b.contains || b.contains(p));
 
@@ -47,6 +55,8 @@ export class VoxelDebrisController {
     return count;
   }
 
+  get count():number { return this.queue.length; }
+
   update(dt: number): void {
     for (let i=this.queue.length-1;i>=0;--i) {
       const entry=this.queue[i];
@@ -57,7 +67,9 @@ export class VoxelDebrisController {
         const eased=t*t*(3-2*t);
         const shrink=Math.max(0,1-Math.max(0,eased-0.88)/0.12);
         entry.move?.(Vector3.Lerp(suction.start,suction.destination,eased),shrink);
-        if (t>=1) { this.queue.splice(i,1); entry.evict(); }
+        if (t>=1) {
+          this.queue.splice(i,1); entry.evict(); suction.collected?.();
+        }
       } else if (!entry.physical) entry.updateFallback(dt);
     }
     this.trimPhysicsOverflow();
@@ -74,6 +86,40 @@ export class VoxelDebrisController {
       ++count;
     }
     return count;
+  }
+
+  pullNearest(origin:Vector3,direction:Vector3,destination:Vector3,range:number,
+    halfAngleRadians:number,pullSpeed:number,collector:object,isBlocked:(from:Vector3,to:Vector3)=>boolean,
+    collected:()=>void,cancelled:()=>void):boolean {
+    const minimumDot=Math.cos(halfAngleRadians);
+    let candidate:typeof this.queue[number]|undefined;
+    let candidateDistance=Infinity;
+    for(const entry of this.queue) {
+      const point=entry.position?.();
+      if(!point || entry.vacuum) continue;
+      const offset=point.subtract(origin),distance=offset.length();
+      if(distance<=0.001 || distance>range || Vector3.Dot(offset.scale(1/distance),direction)<minimumDot) continue;
+      if(isBlocked(origin,point) || distance>=candidateDistance) continue;
+      candidate=entry; candidateDistance=distance;
+    }
+    if(!candidate) return false;
+    const point=candidate.position!();
+    if(candidate.physical) { candidate.deactivatePhysics(); candidate.physical=false; }
+    candidate.vacuum={
+      start:point,destination:destination.clone(),elapsed:0,
+      duration:Math.max(0.08,candidateDistance/Math.max(0.01,pullSpeed)),collector,collected,cancelled
+    };
+    return true;
+  }
+
+  cancelPulls(collector:object):void {
+    for(const entry of this.queue) {
+      if(entry.vacuum?.collector!==collector) continue;
+      const suction=entry.vacuum;
+      entry.vacuum=undefined;
+      entry.move?.(entry.position?.() ?? suction.start,1);
+      suction.cancelled?.();
+    }
   }
 
   private trimPhysicsOverflow(): void {

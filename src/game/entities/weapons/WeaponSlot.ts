@@ -1,13 +1,11 @@
-import type { ShotContext, Weapon } from './Weapon';
+import type { HandItem } from './HandItem';
+
+export type EquipmentSlotId = 'primary' | 'maintenance' | 'cleanup';
 
 export class WeaponSlot {
-  private current: Weapon | null = null;
-
-  equip(weapon: Weapon | null): void {
-    this.current = weapon;
-  }
-
-  tryFire(context: ShotContext): boolean {
-    return this.current?.tryFire(context) ?? false;
-  }
+  constructor(
+    readonly id: EquipmentSlotId,
+    readonly order: number,
+    readonly item: HandItem
+  ) {}
 }

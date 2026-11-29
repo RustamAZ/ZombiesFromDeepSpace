@@ -4,7 +4,7 @@ export class DesktopInput extends GameInput {
   private readonly keys=new Set<string>();
   private readonly commands=new Set<InputCommand>();
   private look:LookDelta={x:0,y:0};
-  private firingValue=false;
+  private primaryActionValue=false;
   private enabled=false;
   private readonly events=new AbortController();
   constructor(private readonly canvas:HTMLCanvasElement) {
@@ -15,8 +15,11 @@ export class DesktopInput extends GameInput {
       if (event.code==='KeyE' && !event.repeat) this.commands.add('interact');
       else if (event.code==='KeyQ' && !event.repeat) this.commands.add('purchase');
       else if (event.code==='KeyR' && !event.repeat) this.commands.add('alternate');
+      else if (event.code==='Digit1' && !event.repeat) this.commands.add('selectPrimary');
+      else if (event.code==='Digit2' && !event.repeat) this.commands.add('selectMaintenance');
+      else if (event.code==='Digit3' && !event.repeat) this.commands.add('selectCleanup');
       else this.keys.add(event.code);
-      if (event.code.startsWith('Arrow') || ['KeyE','KeyQ','KeyR'].includes(event.code)) event.preventDefault();
+      if (event.code.startsWith('Arrow') || ['KeyE','KeyQ','KeyR','Digit1','Digit2','Digit3'].includes(event.code)) event.preventDefault();
     },options);
     window.addEventListener('keyup',event=>this.keys.delete(event.code),options);
     document.addEventListener('mousemove',event=>{
@@ -24,17 +27,17 @@ export class DesktopInput extends GameInput {
       this.look.x+=event.movementX; this.look.y+=event.movementY;
     },options);
     canvas.addEventListener('mousedown',event=>{
-      if (this.enabled && event.button===0) this.firingValue=true;
+      if (this.enabled && event.button===0) this.primaryActionValue=true;
     },options);
-    window.addEventListener('mouseup',event=>{ if (event.button===0) this.firingValue=false; },options);
+    window.addEventListener('mouseup',event=>{ if (event.button===0) this.primaryActionValue=false; },options);
   }
   get moveX():number { return Number(this.down('KeyD','ArrowRight'))-Number(this.down('KeyA','ArrowLeft')); }
   get moveZ():number { return Number(this.down('KeyW','ArrowUp'))-Number(this.down('KeyS','ArrowDown')); }
-  get firing():boolean { return this.firingValue; }
+  get primaryAction():boolean { return this.primaryActionValue; }
   setEnabled(enabled:boolean):void { this.enabled=enabled; if (!enabled) this.reset(); }
   consumeLook():LookDelta { const value=this.look; this.look={x:0,y:0}; return value; }
   consume(command:InputCommand):boolean { const found=this.commands.delete(command); return found; }
-  reset():void { this.keys.clear(); this.commands.clear(); this.look={x:0,y:0}; this.firingValue=false; }
+  reset():void { this.keys.clear(); this.commands.clear(); this.look={x:0,y:0}; this.primaryActionValue=false; }
   dispose():void { this.reset(); this.events.abort(); }
   private down(a:string,b:string):boolean { return this.keys.has(a)||this.keys.has(b); }
 }

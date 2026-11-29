@@ -22,7 +22,8 @@ export abstract class Turret {
   abstract repair(amount: number): number;
   abstract reload(amount: number): number;
   abstract emptyAmmo(): void;
-  abstract rebuild(): void;
+  abstract rebuildEmpty(): void;
+  abstract boostFireRate(multiplier:number,durationSeconds:number,timeSeconds:number):void;
   abstract getNextUpgrade(): TurretUpgrade | undefined;
   abstract upgrade(): boolean;
 }

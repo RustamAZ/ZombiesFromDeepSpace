@@ -1,5 +1,12 @@
 import { texts } from '../texts';
 import { mobileControlsConfig } from './config';
+import type { EquipmentSlotId } from '../../entities/weapons/WeaponSlot';
+
+export interface MobileEquipmentSlot {
+  readonly id: EquipmentSlotId;
+  readonly order: number;
+  readonly label: string;
+}
 
 export class MobileControls {
   readonly root=document.createElement('div');
@@ -10,6 +17,8 @@ export class MobileControls {
   readonly purchase=document.createElement('button');
   readonly alternate=document.createElement('button');
   private readonly actions=document.createElement('div');
+  readonly equipmentButtons=new Map<EquipmentSlotId,HTMLButtonElement>();
+  private readonly equipment=document.createElement('div');
   readonly pause=document.createElement('button');
   constructor() {
     this.root.className='mobile-controls';
@@ -17,7 +26,7 @@ export class MobileControls {
     this.joystick.className='mobile-joystick'; this.joystick.hidden=true;
     this.stick.className='mobile-joystick__stick'; this.joystick.append(this.stick);
     this.fire.className='mobile-control mobile-control--fire';
-    this.fire.type='button'; this.fire.textContent='●'; this.fire.setAttribute('aria-label',texts.fire);
+    this.fire.type='button'; this.fire.textContent='●'; this.fire.setAttribute('aria-label',texts.useItem);
     this.interact.className='mobile-control mobile-control--interact'; this.interact.type='button';
     this.purchase.className='mobile-control mobile-control--purchase'; this.purchase.type='button';
     this.alternate.className='mobile-control mobile-control--alternate'; this.alternate.type='button';
@@ -26,7 +35,8 @@ export class MobileControls {
     this.interact.hidden=this.purchase.hidden=this.alternate.hidden=true;
     this.actions.className='mobile-action-stack';
     this.actions.append(this.interact,this.purchase,this.alternate);
-    this.root.append(this.joystick,this.fire,this.actions,this.pause);
+    this.equipment.className='mobile-equipment';
+    this.root.append(this.joystick,this.fire,this.actions,this.equipment,this.pause);
     document.querySelector('#workshop')!.append(this.root);
   }
   setJoystick(x:number,y:number,dx=0,dy=0):void {
@@ -52,6 +62,30 @@ export class MobileControls {
     if (purchase) this.purchase.textContent=purchase;
     this.alternate.hidden=!alternate;
     if (alternate) this.alternate.textContent=alternate;
+  }
+  setEquipmentSlots(slots: readonly MobileEquipmentSlot[]): void {
+    this.equipmentButtons.clear();
+    const buttons=slots.map(slot=>{
+      const button=document.createElement('button');
+      button.type='button'; button.className='mobile-equipment__slot';
+      button.dataset.slotId=slot.id;
+      const number=document.createElement('strong'); number.textContent=String(slot.order);
+      const label=document.createElement('span'); label.textContent=slot.label;
+      button.append(number,label); this.equipmentButtons.set(slot.id,button);
+      return button;
+    });
+    this.equipment.replaceChildren(...buttons);
+  }
+  setSelectedEquipment(id: EquipmentSlotId): void {
+    for (const [slotId,button] of this.equipmentButtons) {
+      const selected=slotId===id;
+      button.classList.toggle('is-selected',selected);
+      button.setAttribute('aria-pressed',String(selected));
+    }
+  }
+  setVacuumAvailable(available:boolean):void {
+    const button=this.equipmentButtons.get('cleanup');
+    if(button) button.disabled=!available;
   }
   setVisible(visible:boolean):void { this.root.hidden=!visible; if (!visible) this.resetFirePosition(); }
   dispose():void { this.root.remove(); }

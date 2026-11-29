@@ -8,6 +8,8 @@ export interface LevelDefinition {
   readonly roomShape?: 'octagon';
   readonly spawnRoomIds?: readonly [string, ...string[]];
   readonly sideWindowRoomIds?: readonly string[];
+  readonly trashAirlock?:{readonly roomId:string;readonly side:'left'|'right';readonly offset:number};
+  readonly ammoDepotPosition?:readonly [number,number,number];
   readonly turretLimits?: Readonly<Record<string, number>>;
   readonly tunnels: readonly (readonly [string, string])[];
   readonly playerSpawn: readonly [number, number, number];

@@ -1,6 +1,7 @@
 import { Camera, Color3, MeshBuilder, Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
+import type { HeldItemView } from '../HeldItemView';
 
-export class CubeBlasterView {
+export class CubeBlasterView implements HeldItemView {
   readonly muzzle: TransformNode;
   private readonly root: TransformNode;
   private kick = 0;
@@ -42,4 +43,6 @@ export class CubeBlasterView {
     this.root.position.set(Math.min(0.31, aspect * 0.21), -0.25, 0.54 - this.kick * 0.065);
     this.root.rotation.x = -this.kick * 0.08;
   }
+
+  dispose(): void { this.root.dispose(false, true); }
 }

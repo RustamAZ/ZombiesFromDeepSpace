@@ -17,6 +17,8 @@ export class CubeTurret extends Turret {
   private destroyed=false;
   private damageSource?: EnemyTarget;
   private levelIndex=0;
+  private boostedUntil=0;
+  private boostMultiplier=1;
   constructor(private readonly scene: Scene, readonly visual: CubeTurretVisual,
     private readonly projectiles: ProjectileSystem, private readonly enemies: () => readonly Enemy[],
     readonly config=cubeTurretConfig, private readonly onShot:()=>void = () => {}) {
@@ -35,6 +37,8 @@ export class CubeTurret extends Turret {
   get position(): Readonly<Vector3> { return this.visual.root.position; }
   setDamageSource(source: EnemyTarget): void { this.damageSource=source; }
   update(dt: number, timeSeconds: number): void {
+    this.visual.update(dt);
+    if(timeSeconds>=this.boostedUntil) this.boostMultiplier=1;
     if (this.destroyed || this.currentAmmo===0) return;
     if (this.target && !this.inRange(this.target)) { this.target=undefined; this.nextScanAt=0; }
     const confirmed=this.scanCandidate(timeSeconds);
@@ -57,20 +61,36 @@ export class CubeTurret extends Turret {
     const direction=this.visual.muzzle.forward.normalize();
     const level=this.config.levels[this.levelIndex];
     this.projectiles.launch(muzzle,level.createProjectile(direction,this.damageSource));
-    --this.currentAmmo; this.nextShotAt=timeSeconds+this.config.shotIntervalSeconds/level.fireRateMultiplier;
+    --this.currentAmmo;
+    this.nextShotAt=timeSeconds+this.config.shotIntervalSeconds/(level.fireRateMultiplier*this.boostMultiplier);
     if (!this.currentAmmo) this.clearTargeting();
     this.onShot();
     return true;
   }
   takeDamage(amount: number): void { if (!this.destroyed && amount>0) { this.currentHealth=Math.max(0,this.currentHealth-amount); if (!this.currentHealth) this.die(); } }
   die(): void { if (!this.destroyed) { this.destroyed=true; this.clearTargeting(); this.visual.setDestroyed(true); } }
-  repair(amount: number): number { if (amount<=0) return 0; const restored=Math.min(amount,this.maxHealth-this.currentHealth); this.currentHealth+=restored; if (this.currentHealth>0) { this.destroyed=false; this.visual.setDestroyed(false); } return restored; }
+  repair(amount: number): number {
+    if (amount<=0) return 0;
+    const restored=Math.min(amount,this.maxHealth-this.currentHealth);
+    this.currentHealth+=restored;
+    if (this.currentHealth>0) { this.destroyed=false; this.visual.setDestroyed(false); }
+    if(restored>0) this.visual.reactToHammer();
+    return restored;
+  }
   reload(amount: number): number { if (amount<=0) return 0; const loaded=Math.min(amount,this.maxAmmo-this.currentAmmo); this.currentAmmo+=loaded; return loaded; }
-  rebuild(): void {
+  rebuildEmpty():void {
     this.currentHealth=this.maxHealth;
-    this.currentAmmo=this.maxAmmo;
+    this.currentAmmo=0;
     this.destroyed=false;
+    this.clearTargeting();
     this.visual.setDestroyed(false);
+    this.visual.reactToHammer();
+  }
+  boostFireRate(multiplier:number,durationSeconds:number,timeSeconds:number):void {
+    if(this.destroyed || multiplier<=1 || durationSeconds<=0) return;
+    this.boostMultiplier=multiplier;
+    this.boostedUntil=timeSeconds+durationSeconds;
+    this.visual.reactToHammer();
   }
   getNextUpgrade() {
     const next=this.config.levels[this.levelIndex+1];

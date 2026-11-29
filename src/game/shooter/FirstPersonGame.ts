@@ -4,6 +4,12 @@ import HavokPhysics from '@babylonjs/havok';
 import { PlayerCharacter } from '../entities/player/PlayerCharacter';
 import { CubeBlaster } from '../entities/weapons/cubeBlaster/CubeBlaster';
 import { CubeBlasterView } from '../entities/weapons/cubeBlaster/CubeBlasterView';
+import { Hammer } from '../entities/weapons/hammer/Hammer';
+import { HammerView } from '../entities/weapons/hammer/HammerView';
+import { Vacuum } from '../entities/weapons/vacuum/Vacuum';
+import { VacuumView } from '../entities/weapons/vacuum/VacuumView';
+import { PlayerEquipment } from '../entities/weapons/PlayerEquipment';
+import { type EquipmentSlotId, WeaponSlot } from '../entities/weapons/WeaponSlot';
 import { ProjectileSystem } from './ProjectileSystem';
 import { ProjectileSpawner } from './ProjectileSpawner';
 import { Workshop } from './Workshop';
@@ -18,6 +24,8 @@ import { texts } from '../ui/texts';
 import { InputController } from '../input/InputController';
 import { renderingConfig } from './renderingConfig';
 import { SpaceEnvironment } from '../environment/space/SpaceEnvironment';
+import { EquipmentHud } from '../ui/EquipmentHud';
+import { TurretStatusHud } from '../ui/TurretStatusHud';
 
 export class FirstPersonGame {
   private readonly events = new AbortController();
@@ -50,10 +58,12 @@ export class FirstPersonGame {
   private readonly environment: SpaceEnvironment;
   private readonly workshop: Workshop;
   private readonly projectiles: ProjectileSystem;
-  private readonly view: CubeBlasterView;
   private readonly hud: RunHud;
+  private readonly equipmentHud: EquipmentHud;
+  private readonly turretStatusHud: TurretStatusHud;
   private readonly worldLabels: WorldLabelsOverlay;
   private readonly settings: SettingsScreen;
+  private readonly settingsButton:HTMLButtonElement;
   private readonly input:InputController;
   private defeat?: LevelResultScreen;
 
@@ -79,8 +89,39 @@ export class FirstPersonGame {
         document.querySelector<HTMLElement>('#status')!.textContent=texts.pointerLockError;
       });
     },onMenu);
-    this.view = new CubeBlasterView(scene, this.player.camera);
-    this.player.slot.equip(new CubeBlaster(new ProjectileSpawner(this.view.muzzle, this.projectiles, this.player)));
+    this.settingsButton=document.createElement('button');
+    this.settingsButton.className='desktop-settings-button';
+    this.settingsButton.type='button';
+    this.settingsButton.textContent='⚙';
+    this.settingsButton.setAttribute('aria-label',texts.settings);
+    this.settingsButton.addEventListener('click',()=>this.openSettings(),{signal:this.events.signal});
+    document.querySelector('#workshop')!.append(this.settingsButton);
+    const blasterView=new CubeBlasterView(scene,this.player.camera);
+    const vacuum=new Vacuum(new VacuumView(scene,this.player.camera),{
+      canCollect:()=>this.workshop.canUseVacuum,
+      collect:(context,config,collector,collected,cancelled)=>
+        this.workshop.collectDebris(context,config,collector,collected,cancelled),
+      cancel:collector=>this.workshop.cancelDebrisCollection(collector)
+    });
+    const slots=[
+      new WeaponSlot('primary',1,new CubeBlaster(
+        new ProjectileSpawner(blasterView.muzzle,this.projectiles,this.player),blasterView)),
+      new WeaponSlot('maintenance',2,new Hammer(new HammerView(scene,this.player.camera),{
+        strike:(context,config)=>this.workshop.strikeWithHammer(context,config)
+      })),
+      new WeaponSlot('cleanup',3,vacuum)
+    ] as const;
+    this.player.setEquipment(new PlayerEquipment(slots,'primary'));
+    this.workshop.registerVacuum(vacuum);
+    this.equipmentHud=new EquipmentHud(this.player.equipment);
+    this.turretStatusHud=new TurretStatusHud(this.workshop);
+    this.input.setEquipmentSlots(slots.map(slot=>({
+      id:slot.id,order:slot.order,label:slot.item.config.displayName
+    })));
+    this.input.setSelectedEquipment(this.player.equipment.selectedId);
+    this.input.setVacuumAvailable(this.workshop.canUseVacuum);
+    this.equipmentHud.update(this.player.equipment,this.workshop.canUseVacuum);
+    this.turretStatusHud.update();
     const opts = { signal: this.events.signal };
     document.addEventListener('pointerlockchange', () => {
       const wasPlaying=document.body.classList.contains('playing');
@@ -93,7 +134,7 @@ export class FirstPersonGame {
       this.syncInput();
     }, opts);
     window.addEventListener('resize', () => this.resizeRenderer(), opts);
-    this.view.update(0, engine.getAspectRatio(this.player.camera));
+    this.player.equipment.updateViews(0,engine.getAspectRatio(this.player.camera),true);
   }
 
   private resizeRenderer():void {
@@ -121,6 +162,7 @@ export class FirstPersonGame {
   }
 
   private syncInput(): void {
+    this.player.cancelPrimaryAction();
     this.input.reset();
     this.input.setPlaying(this.playing);
     document.body.classList.toggle('playing', this.playing);
@@ -140,27 +182,35 @@ export class FirstPersonGame {
     this.engine.runRenderLoop(() => {
       const dt = Math.min(0.05, this.engine.getDeltaTime() / 1000);
       this.environment.update(dt);
-      this.view.update(dt, this.engine.getAspectRatio(this.player.camera));
+      this.player.equipment.updateViews(dt,this.engine.getAspectRatio(this.player.camera),!this.workshop.carry.item);
       if (this.playing) {
         this.time += dt;
         const look=this.input.consumeLook();
         if (look.x || look.y) this.player.look(look.x,look.y);
         if (this.input.consume('pause')) { this.openSettings(); this.scene.render(); return; }
-        if (this.input.consume('interact')) this.workshop.tryInteract(this.player.feet,this.getAimRay());
+        this.consumeEquipmentSelection();
+        if (this.input.consume('interact')) this.workshop.tryInteract(this.player.feet,this.getAimRay(),
+          this.player.equipment.selectedSlot.item);
         if (this.input.consume('purchase')) this.workshop.tryPurchase(this.player.feet,this.getAimRay());
         if (this.input.consume('alternate')) this.workshop.tryAlternate(this.player.feet,this.getAimRay());
         this.player.move(this.input.moveX,this.input.moveZ,dt,
           this.workshop.enemyBlockers(this.player.feet));
         this.projectiles.update(dt);
-        this.view.setVisible(!this.workshop.carry.item);
-        if (!this.workshop.carry.item && this.input.firing && this.player.fire(this.time)) { this.view.fired(); this.audio.play('shot'); }
+        const used=this.player.updatePrimaryAction(this.input.primaryAction,!this.workshop.carry.item,this.time,dt);
+        if (used && this.player.equipment.selectedId==='primary') this.audio.play('shot');
         const playerHealth=this.player.health;
         this.workshop.update(dt,this.player,this.time);
         if (this.player.health<playerHealth) this.audio.play('hurt');
         this.hud.update(this.player,this.workshop.core,this.profile,this.workshop.runProfile,this.workshop.waves,this.workshop.scenario);
+        this.enforceEquipmentAvailability();
+        this.equipmentHud.update(this.player.equipment,this.workshop.canUseVacuum);
+        this.turretStatusHud.update();
         if (this.player.isDead) this.lose();
       }
-      const action=this.workshop.updateBuilding(this.playing ? dt : 0,this.player.feet,this.getAimRay());
+      const action=this.workshop.updateBuilding(this.playing ? dt : 0,this.player.feet,this.getAimRay(),
+        this.player.equipment.selectedSlot.item);
+      this.input.setSelectedEquipment(this.player.equipment.selectedId);
+      this.input.setVacuumAvailable(this.workshop.canUseVacuum);
       this.hud.showDropHint(this.playing && this.input.mode==='desktop' && action.r==='drop');
       if (this.input.mode==='mobile' && this.playing) {
         const priced=(label:string|undefined,cost?:number,coins=this.workshop.runProfile.coins):string|undefined=>
@@ -180,7 +230,9 @@ export class FirstPersonGame {
     this.events.abort();
     this.input.dispose();
     this.engine.stopRenderLoop();
-    this.hud.dispose(); this.worldLabels.dispose(); this.settings.dispose(); this.defeat?.dispose();
+    this.hud.dispose(); this.equipmentHud.dispose(); this.turretStatusHud.dispose();
+    this.worldLabels.dispose(); this.settings.dispose(); this.settingsButton.remove(); this.defeat?.dispose();
+    this.player.equipment.dispose();
     this.environment.dispose();
     this.engine.dispose();
   }
@@ -202,5 +254,20 @@ export class FirstPersonGame {
   private getAimRay(): Ray {
     this.player.camera.getViewMatrix(true);
     return this.player.camera.getForwardRay(undefined,undefined,this.player.camera.globalPosition);
+  }
+
+  private consumeEquipmentSelection():void {
+    const commands:readonly [Parameters<InputController['consume']>[0],EquipmentSlotId][]=[
+      ['selectPrimary','primary'],['selectMaintenance','maintenance'],['selectCleanup','cleanup']
+    ];
+    for (const [command,id] of commands) {
+      if (!this.input.consume(command) || id==='cleanup' && !this.workshop.canUseVacuum) continue;
+      this.player.selectEquipment(id,this.input.primaryAction);
+    }
+  }
+
+  private enforceEquipmentAvailability():void {
+    if(this.player.equipment.selectedId==='cleanup' && !this.workshop.canUseVacuum)
+      this.player.selectEquipment('primary',this.input.primaryAction);
   }
 }

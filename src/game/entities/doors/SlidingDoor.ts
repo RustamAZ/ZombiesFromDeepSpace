@@ -3,6 +3,7 @@ import { VoxelDamageTarget } from '../../shooter/VoxelDamageTarget';
 import type { VoxelDebrisController } from '../voxel/VoxelDebrisController';
 import { SlidingDoorVisual } from './SlidingDoorVisual';
 import { slidingDoorConfig } from './config';
+import type { SlidingDoorConfig } from './config';
 
 export type SlidingDoorState = 'closed' | 'opening' | 'open' | 'closing';
 
@@ -19,10 +20,10 @@ export class SlidingDoor {
     debris: VoxelDebrisController,
     private readonly center: Vector3,
     readonly yaw: number,
-    width: number,
+    readonly width: number,
     private readonly onClosed: (target: VoxelDamageTarget, initial: boolean) => void,
     private readonly onOpened: (target: VoxelDamageTarget) => void,
-    readonly config = slidingDoorConfig
+    readonly config:SlidingDoorConfig = slidingDoorConfig
   ) {
     this.visual = new SlidingDoorVisual(scene, debris, center, yaw, width, config.panelHeight, config.voxelLayers);
     this.targets = [
@@ -100,4 +101,5 @@ export class SlidingDoor {
   close(): void {
     if (this.stateValue !== 'closed') this.stateValue = 'closing';
   }
+
 }

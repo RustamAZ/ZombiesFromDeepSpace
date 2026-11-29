@@ -6,6 +6,8 @@ export class CubeTurretVisual {
   readonly root: TransformNode;
   readonly head: TransformNode;
   readonly muzzle: TransformNode;
+  private headHeight=.58;
+  private hammerReaction=0;
 
   constructor(scene: Scene, position: Vector3, yaw=0) {
     this.root=new TransformNode('cube-turret',scene); this.root.position.copyFrom(position); this.root.rotation.y=yaw;
@@ -23,8 +25,14 @@ export class CubeTurretVisual {
   setYaw(yaw: number): void { this.head.rotation.y=yaw; }
   setHeadSize(scale:number,height:number):void {
     this.head.scaling.setAll(scale);
-    this.head.position.y=height;
+    this.headHeight=height; this.head.position.y=height;
   }
   getYaw(): number { return this.head.rotation.y; }
   setDestroyed(value: boolean): void { this.head.setEnabled(!value); }
+  reactToHammer():void { this.hammerReaction=0.22; }
+  update(dt:number):void {
+    this.hammerReaction=Math.max(0,this.hammerReaction-dt);
+    const progress=this.hammerReaction/0.22;
+    this.head.position.y=this.headHeight+Math.sin(progress*Math.PI)*0.09;
+  }
 }

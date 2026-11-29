@@ -25,6 +25,7 @@ export class EnemyWaveController {
     this.phaseIn=this.current.preparationSeconds;
   }
   get canPurchase():boolean { return ['preparation','objectives','intermission'].includes(this.phaseValue); }
+  get totalWaves():number|undefined { return this.finishAfterLastWave ? this.waves.length : undefined; }
   get status():WaveStatus { return {phase:this.phaseValue,wave:this.waveIndex+1,queued:this.queued,
     alive:this.livingCount,remaining:this.queued+this.tracked.size,secondsRemaining:Math.max(0,this.phaseIn),endless:!!this.current.endless}; }
   update(dt:number):void {

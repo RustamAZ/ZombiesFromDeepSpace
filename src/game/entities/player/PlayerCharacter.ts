@@ -1,10 +1,10 @@
 import { FreeCamera, TransformNode, Scene, Vector3 } from '@babylonjs/core';
 import { CharacterSupportedState, PhysicsCharacterController } from '@babylonjs/core/Physics/v2/characterController';
-import { WeaponSlot } from '../weapons/WeaponSlot';
+import type { PlayerEquipment } from '../weapons/PlayerEquipment';
+import type { EquipmentSlotId } from '../weapons/WeaponSlot';
 import { playerConfig as config } from './config';
 
 export class PlayerCharacter {
-  readonly slot = new WeaponSlot();
   readonly camera: FreeCamera;
   readonly visibilityHeight = config.bodyHeight;
   readonly visibilityRadius = config.bodyRadius;
@@ -12,6 +12,7 @@ export class PlayerCharacter {
   private readonly body: TransformNode;
   private readonly controller: PhysicsCharacterController;
   private readonly gravity = new Vector3(0, -config.gravity, 0);
+  private equipmentValue?: PlayerEquipment;
 
   constructor(scene: Scene, feetPosition: Vector3) {
     this.body = new TransformNode('player', scene);
@@ -41,6 +42,20 @@ export class PlayerCharacter {
   get isAlive(): boolean { return !this.isDead; }
   get eyes(): Vector3 { return this.feet.add(new Vector3(0,config.eyeHeight,0)); }
   takeDamage(amount: number): void { this.health=Math.max(0,this.health-amount); }
+
+  get equipment(): PlayerEquipment {
+    if (!this.equipmentValue) throw new Error('Player equipment has not been configured');
+    return this.equipmentValue;
+  }
+
+  setEquipment(equipment: PlayerEquipment): void {
+    if (this.equipmentValue) throw new Error('Player equipment can only be configured once');
+    this.equipmentValue = equipment;
+  }
+
+  selectEquipment(id: EquipmentSlotId, primaryActionPressed: boolean): boolean {
+    return this.equipment.select(id, primaryActionPressed);
+  }
 
   move(strafe: number, forward: number, dt: number,
     blockers:readonly {position:Vector3;radius:number}[]=[]): void {
@@ -73,9 +88,11 @@ export class PlayerCharacter {
     this.body.position.copyFrom(next);
   }
 
-  fire(timeSeconds: number): boolean {
+  updatePrimaryAction(pressed: boolean, enabled: boolean, timeSeconds: number, deltaSeconds: number): boolean {
     this.camera.getViewMatrix(true);
     const ray = this.camera.getForwardRay(undefined, undefined, this.camera.globalPosition);
-    return this.slot.tryFire({ aimRay: ray, timeSeconds });
+    return this.equipment.updatePrimaryAction(pressed, enabled, { aimRay: ray, timeSeconds, deltaSeconds });
   }
+
+  cancelPrimaryAction(): void { this.equipmentValue?.cancelPrimaryAction(); }
 }
