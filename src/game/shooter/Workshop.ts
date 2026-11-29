@@ -1,4 +1,4 @@
-import { type AbstractMesh, Color3, Mesh, MeshBuilder, Ray, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
+import { type AbstractMesh, Color3, Material, Mesh, MeshBuilder, Ray, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
 import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import { VoxelModel } from '../entities/voxel/VoxelModel';
@@ -50,7 +50,8 @@ const voxelSize = 0.25;
 
 const paint = {
   navy: '#223D4B', teal: '#278784', mint: '#9CDED0', white: '#F2ECCD',
-  coral: '#EE6748', yellow: '#FFCB46', floor: '#647B81', grout: '#4B646A'
+  coral: '#EE6748', yellow: '#FFCB46', floor: '#647B81', grout: '#4B646A',
+  glass: '#79D7D4'
 } as const;
 type Paint = keyof typeof paint;
 type NavigationObstacle = VoxelWorldBounds & { voxelId:number; breakable?: boolean };
@@ -568,6 +569,14 @@ export class Workshop {
       material = new StandardMaterial(color, this.scene);
       material.diffuseColor = Color3.FromHexString(paint[color]);
       material.specularColor = Color3.Black();
+      if (color==='glass') {
+        material.alpha=0;
+        material.transparencyMode=Material.MATERIAL_ALPHABLEND;
+        material.disableLighting=true;
+        material.diffuseColor=Color3.Black();
+        material.emissiveColor=Color3.FromHexString('#79D7D4');
+        material.needDepthPrePass=true;
+      }
       this.materials.set(color, material);
     }
     const mesh = octagonal ? MeshBuilder.CreateCylinder(color,{height,diameter:width/Math.cos(Math.PI/8),tessellation:8},this.scene)
@@ -647,7 +656,10 @@ export class Workshop {
     for(let i=0;i<sides;i++) {
       const yaw=i*2*Math.PI/sides, dx=Math.sin(yaw),dz=Math.cos(yaw);
       const open=neighbors.some(([nx,nz])=>nx===cx+Math.round(dx) && nz===cz+Math.round(dz));
-      this.buildRoomFace(x+dx*halfRoom,z+dz*halfRoom,yaw,octagonal?halfRoom*Math.tan(Math.PI/8):halfRoom,open,room.accent);
+      const sideWindow=!octagonal && !open && Math.abs(dx)>0.5 &&
+        this.level.sideWindowRoomIds?.includes(id)===true;
+      this.buildRoomFace(x+dx*halfRoom,z+dz*halfRoom,yaw,
+        octagonal?halfRoom*Math.tan(Math.PI/8):halfRoom,open,room.accent,sideWindow);
     }
     // A pixel room number on the north wall remains visible above crates and doors.
     const digits = ['010110010010111','111001111100111','111001111001111',
@@ -661,12 +673,30 @@ export class Workshop {
   }
 
   private buildRoomFace(x: number, z: number, yaw:number, halfFace:number,
-    open: boolean, accent: Paint): void {
+    open: boolean, accent: Paint, sideWindow=false): void {
     // t runs across the wall, inset points toward the interior on all four sides.
     const panel = (paint: Paint, t: number, y: number, inset: number,
       w: number, h: number, d: number, solid = false) =>
       this.box(paint,x+Math.cos(yaw)*t-Math.sin(yaw)*inset,y,z-Math.sin(yaw)*t-Math.cos(yaw)*inset,
         w,h,d,solid,0,false,yaw);
+
+    if(sideWindow) {
+      const wallWidth=halfFace*2, windowWidth=7.4;
+      const windowBottom=1.2, windowTop=4.15, windowHeight=windowTop-windowBottom;
+      const columnWidth=(wallWidth-windowWidth)/2;
+      panel('mint',0,windowBottom/2,0,wallWidth,windowBottom,0.4,true);
+      panel('mint',0,windowTop+(5.4-windowTop)/2,0,wallWidth,5.4-windowTop,0.4,true);
+      for(const side of [-1,1])
+        panel('mint',side*(windowWidth/2+columnWidth/2),(windowBottom+windowTop)/2,0,
+          columnWidth,windowHeight,0.4,true);
+      panel('glass',0,(windowBottom+windowTop)/2,0,windowWidth,windowHeight,0.08,true);
+      panel('navy',0,windowBottom-0.02,0.25,windowWidth+0.65,0.28,0.2);
+      panel('navy',0,windowTop+0.02,0.25,windowWidth+0.65,0.28,0.2);
+      for(const t of [-windowWidth/2,0,windowWidth/2])
+        panel('navy',t,(windowBottom+windowTop)/2,0.25,0.24,windowHeight+0.35,0.2);
+      panel(accent,0,windowBottom+0.17,0.38,windowWidth,0.08,0.08);
+      return;
+    }
 
     const wing = open ? halfFace - doorWidth / 2 : halfFace;
     for (const side of [-1, 1]) {

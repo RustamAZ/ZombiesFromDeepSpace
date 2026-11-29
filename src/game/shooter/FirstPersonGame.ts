@@ -17,6 +17,7 @@ import type { GameAudio } from '../audio/GameAudio';
 import { texts } from '../ui/texts';
 import { InputController } from '../input/InputController';
 import { renderingConfig } from './renderingConfig';
+import { SpaceEnvironment } from '../environment/space/SpaceEnvironment';
 
 export class FirstPersonGame {
   private readonly events = new AbortController();
@@ -46,6 +47,7 @@ export class FirstPersonGame {
   }
 
   private readonly player: PlayerCharacter;
+  private readonly environment: SpaceEnvironment;
   private readonly workshop: Workshop;
   private readonly projectiles: ProjectileSystem;
   private readonly view: CubeBlasterView;
@@ -59,6 +61,7 @@ export class FirstPersonGame {
     private readonly scene: Scene, private readonly audio: GameAudio, readonly level:LevelDefinition,
     private readonly profile:PlayerProfile,private readonly onResult:(completed:boolean)=>void,
     private readonly onMenu:()=>void,private readonly saveProgress:()=>void) {
+    this.environment = new SpaceEnvironment(scene);
     this.player = new PlayerCharacter(scene, new Vector3(...level.playerSpawn));
     scene.activeCamera = this.player.camera;
     this.projectiles = new ProjectileSystem(scene, {
@@ -136,6 +139,7 @@ export class FirstPersonGame {
   start(): void {
     this.engine.runRenderLoop(() => {
       const dt = Math.min(0.05, this.engine.getDeltaTime() / 1000);
+      this.environment.update(dt);
       this.view.update(dt, this.engine.getAspectRatio(this.player.camera));
       if (this.playing) {
         this.time += dt;
@@ -177,6 +181,7 @@ export class FirstPersonGame {
     this.input.dispose();
     this.engine.stopRenderLoop();
     this.hud.dispose(); this.worldLabels.dispose(); this.settings.dispose(); this.defeat?.dispose();
+    this.environment.dispose();
     this.engine.dispose();
   }
 

@@ -10,18 +10,18 @@
 |---|---|
 | [main.ts](src/main.ts), [SceneController](src/game/scenes/SceneController.ts) | Вход из браузера, меню, выбор доступного уровня, запуск/завершение сессии и сохранение профиля. Полноэкранный режим изолирован в [FullscreenController](src/game/platform/FullscreenController.ts). |
 | [LevelSession](src/game/levels/LevelSession.ts) | Время жизни одного забега, связь выбранного уровня, игры и результата. При рестарте нужен новый забег, а не новый постоянный профиль. |
-| [FirstPersonGame](src/game/shooter/FirstPersonGame.ts) | Собирает Babylon-сцену и Havok, камеру, ввод, игрока, оружие, снаряды, Workshop и HUD. Здесь находится игровой цикл, пауза, проверка поражения/завершения и освобождение ресурсов. |
+| [FirstPersonGame](src/game/shooter/FirstPersonGame.ts) | Собирает Babylon-сцену и Havok, космическое окружение, камеру, ввод, игрока, оружие, снаряды, Workshop и HUD. Здесь находится игровой цикл, пауза, проверка поражения/завершения и освобождение ресурсов. |
 | [Workshop](src/game/shooter/Workshop.ts) | Композиция **текущей** карты: геометрия, навигация, реестры целей, врагов, дверей, обломков, турелей, покупки, спавн, монеты. Размещение стен и декора см. [workshopLayout](src/game/shooter/workshopLayout.ts); параметры рендера в [renderingConfig](src/game/shooter/renderingConfig.ts). Не складывать сюда реализацию новых типов оружия/ИИ. |
 
 В активном кадре ввод задаёт действие и движение игрока; обновляются вид оружия, полёт и попадания снарядов, затем мир и UI. В `Workshop.update` порядок важен: обломки → сбор монет → акторы врагов (новый бюджет путей, видимость, обновление каждого незавершённого актора) → контроллер волны → удаление завершённых врагов → доступность уборки → турели → двери. Поэтому снаряд, выпущенный турелью, начнёт обрабатываться системой полёта на следующем обновлении. Отсечение невидимых эффектов не должно ставить на паузу мир. Освобождай созданные меши, тела, слушатели и наблюдатели вместе с их владельцем.
 
 ## Уровни и волны
 
-- [LevelDefinition](src/game/levels/LevelDefinition.ts) описывает **данные**: `id`, комнаты/форму, тоннели, спавн игрока/врагов, стартовые турели и монеты, лимиты строительства, волны, бюджет навигации и условие завершения. [LevelRegistry](src/game/levels/LevelRegistry.ts) связывает выбор карты с её описанием и сценарием. Меняй расстановку в конфиге уровня, не в коде конкретного зомби.
+- [LevelDefinition](src/game/levels/LevelDefinition.ts) описывает **данные**: `id`, комнаты/форму, тоннели, боковые окна текущей процедурной карты, спавн игрока/врагов, стартовые турели и монеты, лимиты строительства, волны, бюджет навигации и условие завершения. [LevelRegistry](src/game/levels/LevelRegistry.ts) связывает выбор карты с её описанием и сценарием. Меняй расстановку в конфиге уровня, не в коде конкретного зомби.
 - [EnemyWaveController](src/game/waves/EnemyWaveController.ts) получает фабрику спавна, хранит номер волны, остаток очереди/пачки, зарегистрированных врагов и таймеры. Фазы: `preparation → spawning → clearing → objectives → intermission`, либо `complete`. Размер пачки, интервал между пачками, число создаваемых за один кадр и предел одновременно живых врагов **разные ограничения**. При заполнении карты остаток не теряется. Лимит [80 живых](src/game/waves/config.ts) общий для направлений, а не по 80 в каждой комнате. Число оставшихся в волне включает ещё не заспавненных.
 - [LevelScenario](src/game/levels/scenarios/LevelScenario.ts) задаёт текст цели, реакцию на события волны и трактовку поражения. [RequirementGroup](src/game/levels/requirements/Requirement.ts) проверяет условия текущего состояния, а не факт нажатия кнопки: например, закрытая дверь после ремонта уже **другой экземпляр**. Уборка требуется там, где реально есть обломки.
 - [Обучение](src/game/levels/tutorial/config.ts): две комнаты, одна дверь, турель уже уничтожена. Через 10 с приходят 3 врага. Затем бонус 10 монет, ремонт двери, восстановление турели и уборка; волна из 8; затем обнуление патронов, пополнение, ремонт и уборка. Финал бесконечный, пачки по 5; поражение в финале засчитывается как прохождение. За переходы и достаточность средств отвечает [TutorialScenario](src/game/levels/tutorial/TutorialScenario.ts).
-- [Первый уровень](src/game/levels/firstLevel/config.ts): линейная оборона, [SurvivalScenario](src/game/levels/firstLevel/SurvivalScenario.ts). [Второй](src/game/levels/secondLevel/config.ts): та же схема со стартовыми 1000 монетами, четырьмя заряженными турелями уровня 2 в каждом из двух обороняемых залов и большой первой волной (200). [Третий](src/game/levels/thirdLevel/config.ts): восьмиугольный центральный зал, три линии со своими комнатами спавна и обороны; 6 турелей у ядра, по 4 в промежуточных залах. Общее число врагов умножено на три, глобальный лимит живых не умножается.
+- [Первый уровень](src/game/levels/firstLevel/config.ts): линейная оборона, [SurvivalScenario](src/game/levels/firstLevel/SurvivalScenario.ts). [Второй](src/game/levels/secondLevel/config.ts): доступен сразу, без завершения обучения; та же линейная схема со стартовыми 1000 монетами, боковыми окнами во всех трёх комнатах, четырьмя заряженными турелями уровня 2 в каждом из двух обороняемых залов и большой первой волной (200). [Третий](src/game/levels/thirdLevel/config.ts): восьмиугольный центральный зал, три линии со своими комнатами спавна и обороны; 6 турелей у ядра, по 4 в промежуточных залах. Общее число врагов умножено на три, глобальный лимит живых не умножается.
 
 ## Игровые объекты
 
@@ -106,6 +106,8 @@
 | Стены и световые панели | мятный `#9CDED0`, сливочный `#F2ECCD` |
 | Акценты и путевая разметка | коралловый `#EE6748`, жёлтый `#FFCB46` |
 | Пол и швы плитки | серо-зелёный `#647B81`, тёмный шов `#4B646A` |
+| Оконное стекло | временно полностью прозрачное (`alpha 0`), коллизия сохраняется |
+| Космическое окружение | почти чёрная панорама `space-panorama-voxel-v5-dense.png` с плотными белыми звёздами и одной резкой воксельной планетой; фильтрация `NEAREST` без mipmaps |
 | Разрушаемая перегородка | кирпич `#EB744C`, шов `#D55A40`, кольца мишени `#FFD36A` и `#F4EBCB`, центр `#354754` |
 | Золотистый ящик | `#FFC558`, `#CE873C`, `#FFF1AE` |
 | Синий ящик | `#597B9F`, `#354D73`, `#9ADCD6` |
@@ -188,7 +190,8 @@
 | [LocalProfileRepository](src/game/profile/ProfileRepository.ts) | — | `key` |
 | [RunProfile](src/game/profile/RunProfile.ts) | `coins` | `coinsValue` |
 | [SceneController](src/game/scenes/SceneController.ts) | — | `menu`, `frame`, `workshop`, `canvas`, `startButton`, `menuStatus`, `status`, `events`, `fullscreen`, `audio`, `state`, `game`, `repository`, `profile`, `tutorialButton`, `firstLevelButton`, `secondLevelButton`, `thirdLevelButton` |
-| [FirstPersonGame](src/game/shooter/FirstPersonGame.ts) | `level` | `events`, `touchPlaying`, `pausedFromTouch`, `time`, `player`, `workshop`, `projectiles`, `view`, `hud`, `worldLabels`, `settings`, `input`, `defeat`, `canvas`, `engine`, `scene`, `audio`, `profile`, `onResult`, `onMenu`, `saveProgress`, `playing` |
+| [FirstPersonGame](src/game/shooter/FirstPersonGame.ts) | `level` | `events`, `touchPlaying`, `pausedFromTouch`, `time`, `player`, `environment`, `workshop`, `projectiles`, `view`, `hud`, `worldLabels`, `settings`, `input`, `defeat`, `canvas`, `engine`, `scene`, `audio`, `profile`, `onResult`, `onMenu`, `saveProgress`, `playing` |
+| [SpaceEnvironment](src/game/environment/space/SpaceEnvironment.ts) | — | `dome`, `material`, `panorama`, `config` |
 | [ProjectileSpawner](src/game/shooter/ProjectileSpawner.ts) | — | `muzzle`, `projectiles`, `source` |
 | [ProjectileSystem](src/game/shooter/ProjectileSystem.ts) | — | `active`, `material`, `effects`, `impactContext`, `scene`, `onImpact` |
 | [VoxelDamageTarget](src/game/shooter/VoxelDamageTarget.ts) | `model` | `layers`, `material`, `onImpact` |

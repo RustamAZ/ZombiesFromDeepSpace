@@ -6,6 +6,7 @@ const enemyCounts = [200, 30, 30, 40, 40, 40] as const;
 export const secondLevel: LevelDefinition = {
   ...firstLevel,
   id: 'secondLevel',
+  sideWindowRoomIds: ['core', 'defense', 'spawn'],
   turrets: [
     {id:'core-left',position:[-4,0,-1.5],level:2,fullyLoaded:true},
     {id:'core-right',position:[4,0,-1.5],level:2,fullyLoaded:true},

@@ -88,14 +88,15 @@ export class SceneController {
     this.secondLevelButton.textContent=levelTexts.secondLevel;
     this.thirdLevelButton.textContent=levelTexts.thirdLevel;
     this.tutorialButton.disabled=false;
-    this.firstLevelButton.disabled=this.secondLevelButton.disabled=this.thirdLevelButton.disabled=!this.profile.tutorialCompleted;
+    this.firstLevelButton.disabled=this.thirdLevelButton.disabled=!this.profile.tutorialCompleted;
+    this.secondLevelButton.disabled=false;
     this.menuStatus.textContent = this.status.textContent = '';
   }
 
   private async start(touch: boolean, requested?:LevelId): Promise<void> {
     if (this.state !== 'menu') return;
     const id=requested ?? (this.profile.tutorialCompleted?'firstLevel':'tutorial');
-    if (id!=='tutorial' && !this.profile.tutorialCompleted) return;
+    if (id!=='tutorial' && id!=='secondLevel' && !this.profile.tutorialCompleted) return;
     this.audio.unlock();
     this.state = 'loading';
     this.startButton.disabled = true;
