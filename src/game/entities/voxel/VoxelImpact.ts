@@ -19,6 +19,10 @@ export type VoxelDamageCandidate = {
   worldPosition: Vector3;
   depth01: number;
   impactStrength: number;
+  indestructible?:boolean;
+  gridX:number;
+  gridY:number;
+  gridZ:number;
 };
 
 export type VoxelDamageEntry = {
@@ -30,4 +34,6 @@ export type VoxelDamageEntry = {
 export type VoxelDamagePlan = {
   removedVoxelIds: number[];
   debrisEntries: VoxelDamageEntry[];
+  allDebrisVisible?:boolean;
+  physicalDebrisLimit?:number;
 };

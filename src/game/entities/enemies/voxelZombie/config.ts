@@ -5,6 +5,16 @@ export const zombieAnimationConfig = {
   viewMarginRadians:12*Math.PI/180, probeInterval:0.12, probesPerFrame:6
 } as const;
 
+export const zombieImportedVisualConfig = {
+  assetUrl:`${import.meta.env.BASE_URL}assets/models/enemies/voxel-zombie.glb`,
+  voxUrl:`${import.meta.env.BASE_URL}assets/models/enemies/voxel-zombie.vox`,
+  walkClip:'Run', sourceHeight:19, coreColorIndices:[9,10] as readonly number[],
+  glbFacingYaw:0, voxFacingYaw:Math.PI,
+  runSeconds:1, armSwing:32*Math.PI/180, legSwing:25*Math.PI/180,
+  deathFragmentSpeed:1.35, deathFragmentLift:0.8,
+  hitPatchSize:5, hitDepthLayers:1, physicalDebrisPerHit:10
+} as const;
+
 export const zombieConfig = {
   material:'hard', maxHealth:120, damage:10,
   hitKnockbackSpeed:0.7, hitSlowSeconds:0.15, hitSlowFactor:0.25,

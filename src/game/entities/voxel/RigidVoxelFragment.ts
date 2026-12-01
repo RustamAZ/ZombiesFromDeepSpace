@@ -4,6 +4,11 @@ interface Cell {
   gridX:number; gridY:number; gridZ:number; colorIndex:number; localPosition:Vector3;
 }
 
+interface PosedCell {
+  colorIndex:number;
+  localPosition:Vector3;
+}
+
 const cube=VertexData.CreateBox({size:1});
 
 // All cells in this fragment share one local rotation. Pack adjacent cells of the
@@ -54,6 +59,31 @@ export function buildRigidVoxelFragment(scene:Scene,cells:readonly Cell[],size:n
   const data=new VertexData();
   data.positions=pos; data.normals=normals; data.colors=colors; data.indices=indices;
   const mesh=new Mesh('fallen-section',scene);
+  data.applyToMesh(mesh);
+  return mesh;
+}
+
+// Animated body segments are no longer aligned to the source grid. Build one
+// combined mesh for the complete limb while preserving every surviving cell's
+// current local position. Cubes are rotationally symmetric, so their positions
+// are sufficient to preserve the rigid pose without one mesh per voxel.
+export function buildPosedVoxelFragment(scene:Scene,cells:readonly PosedCell[],size:number,
+  palette:readonly Color3[],origin:Vector3,name='fallen-limb'):Mesh {
+  const pos:number[]=[],normals:number[]=[],colors:number[]=[],indices:number[]=[];
+  const verts=cube.positions!,norm=cube.normals!,idx=cube.indices!;
+  for(const cell of cells) {
+    const offset=cell.localPosition.subtract(origin),first=pos.length/3;
+    const color=palette[cell.colorIndex] ?? palette[0];
+    for(let i=0;i<verts.length;i+=3) {
+      pos.push(offset.x+verts[i]*size,offset.y+verts[i+1]*size,offset.z+verts[i+2]*size);
+      normals.push(norm[i],norm[i+1],norm[i+2]);
+      colors.push(color?.r??1,color?.g??1,color?.b??1,1);
+    }
+    for(const index of idx)indices.push(first+index);
+  }
+  const data=new VertexData();
+  data.positions=pos; data.normals=normals; data.colors=colors; data.indices=indices;
+  const mesh=new Mesh(name,scene);
   data.applyToMesh(mesh);
   return mesh;
 }

@@ -26,6 +26,9 @@ import { renderingConfig } from './renderingConfig';
 import { SpaceEnvironment } from '../environment/space/SpaceEnvironment';
 import { EquipmentHud } from '../ui/EquipmentHud';
 import { TurretStatusHud } from '../ui/TurretStatusHud';
+import { ImportedZombieAsset } from '../entities/enemies/voxelZombie/ImportedZombieAsset';
+import { ZombieExperimentHud } from '../ui/ZombieExperimentHud';
+import type { ZombieVisualMode } from '../entities/enemies/voxelZombie/ZombieVisualMode';
 
 export class FirstPersonGame {
   private readonly events = new AbortController();
@@ -48,7 +51,10 @@ export class FirstPersonGame {
     const sun = new DirectionalLight('workshop-light', new Vector3(0.52, -0.85, 0.48), scene);
     sun.intensity = 0.65;
     try {
-      const game = new FirstPersonGame(canvas, engine, scene, audio,level,profile,onResult,onMenu,saveProgress);
+      const experimentEnabled=import.meta.env.DEV || new URLSearchParams(location.search).has('zombieExperiment');
+      const importedZombie=experimentEnabled ? await ImportedZombieAsset.load(scene) : undefined;
+      const game = new FirstPersonGame(canvas, engine, scene, audio,level,profile,onResult,onMenu,saveProgress,
+        experimentEnabled,importedZombie);
       await scene.whenReadyAsync();
       return game;
     } catch(error) { engine.dispose(); throw error; }
@@ -65,12 +71,14 @@ export class FirstPersonGame {
   private readonly settings: SettingsScreen;
   private readonly settingsButton:HTMLButtonElement;
   private readonly input:InputController;
+  private readonly zombieExperimentHud?:ZombieExperimentHud;
   private defeat?: LevelResultScreen;
 
   private constructor(private readonly canvas: HTMLCanvasElement, private readonly engine: Engine,
     private readonly scene: Scene, private readonly audio: GameAudio, readonly level:LevelDefinition,
     private readonly profile:PlayerProfile,private readonly onResult:(completed:boolean)=>void,
-    private readonly onMenu:()=>void,private readonly saveProgress:()=>void) {
+    private readonly onMenu:()=>void,private readonly saveProgress:()=>void,
+    experimentEnabled=false,private readonly importedZombie?:ImportedZombieAsset) {
     this.environment = new SpaceEnvironment(scene);
     this.player = new PlayerCharacter(scene, new Vector3(...level.playerSpawn));
     scene.activeCamera = this.player.camera;
@@ -79,7 +87,9 @@ export class FirstPersonGame {
       worldHit:(contact,impact)=>this.workshop.hit(contact,impact,false),
       targetsInBlast:(contact,radius)=>this.workshop.targetsInBlast(contact,radius)
     },()=>this.audio.play('impact'));
-    this.workshop = new Workshop(scene,this.projectiles,this.profile,level,()=>this.lose(),sound=>this.audio.play(sound));
+    const initialZombieMode:ZombieVisualMode=importedZombie ? 'imported-animated' : 'procedural';
+    this.workshop = new Workshop(scene,this.projectiles,this.profile,level,()=>this.lose(),sound=>this.audio.play(sound),
+      experimentEnabled ? {asset:importedZombie,mode:initialZombieMode,destructionEnabled:true} : undefined);
     this.hud=new RunHud();
     this.worldLabels=new WorldLabelsOverlay(scene,this.workshop);
     this.input=new InputController(canvas);
@@ -115,6 +125,8 @@ export class FirstPersonGame {
     this.workshop.registerVacuum(vacuum);
     this.equipmentHud=new EquipmentHud(this.player.equipment);
     this.turretStatusHud=new TurretStatusHud(this.workshop);
+    if(experimentEnabled)
+      this.zombieExperimentHud=new ZombieExperimentHud(engine,scene,this.workshop,initialZombieMode,false);
     this.input.setEquipmentSlots(slots.map(slot=>({
       id:slot.id,order:slot.order,label:slot.item.config.displayName
     })));
@@ -222,6 +234,7 @@ export class FirstPersonGame {
           action.r && priced(texts.interactR[action.r],action.upgradeCost,this.workshop.optionalPurchaseCoins),!!action.shopBlock);
       } else this.input.setMobileActions();
       this.worldLabels.update(this.player.feet,action);
+      this.zombieExperimentHud?.update(dt);
       this.scene.render();
     });
   }
@@ -231,9 +244,11 @@ export class FirstPersonGame {
     this.input.dispose();
     this.engine.stopRenderLoop();
     this.hud.dispose(); this.equipmentHud.dispose(); this.turretStatusHud.dispose();
+    this.zombieExperimentHud?.dispose();
     this.worldLabels.dispose(); this.settings.dispose(); this.settingsButton.remove(); this.defeat?.dispose();
     this.player.equipment.dispose();
     this.environment.dispose();
+    this.importedZombie?.dispose();
     this.engine.dispose();
   }
 

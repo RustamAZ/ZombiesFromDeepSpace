@@ -21,19 +21,27 @@ export class EnemyWaveController {
   constructor(private readonly waves:readonly WaveDefinition[],private readonly spawn:()=>Enemy,
     private readonly progression:WaveProgression,private readonly onEnemyDefeated?:()=>void,
     private readonly finishAfterLastWave=false) {
-    if (!waves.length) throw new Error('A level must define at least one wave');
+    if (!waves.length) {
+      this.phaseValue='intermission';
+      this.phaseIn=0;
+      return;
+    }
     this.phaseIn=this.current.preparationSeconds;
   }
   get canPurchase():boolean { return ['preparation','objectives','intermission'].includes(this.phaseValue); }
-  get totalWaves():number|undefined { return this.finishAfterLastWave ? this.waves.length : undefined; }
-  get status():WaveStatus { return {phase:this.phaseValue,wave:this.waveIndex+1,queued:this.queued,
-    alive:this.livingCount,remaining:this.queued+this.tracked.size,secondsRemaining:Math.max(0,this.phaseIn),endless:!!this.current.endless}; }
+  get totalWaves():number|undefined {
+    return this.waves.length ? (this.finishAfterLastWave ? this.waves.length : undefined) : 0;
+  }
+  get status():WaveStatus { return {phase:this.phaseValue,wave:this.waves.length ? this.waveIndex+1 : 0,
+    queued:this.queued,alive:this.livingCount,remaining:this.queued+this.tracked.size,
+    secondsRemaining:Math.max(0,this.phaseIn),endless:this.waves.length ? !!this.current.endless : false}; }
   update(dt:number):void {
     this.livingCount=0;
     for (const enemy of this.tracked) {
       if (enemy.deathComplete) { this.tracked.delete(enemy); this.onEnemyDefeated?.(); }
       else if (enemy.state!=='dead') ++this.livingCount;
     }
+    if(!this.waves.length)return;
     if (this.phaseValue==='objectives') {
       if (this.progression.ready()) { this.phaseValue='intermission'; this.phaseIn=this.current.intermissionSeconds; }
       return;

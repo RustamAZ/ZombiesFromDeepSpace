@@ -26,6 +26,8 @@ export const texts={
   waveTimer:(wave:number,seconds:number)=>`Волна ${wave}: ${seconds} с`,
   waveEnemies:(wave:number,enemies:number)=>`Волна ${wave}: ${enemies} врагов`,
   waveProgress:(wave:number,total?:number)=>total===undefined ? `Волна ${wave}` : `Волна ${wave} / ${total}`,
+  mannequinRange:'Полигон',
+  mannequinRangeHint:'Тестовые манекены',
   enemiesRemaining:(enemies:number)=>`Осталось: ${enemies} врагов`,
   waveStartsIn:(wave:number)=>`Волна ${wave} через`,
   cleanupToContinue:'Чтобы продолжить, уберись в комнатах',

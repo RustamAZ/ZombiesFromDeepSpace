@@ -322,6 +322,14 @@ body {
 }
 .desktop-settings-button:hover { background:#244b58f0; }
 .touch-playing .desktop-settings-button { display:none; }
+.zombie-experiment-hud {
+  position:absolute; right:18px; bottom:18px; z-index:3; max-width:min(560px,calc(100% - 36px));
+  display:grid; gap:3px; padding:8px 10px; border:1px solid #9cded088;
+  background:#142b35eb; color:#d9efea; font-size:11px; line-height:1.25;
+  pointer-events:none; font-variant-numeric:tabular-nums;
+}
+.zombie-experiment-hud b { color:#ffcb46; }
+.zombie-experiment-hud strong { color:#f2eccd; }
 .mobile-equipment {
   position:absolute; left:max(12px,env(safe-area-inset-left)); bottom:max(14px,env(safe-area-inset-bottom));
   display:flex; gap:5px; pointer-events:auto;
@@ -351,6 +359,7 @@ body {
   .desktop-settings-button {
     top:5px; right:6px; width:30px; height:30px; font-size:16px;
   }
+  .zombie-experiment-hud { right:6px; bottom:6px; max-width:calc(100% - 12px); padding:4px 6px; font-size:7px; }
   .equipment-hud { bottom:6px; gap:4px; }
   .equipment-hud__slot {
     min-width:58px; grid-template-columns:14px auto; gap:3px;

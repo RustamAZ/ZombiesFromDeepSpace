@@ -7,7 +7,7 @@ import { VoxelDebrisController } from './VoxelDebrisController';
 import { BatchedDebrisCube, DebrisCubeBatch } from './DebrisCubeBatch';
 import { findUnsupportedGroups, fractureConnectedGroup } from './VoxelStructure';
 import { createVoxelSolidBody } from './VoxelSolidBody';
-import { buildRigidVoxelFragment } from './RigidVoxelFragment';
+import { buildPosedVoxelFragment, buildRigidVoxelFragment } from './RigidVoxelFragment';
 import { shooterDebrisConfig } from './destructionConfig';
 import type { VoxelDamageCandidate, VoxelDamageEntry, VoxelDamagePlan, VoxelWorldBounds } from './VoxelImpact';
 import { defaultVoxPalette, parseVox, type ParsedVoxModel } from './VoxAsset';
@@ -33,6 +33,7 @@ type VoxelPiece = {
   chunkKey: string;
   isActive: boolean;
   depth01: number;
+  indestructible?:boolean;
 };
 
 type RawVoxelPiece = {
@@ -166,6 +167,18 @@ export class VoxelModel {
     }
   }
 
+  enableExplicitCoreSupport(isCore: (colorIndex:number) => boolean): void {
+    this.mobile=true;
+    this.floorAnchors=[];
+    this.blastShell=[];
+    for(const piece of this.pieces) {
+      const core=isCore(piece.colorIndex);
+      piece.depth01=core ? 1 : 0;
+      piece.indestructible=core;
+      (core ? this.floorAnchors : this.blastShell).push(piece);
+    }
+  }
+
   chipBlastShell(center: Vector3, radius: number, normal: Vector3): void {
     if (!this.blastShell || !this.activePieceCount) return;
     const local=this.getLocalPosition(center);
@@ -228,6 +241,59 @@ export class VoxelModel {
     for (const chunkKey of affectedChunks) this.chunks.get(chunkKey)?.particles.setParticles();
   }
 
+  setRegionPitch(select:(gridX:number,gridY:number,gridZ:number)=>boolean,
+    pivot:Vector3,pitch:number):void {
+    const sin=Math.sin(pitch),cos=Math.cos(pitch);
+    const affectedChunks=new Set<string>();
+    this.hasLocalDeformation=true;
+    for(const piece of this.pieces) {
+      if(!select(piece.gridX,piece.gridY,piece.gridZ))continue;
+      const offset=piece.restLocalPosition.subtract(pivot);
+      piece.localPosition.set(piece.restLocalPosition.x,
+        pivot.y+offset.y*cos-offset.z*sin,pivot.z+offset.y*sin+offset.z*cos);
+      const chunk=this.chunks.get(piece.chunkKey);
+      const particle=chunk?.particles.particles[piece.particleIndex];
+      if(particle) {
+        particle.position.copyFrom(piece.localPosition);
+        particle.rotation.x=pitch;
+        affectedChunks.add(piece.chunkKey);
+      }
+    }
+    for(const chunkKey of affectedChunks)this.chunks.get(chunkKey)?.particles.setParticles();
+  }
+
+  setRegionPitches(regions:readonly {
+    select:(gridX:number,gridY:number,gridZ:number)=>boolean; pivot:Vector3; pitch:number
+  }[]):void {
+    const affectedChunks=new Set<string>();
+    this.hasLocalDeformation=true;
+    for(const piece of this.pieces) {
+      const region=regions.find(item=>item.select(piece.gridX,piece.gridY,piece.gridZ));
+      if(!region)continue;
+      const sin=Math.sin(region.pitch),cos=Math.cos(region.pitch);
+      const offset=piece.restLocalPosition.subtract(region.pivot);
+      piece.localPosition.set(piece.restLocalPosition.x,
+        region.pivot.y+offset.y*cos-offset.z*sin,
+        region.pivot.z+offset.y*sin+offset.z*cos);
+      const chunk=this.chunks.get(piece.chunkKey);
+      const particle=chunk?.particles.particles[piece.particleIndex];
+      if(particle) {
+        particle.position.copyFrom(piece.localPosition);
+        particle.rotation.x=region.pitch;
+        affectedChunks.add(piece.chunkKey);
+      }
+    }
+    for(const chunkKey of affectedChunks)this.chunks.get(chunkKey)?.particles.setParticles();
+  }
+
+  setIntactVisibility(visibility:number):void {
+    for(const chunk of this.chunks.values())chunk.mesh.visibility=visibility;
+  }
+
+  setIntactEnabled(enabled:boolean):void {
+    for(const chunk of this.chunks.values())chunk.mesh.setEnabled(enabled);
+  }
+
   get remainingCells(): number { return this.activePieceCount; }
 
   disposeIntact(): void {
@@ -263,6 +329,39 @@ export class VoxelModel {
       const velocity=new Vector3(speed*Math.cos(this.rotationY),shooterDebrisConfig.detachedLiftSpeed,-speed*Math.sin(this.rotationY));
       this.registerDebris(mesh,mass,velocity,new Vector3(0,side*shooterDebrisConfig.detachedSpinSpeed,side*0.35),
         !isUpper || !lower.length ? ()=>new PhysicsAggregate(mesh,PhysicsShapeType.BOX,{mass,friction:0.5,restitution:0},this.scene) : undefined);
+    }
+    this.activePieceCount=0;
+    this.piecesByGridKey.clear();
+    this.disposeIntact();
+  }
+
+  collapseRigidSegments(segments:readonly {
+    name:string;
+    select:(gridX:number,gridY:number,gridZ:number)=>boolean;
+    impulse:Vector3;
+  }[]):void {
+    if(!this.activePieceCount)return;
+    const groups=segments.map(segment=>({segment,pieces:[] as VoxelPiece[]}));
+    for(const piece of this.piecesByGridKey.values()) {
+      const group=groups.find(item=>item.segment.select(piece.gridX,piece.gridY,piece.gridZ));
+      if(group)group.pieces.push(piece);
+      piece.isActive=false;
+    }
+    const sin=Math.sin(this.rotationY),cos=Math.cos(this.rotationY);
+    for(const {segment,pieces} of groups) {
+      if(!pieces.length)continue;
+      const origin=this.groupOrigin(pieces);
+      const mesh=buildPosedVoxelFragment(this.scene,pieces,this.voxelSize,this.palette,origin,
+        `fallen-${segment.name}`);
+      mesh.position.copyFrom(this.getWorldPosition(origin));
+      mesh.rotation.set(this.root.rotation.x,this.rotationY,0);
+      mesh.material=this.getMaterial(-1,this.palette);
+      const local=segment.impulse;
+      const velocity=new Vector3(local.x*cos+local.z*sin,local.y,-local.x*sin+local.z*cos);
+      const mass=Math.max(0.02,pieces.length*0.01);
+      this.registerDebris(mesh,mass,velocity,
+        new Vector3((Math.random()-0.5)*1.8,(Math.random()-0.5)*2.4,(Math.random()-0.5)*1.8),
+        ()=>new PhysicsAggregate(mesh,PhysicsShapeType.BOX,{mass,friction:0.5,restitution:0.08},this.scene));
     }
     this.activePieceCount=0;
     this.piecesByGridKey.clear();
@@ -364,7 +463,11 @@ export class VoxelModel {
         voxelId: piece.id,
         worldPosition: this.getWorldPosition(piece.localPosition),
         depth01: piece.depth01,
-        impactStrength: 1
+        impactStrength: 1,
+        indestructible:piece.indestructible,
+        gridX:piece.gridX,
+        gridY:piece.gridY,
+        gridZ:piece.gridZ
       }));
   }
 
@@ -462,7 +565,8 @@ export class VoxelModel {
       });
       this.spawnFractureDebris(detached.fractureCells,center);
     }
-    this.spawnDebrisPieces(damagePieces);
+    this.spawnDebrisPieces(damagePieces,damagePlan.allDebrisVisible,
+      damagePlan.physicalDebrisLimit);
 
     if (this.activePieceCount === 0) {
       this.disposeIntactMeshes();
@@ -576,17 +680,28 @@ export class VoxelModel {
     this.assignLayerDepths();
   }
 
-  private spawnDebrisPieces(damagePieces: Array<{ piece: VoxelPiece; damage: VoxelDamageEntry }>): void {
+  private spawnDebrisPieces(damagePieces: Array<{ piece: VoxelPiece; damage: VoxelDamageEntry }>,
+    allVisible=false,physicalLimit:number=shooterDebrisConfig.maxBodiesPerImpact): void {
     if (damagePieces.length === 0) {
       return;
     }
 
-    const count=Math.min(damagePieces.length,shooterDebrisConfig.maxBodiesPerImpact);
-    const selected=Array.from({length:count},(_,index)=>
-      damagePieces[Math.min(damagePieces.length-1,Math.floor((index+0.5)*damagePieces.length/count))]);
-    for (const { piece, damage } of selected) {
-      const cube = MeshBuilder.CreateBox('voxel-debris', { size: this.voxelSize }, this.scene);
+    const count=Math.min(damagePieces.length,physicalLimit,shooterDebrisConfig.maxBodiesPerImpact);
+    const physicalIndices=new Set(Array.from({length:count},(_,index)=>
+      Math.min(damagePieces.length-1,Math.floor((index+0.5)*damagePieces.length/count))));
+    const visible=allVisible ? damagePieces : [...physicalIndices].map(index=>damagePieces[index]);
+    for (const entry of visible) {
+      const {piece,damage}=entry;
+      const index=damagePieces.indexOf(entry);
+      const physical=physicalIndices.has(index);
       const worldPosition = this.getWorldPosition(piece.localPosition);
+      if(!physical) {
+        const color=this.palette[piece.colorIndex] ?? Color3.White();
+        const cube=DebrisCubeBatch.forScene(this.scene).add(worldPosition,this.voxelSize,color);
+        this.registerDebris(cube,0,damage.linearVelocity,damage.angularVelocity);
+        continue;
+      }
+      const cube = MeshBuilder.CreateBox('voxel-debris', { size: this.voxelSize }, this.scene);
 
       cube.position.copyFrom(worldPosition);
       cube.material = this.getMaterial(piece.colorIndex, this.palette);

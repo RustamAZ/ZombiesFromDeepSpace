@@ -13,6 +13,7 @@ export interface LevelDefinition {
   readonly turretLimits?: Readonly<Record<string, number>>;
   readonly tunnels: readonly (readonly [string, string])[];
   readonly playerSpawn: readonly [number, number, number];
+  readonly zombieMannequins?:readonly (readonly [number,number,number])[];
   readonly turrets: readonly { id:string; position:readonly [number,number,number]; destroyed?:boolean; level?:number; fullyLoaded?:boolean }[];
   readonly singleTunnelDoor?: boolean;
   readonly startingCoins?: number;

@@ -67,6 +67,12 @@ export class RunHud {
     this.gold.textContent=`${texts.coins}: ${run.coins}`;
     this.experience.textContent=`${texts.experience}: ${profile.experience}`;
     const s=waves.status;
+    if(waves.totalWaves===0) {
+      this.center.classList.remove('wave-center-status--cleanup');
+      this.centerHeading.textContent=texts.mannequinRange;
+      this.centerMain.textContent=texts.mannequinRangeHint;
+      return;
+    }
     const counting=s.phase==='preparation' || s.phase==='intermission';
     const cleaning=s.phase==='objectives';
     const complete=s.phase==='complete';

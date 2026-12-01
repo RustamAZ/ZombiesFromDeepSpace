@@ -15,6 +15,8 @@ import { VoxelZombie } from '../entities/enemies/voxelZombie/VoxelZombie';
 import { ZombieAnimationVisibility } from '../entities/enemies/voxelZombie/ZombieAnimationVisibility';
 import type { RoomTurret, TargetContext } from '../entities/enemies/voxelZombie/ZombieTargetPriority';
 import { zombieConfig } from '../entities/enemies/voxelZombie/config';
+import type { ImportedZombieAsset } from '../entities/enemies/voxelZombie/ImportedZombieAsset';
+import type { ZombieVisualMode } from '../entities/enemies/voxelZombie/ZombieVisualMode';
 import type { Enemy, EnemyTarget } from '../entities/enemies/Enemy';
 import type { VoxelWorldBounds } from '../entities/voxel/VoxelImpact';
 import { cellSpacing, doorHeight, doorWidth, halfRoom, type Room } from './workshopLayout';
@@ -102,6 +104,9 @@ export class Workshop {
   private readonly obstacles = new Map<VoxelDamageTarget,NavigationObstacle[]>();
   private readonly doors = new WeakMap<VoxelWorldBounds,VoxelDamageTarget>();
   private readonly enemies: Enemy[] = [];
+  private readonly mannequins:VoxelZombie[]=[];
+  private zombieVisualMode:ZombieVisualMode;
+  private zombieDestructionEnabled:boolean;
   private readonly animationVisibility=new ZombieAnimationVisibility();
   private readonly enemyTargets = new Set<VoxelDamageTarget>();
   private readonly enemyMeshOwners = new WeakMap<AbstractMesh,VoxelDamageTarget>();
@@ -124,6 +129,7 @@ export class Workshop {
   }
   get placedDoors(): readonly SlidingDoor[] { return this.slidingDoors; }
   get placedCleanupButtons(): readonly CleanupButton[] { return this.cleanupButtons; }
+  get livingEnemyCount():number { return this.enemies.filter(enemy=>enemy.state!=='dead').length; }
   enemyBlockers(playerPosition:Vector3): {position:Vector3;radius:number}[] {
     const blockers=this.enemies.filter(enemy=>enemy.state!=='dead' &&
       Vector3.DistanceSquared(enemy.position,playerPosition)<4 &&
@@ -143,7 +149,12 @@ export class Workshop {
 
   constructor(private readonly scene: Scene, private readonly projectiles: ProjectileSystem,
     private readonly profile: PlayerProfile, readonly level:LevelDefinition, onCoreDestroyed?: () => void,
-    private readonly onSound:(sound:GameSound)=>void = () => {}) {
+    private readonly onSound:(sound:GameSound)=>void = () => {},
+    private readonly zombieExperiment?:{
+      asset?:ImportedZombieAsset; mode:ZombieVisualMode; destructionEnabled:boolean;
+    }) {
+    this.zombieVisualMode=zombieExperiment?.mode ?? 'procedural';
+    this.zombieDestructionEnabled=zombieExperiment?.destructionEnabled ?? true;
     this.crowd=new CrowdIndex();
     if(level.maxPathBuildsPerFrame!==undefined)
       this.pathBuilds=new PathBuildQueue(level.maxPathBuildsPerFrame);
@@ -232,6 +243,8 @@ export class Workshop {
       completed:wave=>this.scenario.onWaveCompleted(wave),
       started:wave=>this.scenario.onWaveStarted(wave)
     },()=>this.profile.addExperience(2),level.finishAfterLastWave);
+    for(const position of level.zombieMannequins ?? [])
+      this.spawnMannequin(new Vector3(...position),obstacleBreaker);
   }
 
   private startingTurret(id:string):Turret|undefined {
@@ -252,6 +265,18 @@ export class Workshop {
   registerVacuum(vacuum:Vacuum):void {
     if(this.vacuum && this.vacuum!==vacuum) throw new Error('Workshop vacuum is already registered');
     this.vacuum=vacuum;
+  }
+
+  setZombieVisualMode(mode:ZombieVisualMode):void {
+    this.zombieVisualMode=mode;
+    for(const enemy of [...this.enemies,...this.mannequins])
+      if(enemy instanceof VoxelZombie)enemy.setVisualMode(mode);
+  }
+
+  setZombieDestructionEnabled(enabled:boolean):void {
+    this.zombieDestructionEnabled=enabled;
+    for(const enemy of [...this.enemies,...this.mannequins])
+      if(enemy instanceof VoxelZombie)enemy.setDestructionEnabled(enabled);
   }
 
   collectDebris(context:HandItemActionContext,config:VacuumConfig,collector:object,
@@ -395,8 +420,10 @@ export class Workshop {
     this.debris.update(dt);
     this.collectCoins(dt,player.feet);
     this.updateEnemyActors(dt,player,timeSeconds);
+    this.updateMannequins(dt);
     this.waves.update(dt);
     this.removeFinishedEnemies();
+    this.removeFinishedMannequins();
     for (const button of this.cleanupButtons) button.setActive(this.needsCleaning(button.roomId));
     for (const turret of this.turrets) turret.update(dt,timeSeconds);
     this.feedEmptyTurrets();
@@ -424,6 +451,11 @@ export class Workshop {
     }
   }
 
+  private updateMannequins(dt:number):void {
+    for(const mannequin of this.mannequins)
+      if(!mannequin.deathComplete)mannequin.update(dt,this.coreTarget,true);
+  }
+
   private removeFinishedEnemies():void {
     for (let i=this.enemies.length-1;i>=0;--i) {
       const enemy=this.enemies[i];
@@ -433,6 +465,17 @@ export class Workshop {
       const index=this.targets.indexOf(enemy.target);
       if (index>=0) this.targets.splice(index,1);
       enemy.target.model.disposeAll();
+    }
+  }
+
+  private removeFinishedMannequins():void {
+    for(let i=this.mannequins.length-1;i>=0;--i) {
+      const mannequin=this.mannequins[i];
+      if(!mannequin.deathComplete || this.debris.hasOwner(mannequin.target.model))continue;
+      this.mannequins.splice(i,1);
+      const index=this.targets.indexOf(mannequin.target);
+      if(index>=0)this.targets.splice(index,1);
+      mannequin.target.model.disposeAll();
     }
   }
 
@@ -997,10 +1040,22 @@ export class Workshop {
     const zombie=new VoxelZombie(this.scene,this.zombieSpawnPosition(),this.grid,this.debris,
       obstacleBreaker,this.crowd,this.coreTarget,
       position=>this.coins.push(new CoinPickup(this.scene,position.add(new Vector3(0,coinConfig.spawnHeight,0)))),
-      (position,player)=>this.targetContext(position,player),this.pathBuilds);
+      (position,player)=>this.targetContext(position,player),this.pathBuilds,this.zombieExperiment?.asset,
+      this.zombieVisualMode,this.zombieDestructionEnabled);
     this.enemies.push(zombie); this.targets.push(zombie.target); this.enemyTargets.add(zombie.target);
-    for (const mesh of zombie.target.model.getIntactMeshes()) this.enemyMeshOwners.set(mesh,zombie.target);
+    for (const mesh of zombie.getDamageMeshes()) this.enemyMeshOwners.set(mesh,zombie.target);
     return zombie;
+  }
+
+  private spawnMannequin(position:Vector3,
+    obstacleBreaker:{break(cell:VoxelWorldBounds,direction:Vector3,impact:Impact):boolean}):void {
+    const mannequin=new VoxelZombie(this.scene,position,this.grid,this.debris,
+      obstacleBreaker,this.crowd,this.coreTarget,()=>{},
+      (current,player)=>this.targetContext(current,player),this.pathBuilds,this.zombieExperiment?.asset,
+      this.zombieVisualMode,this.zombieDestructionEnabled,true);
+    this.mannequins.push(mannequin);
+    this.targets.push(mannequin.target);
+    for(const mesh of mannequin.getDamageMeshes())this.enemyMeshOwners.set(mesh,mannequin.target);
   }
 
   private zombieSpawnPosition(): Vector3 {
