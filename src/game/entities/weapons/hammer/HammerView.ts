@@ -1,14 +1,16 @@
-import { Camera, Color3, MeshBuilder, Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
+import { Color3, MeshBuilder, Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
 import type { HeldItemView } from '../HeldItemView';
+import { HeldItemSwitchPose } from '../heldItemSwitch/HeldItemSwitchPose';
 
 export class HammerView implements HeldItemView {
   private readonly root: TransformNode;
+  private readonly switchPose = new HeldItemSwitchPose();
   private swingTime=0;
   private readonly swingDuration=0.34;
 
-  constructor(scene: Scene, camera: Camera) {
+  constructor(scene: Scene, itemAnchor: TransformNode) {
     this.root = new TransformNode('held-hammer', scene);
-    this.root.parent = camera;
+    this.root.parent = itemAnchor;
     const part = (name: string, color: string, x: number, y: number, z: number,
       width: number, height: number, depth: number) => {
       const mesh = MeshBuilder.CreateBox(name, { width, height, depth }, scene);
@@ -24,6 +26,7 @@ export class HammerView implements HeldItemView {
   }
 
   setVisible(visible: boolean): void { this.root.setEnabled(visible); }
+  setSwitchDepth(depth:number):void { this.switchPose.setDepth(depth); }
   strike():void { this.swingTime=this.swingDuration; }
   update(deltaSeconds: number, aspectRatio: number): void {
     this.swingTime=Math.max(0,this.swingTime-deltaSeconds);
@@ -31,6 +34,7 @@ export class HammerView implements HeldItemView {
     const strike=this.swingTime>0 ? Math.sin(progress*Math.PI) : 0;
     this.root.position.set(Math.min(0.31, aspectRatio * 0.21), -0.22-strike*0.05, 0.58+strike*0.09);
     this.root.rotation.set(-0.22-strike*1.05, -0.12, -0.12+strike*0.18);
+    this.switchPose.apply(this.root);
   }
   dispose(): void { this.root.dispose(false, true); }
 }

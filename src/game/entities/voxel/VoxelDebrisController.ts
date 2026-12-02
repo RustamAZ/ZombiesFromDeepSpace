@@ -42,7 +42,9 @@ export class VoxelDebrisController {
   evictOwner(owner:object): void {
     for (let i=this.queue.length-1;i>=0;--i) {
       if (this.queue[i].owner!==owner) continue;
-      this.queue.splice(i,1)[0].evict();
+      const entry=this.queue.splice(i,1)[0];
+      entry.vacuum?.cancelled?.();
+      entry.evict();
     }
   }
 
@@ -122,6 +124,11 @@ export class VoxelDebrisController {
     }
   }
 
+  retargetPulls(collector:object,destination:Vector3):void {
+    for(const entry of this.queue)
+      if(entry.vacuum?.collector===collector) entry.vacuum.destination.copyFrom(destination);
+  }
+
   private trimPhysicsOverflow(): void {
     let physicalCount=this.queue.reduce((count,entry)=>count+Number(entry.physical),0);
     while (physicalCount>this.capacity) {
@@ -140,7 +147,9 @@ export class VoxelDebrisController {
 
   private trimInvisibleOverflow(): void {
     while (this.queue.length>this.capacity) {
-      const index=this.queue.findIndex(entry=>!entry.isVisible());
+      // A fragment travelling to a vacuum is reserved gameplay state. Let it finish instead of
+      // silently evicting it and leaving the vacuum's concurrent-pull slot occupied forever.
+      const index=this.queue.findIndex(entry=>!entry.vacuum && !entry.isVisible());
       if (index<0) return;
       this.queue.splice(index,1)[0].evict();
     }

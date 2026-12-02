@@ -1,11 +1,12 @@
 import type { LevelDefinition } from '../LevelDefinition';
 import { firstLevel } from '../firstLevel/config';
 
-const enemyCounts = [10, 20, 40, 80] as const;
+const enemyCounts = [10, 20, 40, 50, 60, 80] as const;
 
 export const secondLevel: LevelDefinition = {
   ...firstLevel,
   id: 'secondLevel',
+  zombieMannequins:undefined,
   sideWindowRoomIds: ['core', 'defense', 'spawn'],
   trashAirlock:{roomId:'core',side:'left',offset:-5.1},
   ammoDepotPosition:[-5,0,-7],

@@ -4,11 +4,14 @@ import HavokPhysics from '@babylonjs/havok';
 import { PlayerCharacter } from '../entities/player/PlayerCharacter';
 import { CubeBlaster } from '../entities/weapons/cubeBlaster/CubeBlaster';
 import { CubeBlasterView } from '../entities/weapons/cubeBlaster/CubeBlasterView';
+import { ImportedBlasterAsset } from '../entities/weapons/cubeBlaster/ImportedBlasterAsset';
 import { Hammer } from '../entities/weapons/hammer/Hammer';
 import { HammerView } from '../entities/weapons/hammer/HammerView';
 import { Vacuum } from '../entities/weapons/vacuum/Vacuum';
 import { VacuumView } from '../entities/weapons/vacuum/VacuumView';
+import { ImportedVacuumAsset } from '../entities/weapons/vacuum/ImportedVacuumAsset';
 import { PlayerEquipment } from '../entities/weapons/PlayerEquipment';
+import { HeldItemMotion } from '../entities/weapons/heldItemMotion/HeldItemMotion';
 import { type EquipmentSlotId, WeaponSlot } from '../entities/weapons/WeaponSlot';
 import { ProjectileSystem } from './ProjectileSystem';
 import { ProjectileSpawner } from './ProjectileSpawner';
@@ -28,6 +31,8 @@ import { EquipmentHud } from '../ui/EquipmentHud';
 import { TurretStatusHud } from '../ui/TurretStatusHud';
 import { ImportedZombieAsset } from '../entities/enemies/voxelZombie/ImportedZombieAsset';
 import { ZombieExperimentHud } from '../ui/ZombieExperimentHud';
+import { VacuumPoseTuner } from '../ui/VacuumPoseTuner';
+import { BlasterPoseTuner } from '../ui/BlasterPoseTuner';
 import type { ZombieVisualMode } from '../entities/enemies/voxelZombie/ZombieVisualMode';
 
 export class FirstPersonGame {
@@ -52,15 +57,20 @@ export class FirstPersonGame {
     sun.intensity = 0.65;
     try {
       const experimentEnabled=import.meta.env.DEV || new URLSearchParams(location.search).has('zombieExperiment');
-      const importedZombie=experimentEnabled ? await ImportedZombieAsset.load(scene) : undefined;
+      const [importedZombie,importedVacuum,importedBlaster]=await Promise.all([
+        experimentEnabled ? ImportedZombieAsset.load(scene) : Promise.resolve(undefined),
+        ImportedVacuumAsset.load(scene),
+        ImportedBlasterAsset.load(scene)
+      ]);
       const game = new FirstPersonGame(canvas, engine, scene, audio,level,profile,onResult,onMenu,saveProgress,
-        experimentEnabled,importedZombie);
+        experimentEnabled,importedZombie,importedVacuum,importedBlaster);
       await scene.whenReadyAsync();
       return game;
     } catch(error) { engine.dispose(); throw error; }
   }
 
   private readonly player: PlayerCharacter;
+  private readonly heldItemMotion:HeldItemMotion;
   private readonly environment: SpaceEnvironment;
   private readonly workshop: Workshop;
   private readonly projectiles: ProjectileSystem;
@@ -72,13 +82,18 @@ export class FirstPersonGame {
   private readonly settingsButton:HTMLButtonElement;
   private readonly input:InputController;
   private readonly zombieExperimentHud?:ZombieExperimentHud;
+  private readonly vacuumPoseTuner?:VacuumPoseTuner;
+  private readonly blasterPoseTuner?:BlasterPoseTuner;
+  private poseTuning=false;
   private defeat?: LevelResultScreen;
 
   private constructor(private readonly canvas: HTMLCanvasElement, private readonly engine: Engine,
     private readonly scene: Scene, private readonly audio: GameAudio, readonly level:LevelDefinition,
     private readonly profile:PlayerProfile,private readonly onResult:(completed:boolean)=>void,
     private readonly onMenu:()=>void,private readonly saveProgress:()=>void,
-    experimentEnabled=false,private readonly importedZombie?:ImportedZombieAsset) {
+    experimentEnabled=false,private readonly importedZombie?:ImportedZombieAsset,
+    private readonly importedVacuum?:ImportedVacuumAsset,
+    private readonly importedBlaster?:ImportedBlasterAsset) {
     this.environment = new SpaceEnvironment(scene);
     this.player = new PlayerCharacter(scene, new Vector3(...level.playerSpawn));
     scene.activeCamera = this.player.camera;
@@ -106,17 +121,20 @@ export class FirstPersonGame {
     this.settingsButton.setAttribute('aria-label',texts.settings);
     this.settingsButton.addEventListener('click',()=>this.openSettings(),{signal:this.events.signal});
     document.querySelector('#workshop')!.append(this.settingsButton);
-    const blasterView=new CubeBlasterView(scene,this.player.camera);
-    const vacuum=new Vacuum(new VacuumView(scene,this.player.camera),{
+    this.heldItemMotion=new HeldItemMotion(scene,this.player.camera);
+    const blasterView=new CubeBlasterView(scene,this.heldItemMotion.anchor,importedBlaster?.instantiate());
+    const vacuumView=new VacuumView(scene,this.heldItemMotion.anchor,importedVacuum?.instantiate());
+    const vacuum=new Vacuum(vacuumView,{
       canCollect:()=>this.workshop.canUseVacuum,
-      collect:(context,config,collector,collected,cancelled)=>
-        this.workshop.collectDebris(context,config,collector,collected,cancelled),
+      updateDestination:(destination,collector)=>this.workshop.updateDebrisCollection(destination,collector),
+      collect:(context,destination,config,collector,collected,cancelled)=>
+        this.workshop.collectDebris(context,destination,config,collector,collected,cancelled),
       cancel:collector=>this.workshop.cancelDebrisCollection(collector)
     });
     const slots=[
       new WeaponSlot('primary',1,new CubeBlaster(
         new ProjectileSpawner(blasterView.muzzle,this.projectiles,this.player),blasterView)),
-      new WeaponSlot('maintenance',2,new Hammer(new HammerView(scene,this.player.camera),{
+      new WeaponSlot('maintenance',2,new Hammer(new HammerView(scene,this.heldItemMotion.anchor),{
         strike:(context,config)=>this.workshop.strikeWithHammer(context,config)
       })),
       new WeaponSlot('cleanup',3,vacuum)
@@ -127,6 +145,12 @@ export class FirstPersonGame {
     this.turretStatusHud=new TurretStatusHud(this.workshop);
     if(experimentEnabled)
       this.zombieExperimentHud=new ZombieExperimentHud(engine,scene,this.workshop,initialZombieMode,false);
+    if(importedVacuum && (import.meta.env.DEV || new URLSearchParams(location.search).has('vacuumPose')))
+      this.vacuumPoseTuner=new VacuumPoseTuner(vacuumView,
+        ()=>this.openVacuumPoseTuning(),()=>this.closeVacuumPoseTuning());
+    if(importedBlaster && (import.meta.env.DEV || new URLSearchParams(location.search).has('blasterPose')))
+      this.blasterPoseTuner=new BlasterPoseTuner(blasterView,
+        ()=>this.openBlasterPoseTuning(),()=>this.closeBlasterPoseTuning());
     this.input.setEquipmentSlots(slots.map(slot=>({
       id:slot.id,order:slot.order,label:slot.item.config.displayName
     })));
@@ -138,8 +162,21 @@ export class FirstPersonGame {
     document.addEventListener('pointerlockchange', () => {
       const wasPlaying=document.body.classList.contains('playing');
       this.syncInput();
-      if (wasPlaying && !this.playing && !this.defeat && document.hasFocus()) this.settings.open();
+      if (wasPlaying && !this.playing && !this.defeat && !this.poseTuning && document.hasFocus())
+        this.settings.open();
     }, opts);
+    window.addEventListener('keydown',event=>{
+      if(event.code!=='F7' || event.repeat || !this.vacuumPoseTuner)return;
+      event.preventDefault();
+      if(this.vacuumPoseTuner.isOpen)this.closeVacuumPoseTuning();
+      else if(this.playing)this.openVacuumPoseTuning();
+    },opts);
+    window.addEventListener('keydown',event=>{
+      if(event.code!=='F6' || event.repeat || !this.blasterPoseTuner)return;
+      event.preventDefault();
+      if(this.blasterPoseTuner.isOpen)this.closeBlasterPoseTuning();
+      else if(this.playing)this.openBlasterPoseTuning();
+    },opts);
     window.addEventListener('blur', () => {
       this.touchPlaying = false;
       if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -183,11 +220,55 @@ export class FirstPersonGame {
 
   private openSettings():void {
     if (this.defeat || this.settings.isOpen) return;
+    this.poseTuning=false;
+    this.vacuumPoseTuner?.hide();
+    this.blasterPoseTuner?.hide();
     this.pausedFromTouch=this.touchPlaying;
     this.touchPlaying=false;
     if (document.pointerLockElement===this.canvas) document.exitPointerLock();
     this.syncInput();
     this.settings.open();
+  }
+
+  private openVacuumPoseTuning():void {
+    if(!this.vacuumPoseTuner || this.defeat || this.settings.isOpen || this.poseTuning)return;
+    this.poseTuning=true;
+    this.vacuumPoseTuner.show();
+    if(document.pointerLockElement===this.canvas)document.exitPointerLock();
+    this.syncInput();
+  }
+
+  private closeVacuumPoseTuning():void {
+    if(!this.vacuumPoseTuner || !this.poseTuning)return;
+    this.poseTuning=false;
+    this.vacuumPoseTuner.hide();
+    void this.play(false).catch(()=>{
+      this.poseTuning=true;
+      this.vacuumPoseTuner?.show();
+      document.querySelector<HTMLElement>('#status')!.textContent=texts.pointerLockError;
+    });
+  }
+
+  private openBlasterPoseTuning():void {
+    if(!this.blasterPoseTuner || this.defeat || this.settings.isOpen || this.poseTuning)return;
+    this.player.equipment.select('primary',false);
+    this.input.setSelectedEquipment('primary');
+    this.equipmentHud.update(this.player.equipment,this.workshop.canUseVacuum);
+    this.poseTuning=true;
+    this.blasterPoseTuner.show();
+    if(document.pointerLockElement===this.canvas)document.exitPointerLock();
+    this.syncInput();
+  }
+
+  private closeBlasterPoseTuning():void {
+    if(!this.blasterPoseTuner || !this.blasterPoseTuner.isOpen)return;
+    this.poseTuning=false;
+    this.blasterPoseTuner.hide();
+    void this.play(false).catch(()=>{
+      this.poseTuning=true;
+      this.blasterPoseTuner?.show();
+      document.querySelector<HTMLElement>('#status')!.textContent=texts.pointerLockError;
+    });
   }
 
   start(): void {
@@ -207,6 +288,7 @@ export class FirstPersonGame {
         if (this.input.consume('alternate')) this.workshop.tryAlternate(this.player.feet,this.getAimRay());
         this.player.move(this.input.moveX,this.input.moveZ,dt,
           this.workshop.enemyBlockers(this.player.feet));
+        this.heldItemMotion.update(dt,this.player.movementSpeedRatio);
         this.projectiles.update(dt);
         const used=this.player.updatePrimaryAction(this.input.primaryAction,!this.workshop.carry.item,this.time,dt);
         if (used && this.player.equipment.selectedId==='primary') this.audio.play('shot');
@@ -218,6 +300,9 @@ export class FirstPersonGame {
         this.equipmentHud.update(this.player.equipment,this.workshop.canUseVacuum);
         this.turretStatusHud.update();
         if (this.player.isDead) this.lose();
+      } else {
+        this.player.stopMovement();
+        this.heldItemMotion.update(dt,0);
       }
       const action=this.workshop.updateBuilding(this.playing ? dt : 0,this.player.feet,this.getAimRay(),
         this.player.equipment.selectedSlot.item);
@@ -245,16 +330,24 @@ export class FirstPersonGame {
     this.engine.stopRenderLoop();
     this.hud.dispose(); this.equipmentHud.dispose(); this.turretStatusHud.dispose();
     this.zombieExperimentHud?.dispose();
+    this.vacuumPoseTuner?.dispose();
+    this.blasterPoseTuner?.dispose();
     this.worldLabels.dispose(); this.settings.dispose(); this.settingsButton.remove(); this.defeat?.dispose();
     this.player.equipment.dispose();
+    this.heldItemMotion.dispose();
     this.environment.dispose();
     this.importedZombie?.dispose();
+    this.importedVacuum?.dispose();
+    this.importedBlaster?.dispose();
     this.engine.dispose();
   }
 
   private lose(): void {
     if (this.defeat) return;
     this.settings.close();
+    this.poseTuning=false;
+    this.vacuumPoseTuner?.hide();
+    this.blasterPoseTuner?.hide();
     this.audio.play('lose');
     const completed=this.workshop.scenario.defeatCompletesLevel;
     if (completed) {

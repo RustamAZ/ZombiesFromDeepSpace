@@ -12,6 +12,9 @@ export class PlayerCharacter {
   private readonly body: TransformNode;
   private readonly controller: PhysicsCharacterController;
   private readonly gravity = new Vector3(0, -config.gravity, 0);
+  private readonly horizontalVelocity = new Vector3();
+  private movementSpeed = 0;
+  private movementSpeedRatioValue = 0;
   private equipmentValue?: PlayerEquipment;
 
   constructor(scene: Scene, feetPosition: Vector3) {
@@ -41,6 +44,7 @@ export class PlayerCharacter {
   get isDead(): boolean { return this.health<=0; }
   get isAlive(): boolean { return !this.isDead; }
   get eyes(): Vector3 { return this.feet.add(new Vector3(0,config.eyeHeight,0)); }
+  get movementSpeedRatio(): number { return this.movementSpeedRatioValue; }
   takeDamage(amount: number): void { this.health=Math.max(0,this.health-amount); }
 
   get equipment(): PlayerEquipment {
@@ -57,18 +61,37 @@ export class PlayerCharacter {
     return this.equipment.select(id, primaryActionPressed);
   }
 
+  stopMovement():void {
+    this.horizontalVelocity.setAll(0);
+    this.movementSpeed=0;
+    this.movementSpeedRatioValue=0;
+  }
+
   move(strafe: number, forward: number, dt: number,
     blockers:readonly {position:Vector3;radius:number}[]=[]): void {
     if (dt <= 0) return;
     const yaw = this.camera.rotation.y;
-    const step = config.runSpeed / Math.max(1, Math.hypot(strafe, forward));
+    const inputLength=Math.hypot(strafe,forward);
+    const targetSpeed=config.runSpeed*Math.min(1,inputLength);
+    const speedDifference=targetSpeed-this.movementSpeed;
+    const speedStep=(speedDifference>0 ? config.runAcceleration : config.runDeceleration)*dt;
+    this.movementSpeed+=Math.sign(speedDifference)*Math.min(Math.abs(speedDifference),speedStep);
+    if(inputLength>0.0001) {
+      this.horizontalVelocity.x=(Math.cos(yaw)*strafe+Math.sin(yaw)*forward)/inputLength*this.movementSpeed;
+      this.horizontalVelocity.z=(Math.cos(yaw)*forward-Math.sin(yaw)*strafe)/inputLength*this.movementSpeed;
+    } else if(this.movementSpeed>0) {
+      const previousSpeed=Math.hypot(this.horizontalVelocity.x,this.horizontalVelocity.z);
+      if(previousSpeed>0) this.horizontalVelocity.scaleInPlace(this.movementSpeed/previousSpeed);
+    } else {
+      this.horizontalVelocity.setAll(0);
+    }
     const support = this.controller.checkSupport(dt, Vector3.Down());
     const vy = support.supportedState === CharacterSupportedState.SUPPORTED
       ? 0 : this.controller.getVelocity().y + this.gravity.y * dt;
     this.controller.setVelocity(new Vector3(
-      (Math.cos(yaw) * strafe + Math.sin(yaw) * forward) * step,
+      this.horizontalVelocity.x,
       vy,
-      (Math.cos(yaw) * forward - Math.sin(yaw) * strafe) * step
+      this.horizontalVelocity.z
     ));
     this.controller.integrate(dt, support, this.gravity);
     const next=this.controller.getPosition().clone();
@@ -84,6 +107,10 @@ export class PlayerCharacter {
       next.x=blocker.position.x+nx*(minimumDistance+0.01);
       next.z=blocker.position.z+nz*(minimumDistance+0.01);
     }
+    const actualSpeedRatio=Math.min(1,
+      Math.hypot(next.x-this.body.position.x,next.z-this.body.position.z)/(dt*config.runSpeed)
+    );
+    this.movementSpeedRatioValue=actualSpeedRatio<0.06 ? 0 : actualSpeedRatio;
     this.controller.setPosition(next);
     this.body.position.copyFrom(next);
   }

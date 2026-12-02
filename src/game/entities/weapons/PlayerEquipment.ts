@@ -1,9 +1,15 @@
 import type { HandItemActionContext } from './HandItem';
 import { type EquipmentSlotId, WeaponSlot } from './WeaponSlot';
+import { heldItemSwitchConfig } from './heldItemSwitch/config';
+
+type SwitchPhase = 'idle' | 'lowering' | 'raising';
 
 export class PlayerEquipment {
   readonly slots: readonly WeaponSlot[];
   private selected: WeaponSlot;
+  private visibleSlot: WeaponSlot;
+  private switchPhase: SwitchPhase = 'idle';
+  private switchDepth = 0;
   private actionActive = false;
   private blockActionUntilRelease = false;
 
@@ -20,6 +26,7 @@ export class PlayerEquipment {
     const selected = this.slots.find(slot => slot.id === initialSlotId);
     if (!selected) throw new Error(`Initial equipment slot is missing: ${initialSlotId}`);
     this.selected = selected;
+    this.visibleSlot = selected;
   }
 
   get selectedId(): EquipmentSlotId { return this.selected.id; }
@@ -30,15 +37,16 @@ export class PlayerEquipment {
     if (!next || next === this.selected) return false;
     this.finishAction();
     this.selected = next;
-    this.blockActionUntilRelease = primaryActionPressed;
+    this.blockActionUntilRelease ||= primaryActionPressed;
+    this.switchPhase = next === this.visibleSlot ? 'raising' : 'lowering';
     return true;
   }
 
   updatePrimaryAction(pressed: boolean, enabled: boolean, context: HandItemActionContext): boolean {
     if (!pressed) this.blockActionUntilRelease = false;
-    if (!enabled || this.blockActionUntilRelease) {
+    if (!enabled || this.blockActionUntilRelease || this.switchPhase !== 'idle') {
       this.finishAction();
-      if (!enabled && pressed) this.blockActionUntilRelease = true;
+      if (pressed) this.blockActionUntilRelease = true;
       return false;
     }
     if (!pressed) {
@@ -53,9 +61,25 @@ export class PlayerEquipment {
   }
 
   updateViews(deltaSeconds: number, aspectRatio: number, itemsVisible: boolean): void {
+    this.advanceSwitch(deltaSeconds);
     for (const slot of this.slots) {
-      slot.item.view.setVisible(itemsVisible && slot === this.selected);
+      slot.item.view.setSwitchDepth(slot === this.visibleSlot ? this.switchDepth : 1);
+      slot.item.view.setVisible(itemsVisible && slot === this.visibleSlot);
       slot.item.view.update(deltaSeconds, aspectRatio);
+    }
+  }
+
+  private advanceSwitch(deltaSeconds: number): void {
+    if (this.switchPhase === 'idle') return;
+    if (this.switchPhase === 'lowering') {
+      this.switchDepth = Math.min(1, this.switchDepth + Math.max(0, deltaSeconds) / heldItemSwitchConfig.lowerSeconds);
+      if (this.switchDepth === 1) {
+        this.visibleSlot = this.selected;
+        this.switchPhase = 'raising';
+      }
+    } else {
+      this.switchDepth = Math.max(0, this.switchDepth - Math.max(0, deltaSeconds) / heldItemSwitchConfig.raiseSeconds);
+      if (this.switchDepth === 0) this.switchPhase = 'idle';
     }
   }
 

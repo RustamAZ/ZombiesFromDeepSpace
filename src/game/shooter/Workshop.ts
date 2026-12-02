@@ -279,13 +279,11 @@ export class Workshop {
       if(enemy instanceof VoxelZombie)enemy.setDestructionEnabled(enabled);
   }
 
-  collectDebris(context:HandItemActionContext,config:VacuumConfig,collector:object,
+  collectDebris(context:HandItemActionContext,destination:Readonly<Vector3>,config:VacuumConfig,collector:object,
     collected:()=>void,cancelled:()=>void):boolean {
     if(!this.canUseVacuum) return false;
     const origin=context.aimRay.origin.add(context.aimRay.direction.scale(0.55));
-    const destination=origin.add(context.aimRay.direction.scale(0.18));
-    destination.y-=0.08;
-    return this.debris.pullNearest(origin,context.aimRay.direction,destination,config.suctionRange,
+    return this.debris.pullNearest(origin,context.aimRay.direction,Vector3.FromArray(destination.asArray()),config.suctionRange,
       config.suctionHalfAngleRadians,config.pullSpeed,collector,(from,to)=>{
         const delta=to.subtract(from),distance=delta.length();
         if(distance<=0.001) return false;
@@ -297,6 +295,10 @@ export class Workshop {
         // leaving an impossible cleanup objective that blocks the next wave forever.
         return obstruction.distance<distance-config.embeddedDebrisTolerance;
       },()=>{ collected(); this.onSound('vacuum'); },cancelled);
+  }
+
+  updateDebrisCollection(destination:Readonly<Vector3>,collector:object):void {
+    this.debris.retargetPulls(collector,Vector3.FromArray(destination.asArray()));
   }
 
   cancelDebrisCollection(collector:object):void { this.debris.cancelPulls(collector); }

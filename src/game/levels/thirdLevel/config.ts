@@ -20,7 +20,7 @@ function turretsIn(roomId:keyof typeof rooms, rows:readonly number[]):LevelDefin
 }
 
 export const thirdLevel:LevelDefinition = {
-  ...secondLevel, id:'thirdLevel', rooms, roomShape:'octagon', spawnRoomIds,
+  ...secondLevel, id:'thirdLevel', zombieMannequins:undefined, rooms, roomShape:'octagon', spawnRoomIds,
   tunnels:[
     ['westSpawn','westDefense'],['westDefense','core'],
     ['northSpawn','northDefense'],['northDefense','core'],
