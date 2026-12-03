@@ -96,16 +96,38 @@ export class PlayerCharacter {
     this.controller.integrate(dt, support, this.gravity);
     const next=this.controller.getPosition().clone();
     for (const blocker of blockers) {
+      const minimumDistance=config.bodyRadius+blocker.radius+0.01;
+      const startX=this.body.position.x-blocker.position.x;
+      const startZ=this.body.position.z-blocker.position.z;
+      const moveX=next.x-this.body.position.x;
+      const moveZ=next.z-this.body.position.z;
+      const movementSquared=moveX*moveX+moveZ*moveZ;
+      const startSquared=startX*startX+startZ*startZ;
+      // Stop at the first intersection of the expanded enemy circle. This also
+      // prevents crossing the whole collider between two frames.
+      if(startSquared>=minimumDistance*minimumDistance && movementSquared>0.0000001 &&
+        startX*moveX+startZ*moveZ<0) {
+        const b=2*(startX*moveX+startZ*moveZ);
+        const c=startSquared-minimumDistance*minimumDistance;
+        const discriminant=b*b-4*movementSquared*c;
+        if(discriminant>=0) {
+          const contact=(-b-Math.sqrt(discriminant))/(2*movementSquared);
+          if(contact>=0 && contact<=1) {
+            const safe=Math.max(0,contact-0.001);
+            next.x=this.body.position.x+moveX*safe;
+            next.z=this.body.position.z+moveZ*safe;
+          }
+        }
+      }
       const dx=next.x-blocker.position.x, dz=next.z-blocker.position.z;
-      const minimumDistance=config.bodyRadius+blocker.radius;
       const distance=Math.hypot(dx,dz);
       if (distance>=minimumDistance) continue;
       const previous=this.body.position.subtract(blocker.position);
       const length=Math.hypot(previous.x,previous.z);
       const nx=distance>0.0001 ? dx/distance : length>0.0001 ? previous.x/length : 1;
       const nz=distance>0.0001 ? dz/distance : length>0.0001 ? previous.z/length : 0;
-      next.x=blocker.position.x+nx*(minimumDistance+0.01);
-      next.z=blocker.position.z+nz*(minimumDistance+0.01);
+      next.x=blocker.position.x+nx*minimumDistance;
+      next.z=blocker.position.z+nz*minimumDistance;
     }
     const actualSpeedRatio=Math.min(1,
       Math.hypot(next.x-this.body.position.x,next.z-this.body.position.z)/(dt*config.runSpeed)
@@ -115,10 +137,12 @@ export class PlayerCharacter {
     this.body.position.copyFrom(next);
   }
 
-  updatePrimaryAction(pressed: boolean, enabled: boolean, timeSeconds: number, deltaSeconds: number): boolean {
+  updatePrimaryAction(pressed: boolean, enabled: boolean, timeSeconds: number, deltaSeconds: number,
+    primaryPresses=0): boolean {
     this.camera.getViewMatrix(true);
     const ray = this.camera.getForwardRay(undefined, undefined, this.camera.globalPosition);
-    return this.equipment.updatePrimaryAction(pressed, enabled, { aimRay: ray, timeSeconds, deltaSeconds });
+    return this.equipment.updatePrimaryAction(pressed, enabled,
+      { aimRay: ray, timeSeconds, deltaSeconds },primaryPresses);
   }
 
   cancelPrimaryAction(): void { this.equipmentValue?.cancelPrimaryAction(); }

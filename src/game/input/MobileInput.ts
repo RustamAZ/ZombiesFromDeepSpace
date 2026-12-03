@@ -17,6 +17,7 @@ export class MobileInput extends GameInput {
   private movementZ=0;
   private look:LookDelta={x:0,y:0};
   private primaryActionValue=false;
+  private primaryPresses=0;
   private enabled=false;
   constructor(private readonly canvas:HTMLCanvasElement) {
     super();
@@ -39,6 +40,7 @@ export class MobileInput extends GameInput {
   get moveX():number { return this.movementX; }
   get moveZ():number { return this.movementZ; }
   get primaryAction():boolean { return this.primaryActionValue; }
+  consumePrimaryPresses():number { const presses=this.primaryPresses; this.primaryPresses=0; return presses; }
   setEnabled(enabled:boolean):void { this.enabled=enabled; this.controls.setVisible(enabled); if (!enabled) this.reset(); }
   setActions(interact?:string,purchase?:string,alternate?:string,interactDisabled=false):void {
     this.controls.setActions(interact,purchase,alternate,interactDisabled);
@@ -58,7 +60,7 @@ export class MobileInput extends GameInput {
   consume(command:InputCommand):boolean { return this.commands.delete(command); }
   reset():void {
     this.movement=undefined; this.lookPointer=undefined; this.firePointer=undefined;
-    this.movementX=this.movementZ=0; this.look={x:0,y:0}; this.primaryActionValue=false;
+    this.movementX=this.movementZ=0; this.look={x:0,y:0}; this.primaryActionValue=false; this.primaryPresses=0;
     this.commands.clear(); this.controls.hideJoystick(); this.controls.resetFirePosition();
   }
   dispose():void { this.reset(); this.events.abort(); this.controls.dispose(); }
@@ -118,6 +120,7 @@ export class MobileInput extends GameInput {
       };
       button.setPointerCapture(event.pointerId);
       this.primaryActionValue=true;
+      this.primaryPresses++;
       this.controls.setFireDragging(true);
     },options);
     button.addEventListener('pointermove',event=>{

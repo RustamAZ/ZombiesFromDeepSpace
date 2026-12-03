@@ -6,6 +6,7 @@ export abstract class GameInput {
   abstract get moveX():number;
   abstract get moveZ():number;
   abstract get primaryAction():boolean;
+  abstract consumePrimaryPresses():number;
   abstract setEnabled(enabled:boolean):void;
   abstract consumeLook():LookDelta;
   abstract consume(command:InputCommand):boolean;

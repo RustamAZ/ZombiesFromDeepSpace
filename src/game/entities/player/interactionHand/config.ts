@@ -1,10 +1,11 @@
 export const interactionHandConfig = {
   assetUrl: '/assets/models/janitor_hand_interaction.glb',
-  scale: 3.375,
+  scale: 2.075,
   modelYawRadians: Math.PI,
   directLightIntensity: 0.72,
-  position: { x: -0.45, y: -0.30, z: 1.36 },
-  rotation: { x: -54.5 * Math.PI / 180, y: Math.PI, z: -31.5 * Math.PI / 180 },
+  position: { x: -0.40, y: -0.27, z: 1.26 },
+  rotation: { x: -52 * Math.PI / 180, y: -167 * Math.PI / 180,
+    z: -20 * Math.PI / 180 },
   maxTargetZOffsetRadians: 15 * Math.PI / 180,
   extendSeconds: 0.25,
   pressHoldSeconds: 0.12,
@@ -15,6 +16,7 @@ export const interactionHandConfig = {
 export const vacuumButtonHandConfig = {
   ...interactionHandConfig,
   assetUrl: '/assets/models/janitor_hand_vacuum_button.glb',
+  scale: 3.375,
   // These are the coordinates at the end of the reach, before the hand retracts.
   position: { x: 0.39, y: -0.73, z: 1.81 },
   rotation: { x: -63.5 * Math.PI / 180, y: -137 * Math.PI / 180,

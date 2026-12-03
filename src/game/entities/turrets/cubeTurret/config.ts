@@ -29,6 +29,11 @@ export const cubeTurretConfig = {
   range: 13,
   targetRefreshSeconds: 0.15,
   turnRadiansPerSecond: 4.8,
+  idleTurnRadiansPerSecond: 0.9,
+  idleTurnArcRadians: 0.7,
+  idleTurnDelaySeconds: [2,5] as const,
+  damagePartThresholds: [0.9,0.75,0.5] as const,
+  deathDetachedParts: 2,
   shotIntervalSeconds: cubeBlasterConfig.shotIntervalSeconds,
   levels
 } as const;

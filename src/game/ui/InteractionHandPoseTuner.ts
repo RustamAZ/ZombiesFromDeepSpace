@@ -8,6 +8,12 @@ type Pose = { rotation: InteractionHandPoseValues; position: InteractionHandPose
 const axes: readonly Axis[] = ['z', 'y', 'x'];
 const scaleMin = 0.5;
 const scaleMax = 5;
+const defaultStorageKey = 'kubotseh-interaction-hand-pose-v4';
+const legacyDefaultStorageKeys = [
+  'kubotseh-interaction-hand-pose-v1',
+  'kubotseh-interaction-hand-pose-v2',
+  'kubotseh-interaction-hand-pose-v3'
+] as const;
 interface HandTunerOptions {
   readonly storageKey: string;
   readonly shortcut: string;
@@ -27,7 +33,7 @@ export class InteractionHandPoseTuner {
   private values: Pose;
 
   constructor(private readonly view: InteractionHandView, onOpen: () => void, onClose: () => void,
-    options: HandTunerOptions = {storageKey:'kubotseh-interaction-hand-pose-v1',shortcut:'F1',
+    options: HandTunerOptions = {storageKey:defaultStorageKey,shortcut:'F1',
       label:'Рука',className:'hand-pose',showScale:true}) {
     this.storageKey = options.storageKey;
     this.showScale = options.showScale ?? false;
@@ -35,6 +41,11 @@ export class InteractionHandPoseTuner {
       scale: view.poseScale };
     this.values = { rotation: { ...this.defaults.rotation }, position: { ...this.defaults.position },
       scale: this.defaults.scale };
+    if (this.storageKey === defaultStorageKey) {
+      try {
+        for (const key of legacyDefaultStorageKeys) localStorage.removeItem(key);
+      } catch { /* Storage is optional. */ }
+    }
     this.restore();
 
     this.opener.type = 'button';

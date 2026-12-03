@@ -9,7 +9,7 @@ export const shooterDebrisConfig = {
   fallbackGroundDamping: 8,
   fallbackAngularDamping: 5,
   fallbackSettleSpeed: 0.04,
-  looseHitKickSpeed: 4.8,
+  looseHitKickSpeed: 1.8,
   blastChipSpeed: 1.5,
   blastChipLift: 1.2,
   detachedSplitSpeed: 0.85,
@@ -22,9 +22,9 @@ export const shooterDebrisConfig = {
 } as const;
 
 export const projectileDebrisResponse = {
-  soft:   { launchSpeed: 6.8, spread: 1.3, spin: 5 },
+  soft:   { launchSpeed: 3.2, spread: 1.3, spin: 4 },
   normal: { launchSpeed: 5.8, spread: 1.1, spin: 7 },
-  hard:   { launchSpeed: 6.4, spread: 0.95, spin: 9 }
+  hard:   { launchSpeed: 2.8, spread: 0.95, spin: 5 }
 } as const satisfies Record<VoxelMaterialType, {
   launchSpeed: number; spread: number; spin: number;
 }>;

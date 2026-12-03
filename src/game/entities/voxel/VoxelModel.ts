@@ -9,6 +9,7 @@ import { findUnsupportedGroups, fractureConnectedGroup } from './VoxelStructure'
 import { createVoxelSolidBody } from './VoxelSolidBody';
 import { buildPosedVoxelFragment, buildRigidVoxelFragment } from './RigidVoxelFragment';
 import { shooterDebrisConfig } from './destructionConfig';
+import { voxelDebrisMembership } from './physicsCollisionGroups';
 import type { VoxelDamageCandidate, VoxelDamageEntry, VoxelDamagePlan, VoxelWorldBounds } from './VoxelImpact';
 import { defaultVoxPalette, parseVox, type ParsedVoxModel } from './VoxAsset';
 
@@ -790,6 +791,8 @@ export class VoxelModel {
     createBody?: () => Debris['aggregate'], cubeColorIndex?: number): void {
     mesh.computeWorldMatrix(true);
     const item: Debris = { mesh, mass, aggregate: createBody?.() };
+    if(item.aggregate?.body.shape)
+      item.aggregate.body.shape.filterMembershipMask=voxelDebrisMembership;
     if (mesh instanceof Mesh) {
       mesh.metadata={...mesh.metadata,voxelDebris:true};
       mesh.isPickable = mesh.checkCollisions = !!item.aggregate;

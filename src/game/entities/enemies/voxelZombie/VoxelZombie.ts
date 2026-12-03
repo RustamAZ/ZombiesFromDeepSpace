@@ -1,4 +1,7 @@
-import { type AbstractMesh, Color3, type Mesh, MeshBuilder, Ray, Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core';
+import { type AbstractMesh, Color3, type Mesh, MeshBuilder, Quaternion, Ray, Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core';
+import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
+import { PhysicsMotionType, PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
+import { nonVoxelDebrisCollideMask } from '../../voxel/physicsCollisionGroups';
 import { Enemy, type EnemyTarget } from '../Enemy';
 import { EnemyController } from '../EnemyController';
 import { VoxelModel } from '../../voxel/VoxelModel';
@@ -25,6 +28,10 @@ export class VoxelZombie extends Enemy {
   private readonly ai: EnemyController;
   private readonly priority: ZombieTargetPriority;
   private readonly face: TransformNode;
+  private readonly collisionBody:Mesh;
+  private readonly collisionAggregate:PhysicsAggregate;
+  private readonly collisionHalfWidth:number;
+  private readonly collisionHalfDepth:number;
   private readonly eyes: Mesh[]=[];
   private readonly eyePaint: StandardMaterial;
   private health: number=cfg.maxHealth;
@@ -68,14 +75,44 @@ export class VoxelZombie extends Enemy {
     return out.set(feet.x,feet.y+cfg.height*cfg.cell*0.5,feet.z);
   }
   ownsMesh(mesh: AbstractMesh): boolean { return this.ownMeshes.has(mesh) && !mesh.isDisposed(); }
-  hitByMelee(amount:number,direction:Vector3):void {
-    if(this.state==='dead' || amount<=0) return;
-    const push=direction.clone(); push.y=0;
-    if(push.lengthSquared()>0.0001) this.ai.applyKnockback(push.normalize(),cfg.hitKnockbackSpeed*0.55);
-    this.ai.applyHitSlow(cfg.hitSlowSeconds);
-    this.takeDamage(amount);
+  /** Stable strike surface even after the visible voxel shell has holes. */
+  getMeleeContact(ray:Ray): {distance:number; point:Vector3; normal:Vector3} | undefined {
+    const center=this.collisionBody.position;
+    const yaw=this.collisionBody.rotation.y;
+    const cos=Math.cos(yaw), sin=Math.sin(yaw);
+    const ox=ray.origin.x-center.x, oz=ray.origin.z-center.z;
+    const axes=[
+      {origin:ox*cos-oz*sin,direction:ray.direction.x*cos-ray.direction.z*sin,
+        half:this.collisionHalfWidth,normal:new Vector3(1,0,0)},
+      {origin:ray.origin.y-center.y,direction:ray.direction.y,
+        half:cfg.height*cfg.cell*0.5,normal:new Vector3(0,1,0)},
+      {origin:ox*sin+oz*cos,direction:ray.direction.x*sin+ray.direction.z*cos,
+        half:this.collisionHalfDepth,normal:new Vector3(0,0,1)}
+    ];
+    let entry=0, exit=Number.POSITIVE_INFINITY;
+    let localNormal:Vector3|undefined;
+    for(const axis of axes) {
+      if(Math.abs(axis.direction)<1e-8) {
+        if(Math.abs(axis.origin)>axis.half)return undefined;
+        continue;
+      }
+      const first=(-axis.half-axis.origin)/axis.direction;
+      const second=(axis.half-axis.origin)/axis.direction;
+      const near=Math.min(first,second), far=Math.max(first,second);
+      if(near>entry) {
+        entry=near;
+        localNormal=axis.normal.scale(first<second ? -1 : 1);
+      }
+      exit=Math.min(exit,far);
+      if(entry>exit)return undefined;
+    }
+    const point=ray.origin.add(ray.direction.scale(entry));
+    const normal=localNormal
+      ? new Vector3(localNormal.x*cos+localNormal.z*sin,localNormal.y,
+        -localNormal.x*sin+localNormal.z*cos)
+      : ray.direction.negate();
+    return {distance:entry,point,normal};
   }
-
   constructor(private readonly scene: Scene, spawn: Vector3, private readonly grid: NavigationGrid, debris: VoxelDebrisController,
     private readonly obstacleBreaker: ZombieObstacleBreaker,
     private readonly crowd:CrowdIndex, core: EnemyTarget,
@@ -102,8 +139,9 @@ export class VoxelZombie extends Enemy {
     }) : undefined;
     this.imported=importedAsset?.instantiate(scene);
     this.target=new VoxelDamageTarget(model,cfg.material,undefined,(_,normal,impact)=>{
-      // The surface normal faces the shooter, so the opposite direction pushes the zombie back.
-      this.ai.applyKnockback(normal.negate(),cfg.hitKnockbackSpeed);
+      // Knockback is opt-in: hammer impacts provide it, projectiles do not.
+      if(impact.knockbackSpeed && impact.knockbackSpeed>0)
+        this.ai.applyKnockback(normal.negate(),impact.knockbackSpeed);
       this.ai.applyHitSlow(cfg.hitSlowSeconds);
       if(this.visualMode!=='procedural' && this.destructionEnabled) {
         this.importedDamaged=true;
@@ -120,6 +158,21 @@ export class VoxelZombie extends Enemy {
     for (const m of this.importedModel?.getIntactMeshes() ?? [])m.isPickable=m.checkCollisions=true;
     for (const m of this.imported?.getHitMeshes() ?? []) { m.isPickable=true; m.checkCollisions=false; }
     this.face=new TransformNode('zombie-face',scene);
+    this.collisionHalfWidth=((importedAsset?.voxels.size.x ?? cfg.width)*
+      (importedAsset ? importedCell : cfg.cell)+cfg.collisionPadding)*0.5;
+    this.collisionHalfDepth=((importedAsset?.voxels.size.y ?? cfg.depth)*
+      (importedAsset ? importedCell : cfg.cell)+cfg.collisionPadding)*0.5;
+    this.collisionBody=MeshBuilder.CreateBox('zombie-body-blocker',{
+      width:this.collisionHalfWidth*2,height:cfg.height*cfg.cell,depth:this.collisionHalfDepth*2
+    },scene);
+    this.collisionBody.position.set(spawn.x,spawn.y+cfg.height*cfg.cell*0.5,spawn.z);
+    this.collisionBody.isVisible=false;
+    this.collisionBody.isPickable=false;
+    this.collisionBody.checkCollisions=false;
+    this.collisionAggregate=new PhysicsAggregate(this.collisionBody,PhysicsShapeType.BOX,
+      {mass:0,friction:0,restitution:0},scene);
+    this.collisionAggregate.body.setMotionType(PhysicsMotionType.ANIMATED);
+    this.collisionAggregate.shape.filterCollideMask=nonVoxelDebrisCollideMask;
     this.eyePaint=new StandardMaterial('zombie-eyes',scene);
     for (const side of [-1,1]) {
       const eye=MeshBuilder.CreateBox('eye',{size:cfg.cell*0.8},scene);
@@ -237,6 +290,7 @@ export class VoxelZombie extends Enemy {
       this.updateDeath(dt,animate);
       return;
     }
+    this.ai.updateExternalMotion(dt);
     this.updateImportedVoxelAnimation(dt,animate);
     this.syncPose(animate);
   }
@@ -284,6 +338,8 @@ export class VoxelZombie extends Enemy {
     this.health=Math.max(0,this.health-amount);
     if (this.health>0) return;
     this.ai.state='dead';
+    this.collisionAggregate.dispose();
+    this.collisionBody.dispose();
     this.crowd.remove(this.ai.position);
     this.deathTime=cfg.deathFallSeconds;
   }
@@ -336,10 +392,28 @@ export class VoxelZombie extends Enemy {
 
   private syncPose(animate=true): void {
     const feet=this.ai.position, yaw=this.ai.yaw;
+    if(this.state!=='dead') {
+      const voxelVisible=this.visualMode==='procedural' || this.destructionEnabled || this.importedDamaged;
+      const colliderYaw=voxelVisible ? this.modelYaw(yaw) : yaw+importedCfg.glbFacingYaw;
+      const centeringCell=voxelVisible && this.visualMode!=='procedural'
+        ? cfg.height*cfg.cell/importedCfg.sourceHeight : cfg.cell;
+      const offset=-centeringCell*0.5;
+      const cos=Math.cos(colliderYaw),sin=Math.sin(colliderYaw);
+      const x=feet.x+offset*(cos+sin);
+      const y=feet.y+cfg.height*cfg.cell*0.5;
+      const z=feet.z+offset*(cos-sin);
+      if(this.collisionBody.position.x!==x || this.collisionBody.position.y!==y ||
+        this.collisionBody.position.z!==z || this.collisionBody.rotation.y!==colliderYaw) {
+        this.collisionBody.position.set(x,y,z);
+        this.collisionBody.rotation.y=colliderYaw;
+        this.collisionAggregate.body.setTargetTransform(this.collisionBody.position,
+          Quaternion.FromEulerAngles(0,colliderYaw,0));
+      }
+    }
     const lean=this.wallAttackLean+this.ai.attackLean*cfg.attackLean;
     if(!animate) {
       this.skipVisualPose();
-      // The intact mesh also handles projectile picking and player collision.
+      // The intact mesh handles projectile picking; the physics box blocks the player.
       this.target.model.setPose(feet,this.modelYaw(yaw),lean);
       this.imported?.setPose(feet,yaw,lean,false);
       return;
@@ -420,7 +494,8 @@ export class VoxelZombie extends Enemy {
       ? this.attackCell : this.grid.breakableAhead(feet,feet.add(this.wallAttackDirection),cfg.wallBreakReach);
     if (hit && this.grid.canStrikeCell(feet,hit,cfg.wallBreakReach)) this.obstacleBreaker.break(hit,this.wallAttackDirection,{
       damage:cfg.wallBreakDamage, penetration:cfg.wallBreakPenetration,
-      impactRadius:cfg.wallBreakRadius, forceDestruction:true
+      impactRadius:cfg.wallBreakRadius, forceDestruction:true,
+      debrisVelocityScale:cfg.wallBreakDebrisVelocityScale
     });
     this.attackCell=undefined;
     this.wallAttackPhase='recovery';

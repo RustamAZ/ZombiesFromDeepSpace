@@ -6,6 +6,8 @@ export interface Impact {
   readonly penetration: number;
   readonly impactRadius: number;
   readonly forceDestruction?: boolean;
+  readonly debrisVelocityScale?: number;
+  readonly knockbackSpeed?: number;
   readonly source?: EnemyTarget;
 }
 

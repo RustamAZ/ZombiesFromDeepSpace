@@ -24,6 +24,7 @@ import type { ProjectileSystem } from './ProjectileSystem';
 import { CubeTurret } from '../entities/turrets/cubeTurret/CubeTurret';
 import type { Turret } from '../entities/turrets/Turret';
 import { CubeTurretVisual } from '../entities/turrets/cubeTurret/CubeTurretVisual';
+import type { ImportedTurretAsset } from '../entities/turrets/cubeTurret/ImportedTurretAsset';
 import { Core } from '../entities/core/Core';
 import { CoreVisual } from '../entities/core/CoreVisual';
 import { EnemyWaveController } from '../waves/EnemyWaveController';
@@ -123,6 +124,10 @@ export class Workshop {
   readonly waves: EnemyWaveController;
   readonly scenario:LevelScenario;
   get placedTurrets(): readonly Turret[] { return this.turrets; }
+  dispose():void {
+    for(const turret of this.turrets)
+      if(turret instanceof CubeTurret)turret.dispose();
+  }
   get optionalPurchaseCoins():number {
     const reserve=this.level.id==='tutorial' && !this.scenario.requirements.complete ? this.trainingServiceCost() : 0;
     return Math.max(0,this.runProfile.coins-reserve);
@@ -131,10 +136,7 @@ export class Workshop {
   get placedCleanupButtons(): readonly CleanupButton[] { return this.cleanupButtons; }
   get livingEnemyCount():number { return this.enemies.filter(enemy=>enemy.state!=='dead').length; }
   enemyBlockers(playerPosition:Vector3): {position:Vector3;radius:number}[] {
-    const blockers=this.enemies.filter(enemy=>enemy.state!=='dead' &&
-      Vector3.DistanceSquared(enemy.position,playerPosition)<4 &&
-      this.grid.passable(playerPosition,enemy.position))
-      .map(enemy=>({position:enemy.position,radius:enemy.config.personalSpaceRadius}));
+    const blockers:{position:Vector3;radius:number}[]=[];
     for(const blocker of this.trashAirlock?.innerDoor.movementBlockers ?? []) {
       if(Vector3.DistanceSquared(blocker.position,playerPosition)<9) blockers.push(blocker);
     }
@@ -152,7 +154,7 @@ export class Workshop {
     private readonly onSound:(sound:GameSound)=>void = () => {},
     private readonly zombieExperiment?:{
       asset?:ImportedZombieAsset; mode:ZombieVisualMode; destructionEnabled:boolean;
-    }) {
+    },private readonly turretAsset?:ImportedTurretAsset) {
     this.zombieVisualMode=zombieExperiment?.mode ?? 'procedural';
     this.zombieDestructionEnabled=zombieExperiment?.destructionEnabled ?? true;
     this.crowd=new CrowdIndex();
@@ -188,8 +190,11 @@ export class Workshop {
       get isAlive() { return !core.isDestroyed; }, visibilityHeight:1.5, visibilityRadius:1.3,
       takeDamage: amount=>core.takeDamage(amount)
     };
-    const addTurret=(x:number,z:number,yaw=0)=>{
-      const turret=new CubeTurret(scene,new CubeTurretVisual(scene,new Vector3(x,0,z),yaw),projectiles,
+    const addTurret=(x:number,z:number,yaw=0,respawn=false)=>{
+      if(!this.turretAsset)throw new Error('Automatic turret asset is not loaded');
+      const visual=new CubeTurretVisual(scene,new Vector3(x,0,z),yaw,
+        this.turretAsset,this.turretAsset.instantiate(),respawn);
+      const turret=new CubeTurret(scene,visual,projectiles,
         ()=>this.enemies,cubeTurretConfig,()=>this.onSound('turret'));
       const source: EnemyTarget={
         get feet() { return turret.position.clone(); },
@@ -218,7 +223,7 @@ export class Workshop {
       if (placement.destroyed) turret.takeDamage(turret.maxHealth);
     }
     this.catalog.register(shopItemType,{price:buildingConfig.price,footprint:cubeTurretConfig.footprint,
-      create:position=>{const turret=addTurret(position.x,position.z);turret.reload(turret.maxAmmo);}});
+      create:position=>{const turret=addTurret(position.x,position.z,0,true);turret.reload(turret.maxAmmo);}});
     this.shopPosition=new Vector3(coreRoom.cell[0]*cellSpacing+(level.roomShape==='octagon'?2.8:5),0,coreRoom.cell[1]*cellSpacing-halfRoom+1);
     this.buildingView=new BuildingView(scene,this.shopPosition);
     const context:ScenarioContext={
@@ -303,8 +308,11 @@ export class Workshop {
 
   cancelDebrisCollection(collector:object):void { this.debris.cancelPulls(collector); }
 
-  strikeWithHammer(context:HandItemActionContext,config:HammerConfig):boolean {
-    type Candidate={along:number;kind:'enemy'|'turret'|'door';target:VoxelZombie|Turret|SlidingDoor};
+  strikeWithHammer(context:HandItemActionContext,config:HammerConfig,playerFeet:Vector3):boolean {
+    type Candidate={
+      along:number; kind:'enemy'|'turret'|'door'; target:VoxelZombie|Turret|SlidingDoor;
+      point?:Vector3; normal?:Vector3;
+    };
     const candidates:Candidate[]=[];
     const consider=(kind:Candidate['kind'],target:Candidate['target'],center:Vector3,radius:number)=>{
       const offset=center.subtract(context.aimRay.origin);
@@ -313,8 +321,33 @@ export class Workshop {
       if(offset.lengthSquared()-along*along>radius*radius || !this.aimedAt(context.aimRay,center,radius)) return;
       candidates.push({along,kind,target});
     };
-    for(const enemy of this.enemies) if(enemy instanceof VoxelZombie && enemy.state!=='dead')
-      consider('enemy',enemy,enemy.aimPoint,0.65);
+    const zombies=[...this.enemies,...this.mannequins]
+      .filter((enemy):enemy is VoxelZombie=>enemy instanceof VoxelZombie && enemy.state!=='dead');
+    for(const enemy of zombies) {
+      const bodyContact=enemy.getMeleeContact(context.aimRay);
+      const visualContact=bodyContact ? undefined : this.scene.pickWithRay(
+        new Ray(context.aimRay.origin,context.aimRay.direction,config.meleeRange*1.5),
+        mesh=>enemy.ownsMesh(mesh)
+      );
+      if(!bodyContact && (!visualContact?.hit || !visualContact.pickedPoint))continue;
+      const point=bodyContact?.point ?? visualContact!.pickedPoint!;
+      const distance=bodyContact?.distance ?? visualContact!.distance;
+      const rangeX=point.x-playerFeet.x;
+      const rangeZ=point.z-playerFeet.z;
+      if(rangeX*rangeX+rangeZ*rangeZ>config.meleeRange*config.meleeRange)continue;
+      const obstructionDistance=Math.max(0,distance-0.01);
+      const obstruction=this.scene.pickWithRay(
+        new Ray(context.aimRay.origin,context.aimRay.direction,obstructionDistance),mesh=>{
+          if(!mesh.isEnabled() || !mesh.isPickable || mesh.metadata?.voxelDebris)return false;
+          const owner=this.enemyMeshOwners.get(mesh);
+          return owner!==enemy.target && (mesh.checkCollisions || owner!==undefined);
+        }
+      );
+      if(obstruction?.hit)continue;
+      const normal=bodyContact?.normal ?? visualContact?.getNormal(true) ?? context.aimRay.direction.negate();
+      if(Vector3.Dot(normal,context.aimRay.direction)>0)normal.negateInPlace();
+      candidates.push({along:distance,kind:'enemy',target:enemy,point:point.clone(),normal});
+    }
     for(const turret of this.turrets)
       consider('turret',turret,turret.position.add(new Vector3(0,0.65,0)),0.75);
     for(const door of this.slidingDoors)
@@ -322,8 +355,13 @@ export class Workshop {
     const hit=candidates.sort((a,b)=>a.along-b.along)[0];
     if(!hit) return false;
     if(hit.kind==='enemy') {
-      (hit.target as VoxelZombie).hitByMelee(config.damage,context.aimRay.direction);
-      return true;
+      if(!hit.point || !hit.normal)return false;
+      return (hit.target as VoxelZombie).target.hitConfirmed(hit.point,hit.normal,{
+        damage:config.damage,
+        penetration:config.penetration,
+        impactRadius:config.impactRadius,
+        knockbackSpeed:config.knockbackSpeed
+      });
     }
     const repairPhase=this.canMaintain;
     if(hit.kind==='door') {

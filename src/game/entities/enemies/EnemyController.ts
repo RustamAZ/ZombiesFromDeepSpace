@@ -60,13 +60,17 @@ export class EnemyController {
     this.knockbackVelocity.addInPlace(horizontal.normalize().scaleInPlace(speed));
   }
 
+  updateExternalMotion(dt:number):void {
+    if(this.state!=='dead')this.applyKnockbackMotion(dt);
+  }
+
   update(dt: number, target: EnemyTarget, player:EnemyTarget,
     canAttackPlayer:()=>boolean=()=>this.grid.passable(this.position,player.feet)): void {
     if (this.state==='dead') return;
     const movementFactor=this.hitSlowFor>0 ? this.cfg.hitSlowFactor ?? 1 : 1;
     this.hitSlowFor=Math.max(0,this.hitSlowFor-dt);
     this.assaultRetryIn=Math.max(0,this.assaultRetryIn-dt);
-    this.applyKnockbackMotion(dt);
+    this.updateExternalMotion(dt);
     this.applyPersonalSpace(dt);
     this.playerBlocked=this.applyPlayerSpace(player);
     const inReach=(candidate: EnemyTarget) => candidate.isAlive &&

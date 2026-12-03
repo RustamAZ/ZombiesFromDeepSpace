@@ -42,12 +42,20 @@ export class PlayerEquipment {
     return true;
   }
 
-  updatePrimaryAction(pressed: boolean, enabled: boolean, context: HandItemActionContext): boolean {
+  updatePrimaryAction(pressed: boolean, enabled: boolean, context: HandItemActionContext,
+    primaryPresses=0): boolean {
     if (!pressed) this.blockActionUntilRelease = false;
     if (!enabled || this.blockActionUntilRelease || this.switchPhase !== 'idle') {
       this.finishAction();
       if (pressed) this.blockActionUntilRelease = true;
       return false;
+    }
+    if(this.selected.id==='maintenance') {
+      this.finishAction();
+      let used=false;
+      for(let i=0;i<primaryPresses;++i)
+        used=this.selected.item.startPrimaryAction(context) || used;
+      return used;
     }
     if (!pressed) {
       this.finishAction();

@@ -48,15 +48,32 @@ export class VoxelDamageTarget {
   }
 
   hit(point: Vector3, normal: Vector3, impact: Impact): boolean {
+    return this.hitInternal(point,normal,impact,false);
+  }
+
+  hitConfirmed(point: Vector3, normal: Vector3, impact: Impact): boolean {
+    return this.hitInternal(point,normal,impact,true);
+  }
+
+  private hitInternal(point: Vector3, normal: Vector3, impact: Impact, confirmed: boolean): boolean {
     const radius = impact.impactRadius;
-    if (!this.model.hasIntactVoxels()) return false;
+    if (!this.model.hasIntactVoxels()) {
+      if(confirmed)this.onImpact?.(point,normal,impact);
+      return confirmed;
+    }
     const bounds = this.model.getWorldBounds();
-    if (Vector3.DistanceSquared(point, Vector3.Clamp(point, bounds.min, bounds.max)) > radius * radius) return false;
+    if (Vector3.DistanceSquared(point, Vector3.Clamp(point, bounds.min, bounds.max)) > radius * radius) {
+      if(confirmed)this.onImpact?.(point,normal,impact);
+      return confirmed;
+    }
     const extent = new Vector3(radius, radius, radius);
     const overlapBounds = { min: point.subtract(extent), max: point.add(extent) };
     const candidates = this.model.getDamageCandidates(overlapBounds)
       .filter(candidate => Vector3.DistanceSquared(candidate.worldPosition, point) <= radius * radius);
-    if (!candidates.length) return false;
+    if (!candidates.length) {
+      if(confirmed)this.onImpact?.(point,normal,impact);
+      return confirmed;
+    }
     this.onImpact?.(point, normal, impact);
     if(!this.canDestroy())return true;
     const contact: VoxelContactInfo = {
@@ -72,10 +89,17 @@ export class VoxelDamageTarget {
     if (!direct.length) return true;
     const groups = this.structuralDamage ? this.model.getUnsupportedGroups(direct) : [];
     const plan = this.layers.createDamagePlan(request, direct);
+    if(impact.debrisVelocityScale!==undefined) {
+      const scale=Math.max(0,impact.debrisVelocityScale);
+      for(const entry of plan.debrisEntries) {
+        entry.linearVelocity.scaleInPlace(scale);
+        entry.angularVelocity.scaleInPlace(scale);
+      }
+    }
     if(this.hitSelector) {
       plan.allDebrisVisible=this.hitSelector.allDebrisVisible;
       plan.physicalDebrisLimit=this.hitSelector.physicalDebrisLimit;
     }
-    return this.model.applyDamagePlan(plan, groups, groups.length);
+    return this.model.applyDamagePlan(plan, groups, groups.length) || confirmed;
   }
 }

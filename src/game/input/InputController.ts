@@ -16,6 +16,7 @@ export class InputController {
   get moveX():number { return this.active.moveX; }
   get moveZ():number { return this.active.moveZ; }
   get primaryAction():boolean { return this.active.primaryAction; }
+  consumePrimaryPresses():number { return this.active.consumePrimaryPresses(); }
   setMode(mode:InputMode):void {
     this.desktop.reset(); this.mobile.reset(); this.modeValue=mode; this.applyEnabled();
   }

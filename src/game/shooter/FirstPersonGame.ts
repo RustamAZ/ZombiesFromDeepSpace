@@ -10,6 +10,7 @@ import { InteractionHandView } from '../entities/player/interactionHand/Interact
 import { vacuumButtonHandConfig } from '../entities/player/interactionHand/config';
 import { Hammer } from '../entities/weapons/hammer/Hammer';
 import { HammerView } from '../entities/weapons/hammer/HammerView';
+import { ImportedHammerAsset } from '../entities/weapons/hammer/ImportedHammerAsset';
 import { Vacuum } from '../entities/weapons/vacuum/Vacuum';
 import { VacuumView } from '../entities/weapons/vacuum/VacuumView';
 import { ImportedVacuumAsset } from '../entities/weapons/vacuum/ImportedVacuumAsset';
@@ -33,10 +34,12 @@ import { SpaceEnvironment } from '../environment/space/SpaceEnvironment';
 import { EquipmentHud } from '../ui/EquipmentHud';
 import { TurretStatusHud } from '../ui/TurretStatusHud';
 import { ImportedZombieAsset } from '../entities/enemies/voxelZombie/ImportedZombieAsset';
+import { ImportedTurretAsset } from '../entities/turrets/cubeTurret/ImportedTurretAsset';
 import { ZombieExperimentHud } from '../ui/ZombieExperimentHud';
 import { VacuumPoseTuner } from '../ui/VacuumPoseTuner';
 import { BlasterPoseTuner } from '../ui/BlasterPoseTuner';
 import { InteractionHandPoseTuner } from '../ui/InteractionHandPoseTuner';
+import { HammerPoseTuner } from '../ui/HammerPoseTuner';
 import type { ZombieVisualMode } from '../entities/enemies/voxelZombie/ZombieVisualMode';
 
 const handPressActions = new Set(['cleanup','open','close','buy','launch','buyAmmo']);
@@ -63,15 +66,17 @@ export class FirstPersonGame {
     sun.intensity = 0.65;
     try {
       const experimentEnabled=import.meta.env.DEV || new URLSearchParams(location.search).has('zombieExperiment');
-      const [importedZombie,importedVacuum,importedBlaster,importedHand,importedVacuumHand]=await Promise.all([
+      const [importedTurret,importedZombie,importedVacuum,importedBlaster,importedHammer,importedHand,importedVacuumHand]=await Promise.all([
+        ImportedTurretAsset.load(scene),
         experimentEnabled ? ImportedZombieAsset.load(scene) : Promise.resolve(undefined),
         ImportedVacuumAsset.load(scene),
         ImportedBlasterAsset.load(scene),
+        ImportedHammerAsset.load(scene),
         ImportedInteractionHandAsset.load(scene),
         ImportedInteractionHandAsset.load(scene,vacuumButtonHandConfig.assetUrl)
       ]);
       const game = new FirstPersonGame(canvas, engine, scene, audio,level,profile,onResult,onMenu,saveProgress,
-        experimentEnabled,importedZombie,importedVacuum,importedBlaster,importedHand,importedVacuumHand);
+        importedTurret,experimentEnabled,importedZombie,importedVacuum,importedBlaster,importedHammer,importedHand,importedVacuumHand);
       await scene.whenReadyAsync();
       return game;
     } catch(error) { engine.dispose(); throw error; }
@@ -92,6 +97,7 @@ export class FirstPersonGame {
   private readonly zombieExperimentHud?:ZombieExperimentHud;
   private readonly vacuumPoseTuner?:VacuumPoseTuner;
   private readonly blasterPoseTuner?:BlasterPoseTuner;
+  private readonly hammerPoseTuner?:HammerPoseTuner;
   private readonly handPoseTuner?:InteractionHandPoseTuner;
   private readonly handView?:InteractionHandView;
   private readonly vacuumHandPoseTuner?:InteractionHandPoseTuner;
@@ -103,9 +109,11 @@ export class FirstPersonGame {
     private readonly scene: Scene, private readonly audio: GameAudio, readonly level:LevelDefinition,
     private readonly profile:PlayerProfile,private readonly onResult:(completed:boolean)=>void,
     private readonly onMenu:()=>void,private readonly saveProgress:()=>void,
+    private readonly importedTurret:ImportedTurretAsset,
     experimentEnabled=false,private readonly importedZombie?:ImportedZombieAsset,
     private readonly importedVacuum?:ImportedVacuumAsset,
     private readonly importedBlaster?:ImportedBlasterAsset,
+    private readonly importedHammer?:ImportedHammerAsset,
     private readonly importedHand?:ImportedInteractionHandAsset,
     private readonly importedVacuumHand?:ImportedInteractionHandAsset) {
     this.environment = new SpaceEnvironment(scene);
@@ -118,7 +126,8 @@ export class FirstPersonGame {
     },()=>this.audio.play('impact'));
     const initialZombieMode:ZombieVisualMode=importedZombie ? 'imported-animated' : 'procedural';
     this.workshop = new Workshop(scene,this.projectiles,this.profile,level,()=>this.lose(),sound=>this.audio.play(sound),
-      experimentEnabled ? {asset:importedZombie,mode:initialZombieMode,destructionEnabled:true} : undefined);
+      experimentEnabled ? {asset:importedZombie,mode:initialZombieMode,destructionEnabled:true} : undefined,
+      importedTurret);
     this.hud=new RunHud();
     this.worldLabels=new WorldLabelsOverlay(scene,this.workshop);
     this.input=new InputController(canvas);
@@ -139,6 +148,7 @@ export class FirstPersonGame {
     if(importedHand)
       this.handView=new InteractionHandView(scene,this.heldItemMotion.anchor,importedHand.instantiate());
     const blasterView=new CubeBlasterView(scene,this.heldItemMotion.anchor,importedBlaster?.instantiate());
+    const hammerView=new HammerView(scene,this.heldItemMotion.anchor,importedHammer?.instantiate());
     const vacuumView=new VacuumView(scene,this.heldItemMotion.anchor,importedVacuum?.instantiate());
     vacuumView.update(0,engine.getAspectRatio(this.player.camera));
     if(importedVacuumHand)
@@ -155,8 +165,8 @@ export class FirstPersonGame {
     const slots=[
       new WeaponSlot('primary',1,new CubeBlaster(
         new ProjectileSpawner(blasterView.muzzle,this.projectiles,this.player),blasterView)),
-      new WeaponSlot('maintenance',2,new Hammer(new HammerView(scene,this.heldItemMotion.anchor),{
-        strike:(context,config)=>this.workshop.strikeWithHammer(context,config)
+      new WeaponSlot('maintenance',2,new Hammer(hammerView,{
+        strike:(context,config)=>this.workshop.strikeWithHammer(context,config,this.player.feet)
       })),
       new WeaponSlot('cleanup',3,vacuum)
     ] as const;
@@ -172,6 +182,9 @@ export class FirstPersonGame {
     if(importedBlaster && import.meta.env.DEV)
       this.blasterPoseTuner=new BlasterPoseTuner(blasterView,
         ()=>this.openBlasterPoseTuning(),()=>this.closeBlasterPoseTuning());
+    if(importedHammer && import.meta.env.DEV)
+      this.hammerPoseTuner=new HammerPoseTuner(hammerView,
+        ()=>this.openHammerPoseTuning(),()=>this.closeHammerPoseTuning());
     if(this.handView && import.meta.env.DEV)
       this.handPoseTuner=new InteractionHandPoseTuner(this.handView,
         ()=>this.openHandPoseTuning(),()=>this.closeHandPoseTuning());
@@ -205,6 +218,12 @@ export class FirstPersonGame {
       event.preventDefault();
       if(this.blasterPoseTuner.isOpen)this.closeBlasterPoseTuning();
       else if(this.playing)this.openBlasterPoseTuning();
+    },opts);
+    window.addEventListener('keydown',event=>{
+      if(event.code!=='F3' || event.repeat || !this.hammerPoseTuner)return;
+      event.preventDefault();
+      if(this.hammerPoseTuner.isOpen)this.closeHammerPoseTuning();
+      else if(this.playing)this.openHammerPoseTuning();
     },opts);
     window.addEventListener('keydown',event=>{
       if(event.code!=='F1' || event.repeat || !this.handPoseTuner)return;
@@ -264,6 +283,7 @@ export class FirstPersonGame {
     this.poseTuning=false;
     this.vacuumPoseTuner?.hide();
     this.blasterPoseTuner?.hide();
+    this.hammerPoseTuner?.hide();
     this.handPoseTuner?.hide();
     this.vacuumHandPoseTuner?.hide();
     this.handView?.setPreview(false);
@@ -312,6 +332,28 @@ export class FirstPersonGame {
     void this.play(false).catch(()=>{
       this.poseTuning=true;
       this.blasterPoseTuner?.show();
+      document.querySelector<HTMLElement>('#status')!.textContent=texts.pointerLockError;
+    });
+  }
+
+  private openHammerPoseTuning():void {
+    if(!this.hammerPoseTuner || this.defeat || this.settings.isOpen || this.poseTuning)return;
+    this.player.equipment.select('maintenance',false);
+    this.input.setSelectedEquipment('maintenance');
+    this.equipmentHud.update(this.player.equipment,this.workshop.canUseVacuum);
+    this.poseTuning=true;
+    this.hammerPoseTuner.show();
+    if(document.pointerLockElement===this.canvas)document.exitPointerLock();
+    this.syncInput();
+  }
+
+  private closeHammerPoseTuning():void {
+    if(!this.hammerPoseTuner || !this.hammerPoseTuner.isOpen)return;
+    this.poseTuning=false;
+    this.hammerPoseTuner.hide();
+    void this.play(false).catch(()=>{
+      this.poseTuning=true;
+      this.hammerPoseTuner?.show();
       document.querySelector<HTMLElement>('#status')!.textContent=texts.pointerLockError;
     });
   }
@@ -371,7 +413,7 @@ export class FirstPersonGame {
       this.environment.update(dt);
       this.handView?.update(dt);
       this.player.equipment.updateViews(dt,this.engine.getAspectRatio(this.player.camera),
-        !this.workshop.carry.item && !this.handView?.isShowing);
+        !this.workshop.carry.item);
       if (this.playing) {
         this.time += dt;
         const look=this.input.consumeLook();
@@ -385,7 +427,8 @@ export class FirstPersonGame {
             action.e && handPressActions.has(action.e) && this.handView) {
             this.player.cancelPrimaryAction();
             this.handView.press(action.ePosition,this.player.camera);
-            this.player.equipment.updateViews(0,this.engine.getAspectRatio(this.player.camera),false);
+            this.player.equipment.updateViews(0,this.engine.getAspectRatio(this.player.camera),
+              !this.workshop.carry.item);
           }
         }
         if (this.input.consume('purchase')) this.workshop.tryPurchase(this.player.feet,this.getAimRay());
@@ -395,7 +438,8 @@ export class FirstPersonGame {
         this.heldItemMotion.update(dt,this.player.movementSpeedRatio);
         this.projectiles.update(dt);
         const used=this.player.updatePrimaryAction(this.input.primaryAction,
-          !this.workshop.carry.item && !this.handView?.isShowing,this.time,dt);
+          !this.workshop.carry.item && !this.handView?.isShowing,this.time,dt,
+          this.input.consumePrimaryPresses());
         if (used && this.player.equipment.selectedId==='primary') this.audio.play('shot');
         const playerHealth=this.player.health;
         this.workshop.update(dt,this.player,this.time);
@@ -441,6 +485,7 @@ export class FirstPersonGame {
     this.zombieExperimentHud?.dispose();
     this.vacuumPoseTuner?.dispose();
     this.blasterPoseTuner?.dispose();
+    this.hammerPoseTuner?.dispose();
     this.handPoseTuner?.dispose();
     this.vacuumHandPoseTuner?.dispose();
     this.worldLabels.dispose(); this.settings.dispose(); this.settingsButton.remove(); this.defeat?.dispose();
@@ -449,9 +494,12 @@ export class FirstPersonGame {
     this.vacuumHandView?.dispose();
     this.heldItemMotion.dispose();
     this.environment.dispose();
+    this.workshop.dispose();
+    this.importedTurret.dispose();
     this.importedZombie?.dispose();
     this.importedVacuum?.dispose();
     this.importedBlaster?.dispose();
+    this.importedHammer?.dispose();
     this.importedHand?.dispose();
     this.importedVacuumHand?.dispose();
     this.engine.dispose();
@@ -463,6 +511,7 @@ export class FirstPersonGame {
     this.poseTuning=false;
     this.vacuumPoseTuner?.hide();
     this.blasterPoseTuner?.hide();
+    this.hammerPoseTuner?.hide();
     this.handPoseTuner?.hide();
     this.vacuumHandPoseTuner?.hide();
     this.handView?.setPreview(false);

@@ -5,6 +5,7 @@ export class DesktopInput extends GameInput {
   private readonly commands=new Set<InputCommand>();
   private look:LookDelta={x:0,y:0};
   private primaryActionValue=false;
+  private primaryPresses=0;
   private enabled=false;
   private readonly events=new AbortController();
   constructor(private readonly canvas:HTMLCanvasElement) {
@@ -27,17 +28,21 @@ export class DesktopInput extends GameInput {
       this.look.x+=event.movementX; this.look.y+=event.movementY;
     },options);
     canvas.addEventListener('mousedown',event=>{
-      if (this.enabled && event.button===0) this.primaryActionValue=true;
+      if (this.enabled && event.button===0) {
+        if(!this.primaryActionValue)this.primaryPresses++;
+        this.primaryActionValue=true;
+      }
     },options);
     window.addEventListener('mouseup',event=>{ if (event.button===0) this.primaryActionValue=false; },options);
   }
   get moveX():number { return Number(this.down('KeyD','ArrowRight'))-Number(this.down('KeyA','ArrowLeft')); }
   get moveZ():number { return Number(this.down('KeyW','ArrowUp'))-Number(this.down('KeyS','ArrowDown')); }
   get primaryAction():boolean { return this.primaryActionValue; }
+  consumePrimaryPresses():number { const presses=this.primaryPresses; this.primaryPresses=0; return presses; }
   setEnabled(enabled:boolean):void { this.enabled=enabled; if (!enabled) this.reset(); }
   consumeLook():LookDelta { const value=this.look; this.look={x:0,y:0}; return value; }
   consume(command:InputCommand):boolean { const found=this.commands.delete(command); return found; }
-  reset():void { this.keys.clear(); this.commands.clear(); this.look={x:0,y:0}; this.primaryActionValue=false; }
+  reset():void { this.keys.clear(); this.commands.clear(); this.look={x:0,y:0}; this.primaryActionValue=false; this.primaryPresses=0; }
   dispose():void { this.reset(); this.events.abort(); }
   private down(a:string,b:string):boolean { return this.keys.has(a)||this.keys.has(b); }
 }
