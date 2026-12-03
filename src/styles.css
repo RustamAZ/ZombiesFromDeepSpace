@@ -337,6 +337,8 @@ body {
   cursor:pointer;
 }
 .blaster-pose-opener { bottom:112px; }
+.hand-pose-opener { bottom:148px; }
+.vacuum-hand-pose-opener { bottom:184px; }
 .vacuum-pose-tuner {
   position:absolute; left:16px; bottom:76px; z-index:5;
   width:min(300px,calc(100% - 32px)); max-height:calc(100% - 92px); overflow:auto;
@@ -346,6 +348,8 @@ body {
   font-size:12px; font-variant-numeric:tabular-nums;
 }
 .blaster-pose-tuner { bottom:112px; }
+.hand-pose-tuner { bottom:148px; max-height:calc(100% - 164px); }
+.vacuum-hand-pose-tuner { bottom:184px; max-height:calc(100% - 200px); }
 .vacuum-pose-opener[hidden],.vacuum-pose-tuner[hidden],.touch-playing .vacuum-pose-opener,
 .touch-playing .vacuum-pose-tuner { display:none; }
 .vacuum-pose-tuner strong { color:#f2eccd; font-size:15px; }

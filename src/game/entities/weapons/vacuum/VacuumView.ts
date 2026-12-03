@@ -123,6 +123,14 @@ export class VacuumView implements HeldItemView {
     return this.suctionOrigin.getAbsolutePosition().clone();
   }
 
+  get buttonWorldPosition():Vector3|undefined {
+    if(!this.buttonPivot)return undefined;
+    this.buttonPivot.computeWorldMatrix(true);
+    return this.buttonPivot.getAbsolutePosition().clone();
+  }
+
+  get isSuctionActive():boolean { return this.suctionState!=='idle'; }
+
   get poseAnglesDegrees():VacuumPoseAngles {
     const toDegrees=180/Math.PI;
     return {
