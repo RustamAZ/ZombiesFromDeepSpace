@@ -65,10 +65,10 @@ export class FirstPersonGame {
     const sun = new DirectionalLight('workshop-light', new Vector3(0.52, -0.85, 0.48), scene);
     sun.intensity = 0.65;
     try {
-      const experimentEnabled=import.meta.env.DEV || new URLSearchParams(location.search).has('zombieExperiment');
+      const experimentEnabled=new URLSearchParams(location.search).has('zombieExperiment');
       const [importedTurret,importedZombie,importedVacuum,importedBlaster,importedHammer,importedHand,importedVacuumHand]=await Promise.all([
         ImportedTurretAsset.load(scene),
-        ImportedZombieAsset.load(scene),
+        experimentEnabled ? ImportedZombieAsset.load(scene) : Promise.resolve(undefined),
         ImportedVacuumAsset.load(scene),
         ImportedBlasterAsset.load(scene),
         ImportedHammerAsset.load(scene),
@@ -126,7 +126,7 @@ export class FirstPersonGame {
     },()=>this.audio.play('impact'));
     const initialZombieMode:ZombieVisualMode=importedZombie ? 'imported-animated' : 'procedural';
     this.workshop = new Workshop(scene,this.projectiles,this.profile,level,()=>this.lose(),sound=>this.audio.play(sound),
-      {asset:importedZombie,mode:initialZombieMode,destructionEnabled:true},
+      experimentEnabled ? {asset:importedZombie,mode:initialZombieMode,destructionEnabled:true} : undefined,
       importedTurret);
     this.hud=new RunHud();
     this.worldLabels=new WorldLabelsOverlay(scene,this.workshop);
