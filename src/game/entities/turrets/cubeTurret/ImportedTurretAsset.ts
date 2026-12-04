@@ -52,6 +52,9 @@ export class ImportedTurretAsset {
 
   includeInGlow(mesh:Mesh):void { this.turretMeshes.add(mesh); }
   removeFromGlow(mesh:Mesh):void { this.turretMeshes.delete(mesh); }
+  setGlowEnabled(enabled:boolean):void {
+    if(this.glow.isEnabled!==enabled)this.glow.isEnabled=enabled;
+  }
 
   dispose():void {
     this.glow.dispose();

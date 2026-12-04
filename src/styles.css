@@ -330,6 +330,12 @@ body {
 }
 .zombie-experiment-hud b { color:#ffcb46; }
 .zombie-experiment-hud strong { color:#f2eccd; }
+.turret-visibility-hud {
+  position:absolute; right:18px; top:185px; z-index:3;
+  padding:7px 9px; border:1px solid #9cded088; border-radius:4px;
+  background:#142b35eb; color:#f2eccd; font-size:11px; font-weight:700;
+  line-height:1.25; pointer-events:none; font-variant-numeric:tabular-nums;
+}
 .vacuum-pose-opener {
   position:absolute; left:16px; bottom:76px; z-index:4;
   padding:7px 10px; border:1px solid #9cded088; border-radius:5px;

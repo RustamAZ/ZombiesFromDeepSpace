@@ -24,6 +24,8 @@ import type { ProjectileSystem } from './ProjectileSystem';
 import { CubeTurret } from '../entities/turrets/cubeTurret/CubeTurret';
 import type { Turret } from '../entities/turrets/Turret';
 import { CubeTurretVisual } from '../entities/turrets/cubeTurret/CubeTurretVisual';
+import { TurretVisualVisibility } from '../entities/turrets/cubeTurret/TurretVisualVisibility';
+import { TurretSightBudget } from '../entities/turrets/cubeTurret/TurretSightBudget';
 import type { ImportedTurretAsset } from '../entities/turrets/cubeTurret/ImportedTurretAsset';
 import { Core } from '../entities/core/Core';
 import { CoreVisual } from '../entities/core/CoreVisual';
@@ -112,6 +114,9 @@ export class Workshop {
   private readonly enemyTargets = new Set<VoxelDamageTarget>();
   private readonly enemyMeshOwners = new WeakMap<AbstractMesh,VoxelDamageTarget>();
   private readonly turrets: Turret[] = [];
+  private readonly turretVisualVisibility=new TurretVisualVisibility();
+  private readonly turretSightBudget=new TurretSightBudget(cubeTurretConfig.sightChecksPerFrame);
+  private turretUpdateCursor=0;
   private readonly roomTurrets=new Map<string,RoomTurret[]>();
   private readonly accessibility=new Map<string,{revision:number;reachable:boolean}>();
   private readonly slidingDoors: SlidingDoor[]=[];
@@ -124,6 +129,7 @@ export class Workshop {
   readonly waves: EnemyWaveController;
   readonly scenario:LevelScenario;
   get placedTurrets(): readonly Turret[] { return this.turrets; }
+  get turretVisualCounts() { return this.turretVisualVisibility.counts; }
   dispose():void {
     for(const turret of this.turrets)
       if(turret instanceof CubeTurret)turret.dispose();
@@ -195,7 +201,7 @@ export class Workshop {
       const visual=new CubeTurretVisual(scene,new Vector3(x,0,z),yaw,
         this.turretAsset,this.turretAsset.instantiate(),respawn);
       const turret=new CubeTurret(scene,visual,projectiles,
-        ()=>this.enemies,cubeTurretConfig,()=>this.onSound('turret'));
+        ()=>this.enemies,cubeTurretConfig,()=>this.onSound('turret'),this.turretSightBudget);
       const source: EnemyTarget={
         get feet() { return turret.position.clone(); },
         get eyes() { return turret.position.add(new Vector3(0,0.75,0)); },
@@ -465,7 +471,14 @@ export class Workshop {
     this.removeFinishedEnemies();
     this.removeFinishedMannequins();
     for (const button of this.cleanupButtons) button.setActive(this.needsCleaning(button.roomId));
-    for (const turret of this.turrets) turret.update(dt,timeSeconds);
+    const turretGlow=this.turretVisualVisibility.update(this.scene,this.turrets);
+    this.turretAsset?.setGlowEnabled(turretGlow);
+    this.turretSightBudget.beginFrame();
+    if(this.turrets.length) {
+      const start=this.turretUpdateCursor++%this.turrets.length;
+      for(let i=0;i<this.turrets.length;i++)
+        this.turrets[(start+i)%this.turrets.length].update(dt,timeSeconds);
+    }
     this.feedEmptyTurrets();
     for (const door of this.slidingDoors) door.update(dt,point=>Vector3.DistanceSquared(point,player.feet)<1.4);
     this.trashAirlock?.update(dt,point=>Vector3.DistanceSquared(point,player.feet)<1.4);

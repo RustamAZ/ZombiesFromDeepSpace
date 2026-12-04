@@ -34,6 +34,10 @@ const boostControlNames=[
   'Turret_Base_Boost_Pivot','Turret_Mount_Boost_Pivot','Turret_Head_Boost_Pivot'
 ] as const;
 const attackControlNames=['Turret_Head_Attack_Pivot','Barrel_Pivot'] as const;
+const respawnPulses:readonly (readonly [number,number])[]=[
+  [1,0],[20,1.4],[22,0],[25,2.8],[27,0],[30,4.7],
+  [32,0],[35,7],[37,0],[40,7]
+];
 const colors={
   'Teal #11CDBF':'#11CDBF','Cream #FEEDD5':'#FEEDD5',
   'Technical #61667B':'#61667B','Dark #24313D':'#24313D',
@@ -42,6 +46,7 @@ const colors={
 const orange=Color3.FromHexString('#F99C0C').toLinearSpace(true);
 const unlit=Color3.FromHexString('#24313D').toLinearSpace(true);
 const wrap=(angle:number)=>Math.atan2(Math.sin(angle),Math.cos(angle));
+type Detail='full'|'hidden';
 
 export class CubeTurretVisual {
   readonly root:TransformNode;
@@ -60,12 +65,16 @@ export class CubeTurretVisual {
   private readonly yawOffset:number;
   private readonly yawSign:number;
   private readonly headRestPosition:Vector3;
-  private logicalYaw=0;
+  private logicalYaw=NaN;
+  private yawDirty=false;
   private respawnTime=-1;
   private boostTime=-1;
   private deathTime=-1;
   private dead=false;
   private boostAfterRespawn=false;
+  private detail:Detail='full';
+  private indicatorPower=NaN;
+  private attackActive=false;
 
   constructor(private readonly scene:Scene,position:Vector3,yaw:number,
     private readonly asset:ImportedTurretAsset,private readonly instance:ImportedTurretInstance,
@@ -152,13 +161,44 @@ export class CubeTurretVisual {
   }
 
   get isRespawning():boolean { return this.respawnTime>=0; }
+  setDetail(detail:Detail):void {
+    if(this.detail===detail)return;
+    this.detail=detail;
+    if(detail!=='hidden')this.applyYaw();
+    const full=detail==='full';
+    for(const mesh of this.meshes)mesh.isVisible=full;
+    if(full) {
+      if(!this.dead && !this.isRespawning)this.startIdle();
+    } else {
+      this.clip('Turret_Idle').stop();
+      this.clip('Turret_Antenna_Blink').stop();
+      this.clip('Turret_Attack').stop();
+      if(this.attackActive) {
+        this.resetControls(attackControlNames);
+        this.attackActive=false;
+      }
+    }
+  }
   getYaw():number { return this.logicalYaw; }
   setYaw(yaw:number):void {
+    if(Math.abs(yaw-this.logicalYaw)<0.00001)return;
     this.logicalYaw=yaw;
+    this.yawDirty=true;
+    if(this.detail!=='hidden')this.applyYaw();
+  }
+  getMuzzlePosition():Vector3 {
+    this.applyYaw();
+    this.muzzle.computeWorldMatrix(true);
+    return this.muzzle.getAbsolutePosition();
+  }
+  private applyYaw():void {
+    if(!this.yawDirty)return;
     this.yawNode.rotationQuaternion=this.yawNeutral.multiply(
-      Quaternion.RotationAxis(Axis.Y,wrap(yaw-this.yawOffset)*this.yawSign));
+      Quaternion.RotationAxis(Axis.Y,wrap(this.logicalYaw-this.yawOffset)*this.yawSign));
+    this.yawDirty=false;
   }
   getFireDirection():Vector3 {
+    this.applyYaw();
     this.head.computeWorldMatrix(true);
     this.muzzle.computeWorldMatrix(true);
     return this.muzzle.getAbsolutePosition().subtract(this.head.getAbsolutePosition()).normalize();
@@ -169,9 +209,10 @@ export class CubeTurretVisual {
     this.head.position.y+=height-0.58;
   }
   playAttack():void {
-    if(this.dead || this.isRespawning)return;
+    if(this.dead || this.isRespawning || this.detail!=='full')return;
     const group=this.clip('Turret_Attack');
     group.stop(); group.start(false);
+    this.attackActive=true;
   }
   playBoost():void {
     if(this.dead)return;
@@ -220,12 +261,8 @@ export class CubeTurretVisual {
     if(this.respawnTime>=0) {
       this.respawnTime+=dt;
       const frame=1+this.respawnTime*24;
-      const pulses=[
-        [1,0],[20,1.4],[22,0],[25,2.8],[27,0],[30,4.7],
-        [32,0],[35,7],[37,0],[40,7]
-      ];
       let power=0;
-      for(const [at,value] of pulses)if(frame>=at)power=value;
+      for(const [at,value] of respawnPulses)if(frame>=at)power=value;
       this.setIndicatorPower(power);
       if(frame>=48) {
         this.clip('Turret_Respawn').stop();
@@ -253,13 +290,9 @@ export class CubeTurretVisual {
         this.setIndicatorPower(7);
       }
     }
-    if(!this.dead) {
-      // One-shot clips can leave their last sampled pose on a parent pivot.
-      // Keep inactive pivots neutral so aiming and the muzzle recover together.
-      this.resetControls(['Turret_Head_Death_Pivot']);
-      if(this.respawnTime<0)this.resetControls(respawnControlNames);
-      if(this.boostTime<0)this.resetControls(boostControlNames);
-      if(!this.clip('Turret_Attack').isPlaying)this.resetControls(attackControlNames);
+    if(this.attackActive && !this.clip('Turret_Attack').isPlaying) {
+      this.resetControls(attackControlNames);
+      this.attackActive=false;
     }
   }
 
@@ -285,12 +318,13 @@ export class CubeTurretVisual {
     return Math.atan2(direction.x,direction.z);
   }
   private startIdle():void {
-    if(this.dead)return;
+    if(this.dead || this.detail!=='full')return;
     this.clip('Turret_Idle').start(true);
     this.clip('Turret_Antenna_Blink').start(true);
   }
   private stopAll():void {
     for(const group of this.clips.values())group.stop();
+    this.attackActive=false;
     this.respawnTime=this.boostTime=this.deathTime=-1;
   }
   private resetControls(names:readonly string[]):void {
@@ -303,6 +337,8 @@ export class CubeTurretVisual {
     }
   }
   private setIndicatorPower(power:number):void {
+    if(power===this.indicatorPower)return;
+    this.indicatorPower=power;
     for(const material of this.indicatorMaterials) {
       if(material instanceof PBRMaterial) {
         material.albedoColor.copyFrom(power>0 ? orange : unlit);
@@ -316,7 +352,8 @@ export class CubeTurretVisual {
   }
   private detach(part:Part):void {
     const node=part.node;
-    const meshes=[...(node instanceof AbstractMesh ? [node] : []),...node.getChildMeshes(false)];
+    const meshes=[...(node instanceof AbstractMesh ? [node] : []),...node.getChildMeshes(false)]
+      .filter(mesh=>this.meshes.includes(mesh as Mesh));
     if(!meshes.length)return;
     const min=new Vector3(Infinity,Infinity,Infinity),max=new Vector3(-Infinity,-Infinity,-Infinity);
     for(const mesh of meshes) {

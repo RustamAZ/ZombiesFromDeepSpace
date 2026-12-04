@@ -28,6 +28,7 @@ export const cubeTurretConfig = {
   startingAmmo: 30,
   range: 13,
   targetRefreshSeconds: 0.15,
+  sightChecksPerFrame: 4,
   turnRadiansPerSecond: 4.8,
   idleTurnRadiansPerSecond: 0.9,
   idleTurnArcRadians: 0.7,

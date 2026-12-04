@@ -36,6 +36,7 @@ import { TurretStatusHud } from '../ui/TurretStatusHud';
 import { ImportedZombieAsset } from '../entities/enemies/voxelZombie/ImportedZombieAsset';
 import { ImportedTurretAsset } from '../entities/turrets/cubeTurret/ImportedTurretAsset';
 import { ZombieExperimentHud } from '../ui/ZombieExperimentHud';
+import { TurretVisibilityHud } from '../ui/TurretVisibilityHud';
 import { VacuumPoseTuner } from '../ui/VacuumPoseTuner';
 import { BlasterPoseTuner } from '../ui/BlasterPoseTuner';
 import { InteractionHandPoseTuner } from '../ui/InteractionHandPoseTuner';
@@ -95,6 +96,7 @@ export class FirstPersonGame {
   private readonly settingsButton:HTMLButtonElement;
   private readonly input:InputController;
   private readonly zombieExperimentHud?:ZombieExperimentHud;
+  private readonly turretVisibilityHud?:TurretVisibilityHud;
   private readonly vacuumPoseTuner?:VacuumPoseTuner;
   private readonly blasterPoseTuner?:BlasterPoseTuner;
   private readonly hammerPoseTuner?:HammerPoseTuner;
@@ -174,6 +176,8 @@ export class FirstPersonGame {
     this.workshop.registerVacuum(vacuum);
     this.equipmentHud=new EquipmentHud(this.player.equipment);
     this.turretStatusHud=new TurretStatusHud(this.workshop);
+    if(import.meta.env.DEV || new URLSearchParams(location.search).has('turretDebug'))
+      this.turretVisibilityHud=new TurretVisibilityHud(this.workshop);
     if(experimentEnabled)
       this.zombieExperimentHud=new ZombieExperimentHud(engine,scene,this.workshop,initialZombieMode,true);
     if(importedVacuum && import.meta.env.DEV)
@@ -472,6 +476,7 @@ export class FirstPersonGame {
           action.r && priced(texts.interactR[action.r],action.upgradeCost,this.workshop.optionalPurchaseCoins),!!action.shopBlock);
       } else this.input.setMobileActions();
       this.worldLabels.update(this.player.feet,action);
+      this.turretVisibilityHud?.update();
       this.zombieExperimentHud?.update(dt);
       this.scene.render();
     });
@@ -482,6 +487,7 @@ export class FirstPersonGame {
     this.input.dispose();
     this.engine.stopRenderLoop();
     this.hud.dispose(); this.equipmentHud.dispose(); this.turretStatusHud.dispose();
+    this.turretVisibilityHud?.dispose();
     this.zombieExperimentHud?.dispose();
     this.vacuumPoseTuner?.dispose();
     this.blasterPoseTuner?.dispose();

@@ -5,6 +5,7 @@ import { Turret } from '../Turret';
 import { CubeTurretVisual } from './CubeTurretVisual';
 import { cubeTurretConfig } from './config';
 import type { EnemyTarget } from '../../enemies/Enemy';
+import type { TurretSightBudget } from './TurretSightBudget';
 
 export class CubeTurret extends Turret {
   private currentHealth: number;
@@ -25,10 +26,12 @@ export class CubeTurret extends Turret {
   private nextIdleTurnAt=0;
   constructor(private readonly scene: Scene, readonly visual: CubeTurretVisual,
     private readonly projectiles: ProjectileSystem, private readonly enemies: () => readonly Enemy[],
-    readonly config=cubeTurretConfig, private readonly onShot:()=>void = () => {}) {
+    readonly config=cubeTurretConfig, private readonly onShot:()=>void = () => {},
+    private readonly sightBudget?:TurretSightBudget) {
     super(); this.currentHealth=config.maxHealth; this.currentAmmo=config.startingAmmo;
     this.idleBaseYaw=visual.getYaw();
     this.idleTargetYaw=this.idleBaseYaw;
+    this.nextScanAt=Math.random()*config.targetRefreshSeconds;
     this.applyLevelVisual();
   }
   get level(): number { return this.levelIndex+1; }
@@ -58,14 +61,14 @@ export class CubeTurret extends Turret {
     const step=Math.max(-this.config.turnRadiansPerSecond*dt,Math.min(this.config.turnRadiansPerSecond*dt,difference));
     this.visual.setYaw(current+step);
     if (this.config.autoFire && Math.abs(difference)<0.08 && timeSeconds>=this.nextShotAt) {
-      if (confirmed || this.canSee(target)) this.tryFire(timeSeconds);
-      else { this.target=undefined; this.nextScanAt=0; }
+      const visible=confirmed ? true : this.canSee(target);
+      if(visible===true)this.tryFire(timeSeconds);
+      else if(visible===false) { this.target=undefined; this.nextScanAt=0; }
     }
   }
   tryFire(timeSeconds: number): boolean {
     if (this.destroyed || this.visual.isRespawning || this.currentAmmo===0 || timeSeconds<this.nextShotAt) return false;
-    this.visual.muzzle.computeWorldMatrix(true);
-    const muzzle=this.visual.muzzle.getAbsolutePosition();
+    const muzzle=this.visual.getMuzzlePosition();
     const direction=this.visual.getFireDirection();
     const level=this.config.levels[this.levelIndex];
     this.projectiles.launch(muzzle,level.createProjectile(direction,this.damageSource));
@@ -168,9 +171,12 @@ export class CubeTurret extends Turret {
     }
     // Continue behind occluded candidates next frame instead of raycasting the whole crowd.
     while (this.candidateIndex<this.candidates.length) {
-      const enemy=this.candidates[this.candidateIndex++];
-      if (!this.inRange(enemy)) continue;
-      if (this.canSee(enemy)) {
+      const enemy=this.candidates[this.candidateIndex];
+      if (!this.inRange(enemy)) { ++this.candidateIndex; continue; }
+      const visible=this.canSee(enemy);
+      if(visible===undefined)break;
+      ++this.candidateIndex;
+      if (visible) {
         this.target=enemy;
         this.candidates.length=this.candidateIndex=0;
         this.nextScanAt=time+this.config.targetRefreshSeconds;
@@ -182,8 +188,9 @@ export class CubeTurret extends Turret {
     if (this.candidateIndex===this.candidates.length) this.nextScanAt=time+this.config.targetRefreshSeconds;
     return false;
   }
-  private canSee(enemy: Enemy): boolean {
-    const origin=this.visual.muzzle.getAbsolutePosition(), delta=enemy.aimPoint.subtract(origin), distance=delta.length();
+  private canSee(enemy: Enemy): boolean|undefined {
+    if(this.sightBudget && !this.sightBudget.tryAcquire())return undefined;
+    const origin=this.visual.getMuzzlePosition(), delta=enemy.aimPoint.subtract(origin), distance=delta.length();
     if (distance<0.001) return true;
     const hit=this.scene.pickWithRay(new Ray(origin,delta.scale(1/distance),distance),mesh=>mesh.isPickable && mesh.checkCollisions && mesh.isEnabled());
     return !hit?.hit || (hit.pickedMesh!==null && enemy.ownsMesh(hit.pickedMesh));
