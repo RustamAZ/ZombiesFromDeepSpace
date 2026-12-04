@@ -68,7 +68,7 @@ export class FirstPersonGame {
       const experimentEnabled=import.meta.env.DEV || new URLSearchParams(location.search).has('zombieExperiment');
       const [importedTurret,importedZombie,importedVacuum,importedBlaster,importedHammer,importedHand,importedVacuumHand]=await Promise.all([
         ImportedTurretAsset.load(scene),
-        experimentEnabled ? ImportedZombieAsset.load(scene) : Promise.resolve(undefined),
+        ImportedZombieAsset.load(scene),
         ImportedVacuumAsset.load(scene),
         ImportedBlasterAsset.load(scene),
         ImportedHammerAsset.load(scene),
@@ -126,7 +126,7 @@ export class FirstPersonGame {
     },()=>this.audio.play('impact'));
     const initialZombieMode:ZombieVisualMode=importedZombie ? 'imported-animated' : 'procedural';
     this.workshop = new Workshop(scene,this.projectiles,this.profile,level,()=>this.lose(),sound=>this.audio.play(sound),
-      experimentEnabled ? {asset:importedZombie,mode:initialZombieMode,destructionEnabled:true} : undefined,
+      {asset:importedZombie,mode:initialZombieMode,destructionEnabled:true},
       importedTurret);
     this.hud=new RunHud();
     this.worldLabels=new WorldLabelsOverlay(scene,this.workshop);
@@ -175,7 +175,7 @@ export class FirstPersonGame {
     this.equipmentHud=new EquipmentHud(this.player.equipment);
     this.turretStatusHud=new TurretStatusHud(this.workshop);
     if(experimentEnabled)
-      this.zombieExperimentHud=new ZombieExperimentHud(engine,scene,this.workshop,initialZombieMode,false);
+      this.zombieExperimentHud=new ZombieExperimentHud(engine,scene,this.workshop,initialZombieMode,true);
     if(importedVacuum && import.meta.env.DEV)
       this.vacuumPoseTuner=new VacuumPoseTuner(vacuumView,
         ()=>this.openVacuumPoseTuning(),()=>this.closeVacuumPoseTuning());
