@@ -30,6 +30,10 @@ const controlNames=[
 const respawnControlNames=[
   'Turret_Base_Respawn_Pivot','Turret_Mount_Respawn_Pivot','Turret_Head_Respawn_Pivot'
 ] as const;
+const boostControlNames=[
+  'Turret_Base_Boost_Pivot','Turret_Mount_Boost_Pivot','Turret_Head_Boost_Pivot'
+] as const;
+const attackControlNames=['Turret_Head_Attack_Pivot','Barrel_Pivot'] as const;
 const colors={
   'Teal #11CDBF':'#11CDBF','Cream #FEEDD5':'#FEEDD5',
   'Technical #61667B':'#61667B','Dark #24313D':'#24313D',
@@ -172,7 +176,7 @@ export class CubeTurretVisual {
   playBoost():void {
     if(this.dead)return;
     if(this.isRespawning) { this.boostAfterRespawn=true; return; }
-    this.resetControls(['Turret_Base_Boost_Pivot','Turret_Mount_Boost_Pivot','Turret_Head_Boost_Pivot']);
+    this.resetControls(boostControlNames);
     const group=this.clip('Turret_Boost');
     group.stop(); group.start(false);
     this.boostTime=0;
@@ -225,7 +229,7 @@ export class CubeTurretVisual {
       this.setIndicatorPower(power);
       if(frame>=48) {
         this.clip('Turret_Respawn').stop();
-        this.resetControls(respawnControlNames);
+        this.resetControls(controlNames);
         this.respawnTime=-1;
         this.setIndicatorPower(7);
         this.startIdle();
@@ -244,10 +248,18 @@ export class CubeTurretVisual {
       this.setIndicatorPower([4,5,9,10,14,15].some(at=>frame>=at && frame<at+1) ? 0 : 7);
       if(frame>=25) {
         this.clip('Turret_Boost').stop();
-        this.resetControls(['Turret_Base_Boost_Pivot','Turret_Mount_Boost_Pivot','Turret_Head_Boost_Pivot']);
+        this.resetControls(boostControlNames);
         this.boostTime=-1;
         this.setIndicatorPower(7);
       }
+    }
+    if(!this.dead) {
+      // One-shot clips can leave their last sampled pose on a parent pivot.
+      // Keep inactive pivots neutral so aiming and the muzzle recover together.
+      this.resetControls(['Turret_Head_Death_Pivot']);
+      if(this.respawnTime<0)this.resetControls(respawnControlNames);
+      if(this.boostTime<0)this.resetControls(boostControlNames);
+      if(!this.clip('Turret_Attack').isPlaying)this.resetControls(attackControlNames);
     }
   }
 
