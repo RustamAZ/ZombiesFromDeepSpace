@@ -36,7 +36,7 @@ export class ImportedTurretAsset {
   }
 
   static async load(scene:Scene):Promise<ImportedTurretAsset> {
-    const container=await LoadAssetContainerAsync('/assets/models/Automatic_Turret_Mk1.glb',scene);
+    const container=await LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/Automatic_Turret_Mk1.glb`,scene);
     return new ImportedTurretAsset(container,scene);
   }
 

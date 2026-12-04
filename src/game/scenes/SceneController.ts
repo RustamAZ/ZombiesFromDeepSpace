@@ -118,7 +118,8 @@ export class SceneController {
       this.state = 'workshop';
       if (touch || document.pointerLockElement === this.canvas) await game.play(touch);
       game.start();
-    } catch {
+    } catch (error) {
+      console.error('Failed to load game scene',error);
       if (this.events.signal.aborted) return;
       this.game?.dispose();
       this.game = undefined;

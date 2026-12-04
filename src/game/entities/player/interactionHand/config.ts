@@ -1,5 +1,5 @@
 export const interactionHandConfig = {
-  assetUrl: '/assets/models/janitor_hand_interaction.glb',
+  assetUrl: `${import.meta.env.BASE_URL}assets/models/janitor_hand_interaction.glb`,
   scale: 2.075,
   modelYawRadians: Math.PI,
   directLightIntensity: 0.72,
@@ -15,7 +15,7 @@ export const interactionHandConfig = {
 
 export const vacuumButtonHandConfig = {
   ...interactionHandConfig,
-  assetUrl: '/assets/models/janitor_hand_vacuum_button.glb',
+  assetUrl: `${import.meta.env.BASE_URL}assets/models/janitor_hand_vacuum_button.glb`,
   scale: 3.375,
   // These are the coordinates at the end of the reach, before the hand retracts.
   position: { x: 0.39, y: -0.73, z: 1.81 },

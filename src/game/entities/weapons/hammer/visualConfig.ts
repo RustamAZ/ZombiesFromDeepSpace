@@ -1,5 +1,5 @@
 export const hammerVisualConfig = {
-  assetUrl: '/assets/models/repair_hammer_mk1.glb',
+  assetUrl: `${import.meta.env.BASE_URL}assets/models/repair_hammer_mk1.glb`,
   indicatorMaterial: 'RH_EmissiveCyan_52F5FF',
   materialColors: {
     RH_Cream_F4EBDD: '#F4EBDD',

@@ -1,5 +1,5 @@
 export const blasterVisualConfig = {
-  assetUrl: '/assets/models/blaster_reference_v19.glb',
+  assetUrl: `${import.meta.env.BASE_URL}assets/models/blaster_reference_v19.glb`,
   muzzleNode: 'BlasterV19_Muzzle',
   indicatorMaterial: 'Blaster_Indicator',
   plasmaMaterial: 'Blaster_Plasma',

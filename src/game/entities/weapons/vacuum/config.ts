@@ -22,7 +22,7 @@ export const vacuumConfig: VacuumConfig = {
 };
 
 export const vacuumVisualConfig = {
-  assetUrl: '/assets/models/vacuum_reference_v2.glb',
+  assetUrl: `${import.meta.env.BASE_URL}assets/models/vacuum_reference_v2.glb`,
   bodyStatusOffColor: '#5F6C75',
   directLightIntensity: 0.72,
   glowIntensity: 0.35,
