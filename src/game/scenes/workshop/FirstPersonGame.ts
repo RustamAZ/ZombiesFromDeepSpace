@@ -85,6 +85,7 @@ export class FirstPersonGame {
   private readonly environment: SpaceEnvironment;
   private readonly workshop: Workshop;
   private readonly projectiles: ProjectileSystem;
+  private readonly damage = new WorldDamageTargets();
   private readonly hud: RunHud;
   private readonly equipmentHud: EquipmentHud;
   private readonly turretStatusHud: TurretStatusHud;
@@ -111,7 +112,7 @@ export class FirstPersonGame {
     scene.activeCamera = this.player.camera;
     const perf = new URLSearchParams(location.search).get('perf');
     if (perf !== 'off') this.frameProfiler = new FrameProfiler(engine, perf !== 'hidden');
-    const damage = new WorldDamageTargets();
+    const damage = this.damage;
     this.projectiles = new ProjectileSystem(scene, {
       directHit: (contact, impact) => damage.hit(contact, impact),
       worldHit: (contact, impact) => damage.hit(contact, impact, false),
@@ -152,7 +153,8 @@ export class FirstPersonGame {
     const vacuum = new Vacuum(vacuumView, this.workshop.collector);
     const slots = [
       new WeaponSlot('primary', 1, new CubeBlaster(
-        new ProjectileSpawner(blasterView.muzzle, this.projectiles, this.player), blasterView)),
+        new ProjectileSpawner(blasterView.muzzle, this.projectiles, this.player), blasterView,
+        mesh => damage.isLivingEnemyMesh(mesh))),
       new WeaponSlot('maintenance', 2, new Hammer(hammerView, {
         strike: (context, config) => this.workshop.hammer.strike(context, config, this.player.feet)
       })),
@@ -319,7 +321,7 @@ export class FirstPersonGame {
         started = profiler?.stamp() ?? 0;
         const used = this.player.updatePrimaryAction(this.input.primaryAction,
           !this.workshop.carry.item && !this.handView?.isShowing, this.time, dt,
-          this.input.consumePrimaryPresses());
+          this.input.consumePrimaryPresses(), this.input.mode === 'mobile' && this.damage.hasActors);
         if (used && this.player.equipment.selectedId === 'primary') this.audio.play('shot');
         if (profiler) profiler.add('heldItem', profiler.stamp() - started);
         const playerHealth = this.player.health;

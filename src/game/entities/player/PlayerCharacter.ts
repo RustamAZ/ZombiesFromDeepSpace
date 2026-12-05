@@ -138,11 +138,11 @@ export class PlayerCharacter {
   }
 
   updatePrimaryAction(pressed: boolean, enabled: boolean, timeSeconds: number, deltaSeconds: number,
-    primaryPresses=0): boolean {
+    primaryPresses=0, allowAutoFire=false): boolean {
     this.camera.getViewMatrix(true);
     const ray = this.camera.getForwardRay(undefined, undefined, this.camera.globalPosition);
     return this.equipment.updatePrimaryAction(pressed, enabled,
-      { aimRay: ray, timeSeconds, deltaSeconds },primaryPresses);
+      { aimRay: ray, timeSeconds, deltaSeconds }, primaryPresses, allowAutoFire);
   }
 
   cancelPrimaryAction(): void { this.equipmentValue?.cancelPrimaryAction(); }

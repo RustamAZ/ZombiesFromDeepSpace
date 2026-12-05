@@ -1,3 +1,4 @@
+import type { AbstractMesh } from '@babylonjs/core';
 import { Weapon, type ShotContext } from '../../Weapon';
 import { cubeBlasterConfig } from './config';
 import type { ProjectileSpawner } from '../../../../systems/projectiles/ProjectileSpawner';
@@ -5,15 +6,22 @@ import type { CubeBlasterView } from './view/CubeBlasterView';
 
 export class CubeBlaster extends Weapon<typeof cubeBlasterConfig> {
   private nextShotTime = 0;
+  private nextProbeTime = 0;
 
   constructor(private readonly spawner: ProjectileSpawner, readonly view: CubeBlasterView,
-    readonly config = cubeBlasterConfig) {
+    private readonly isLivingEnemy: (mesh: AbstractMesh) => boolean, readonly config = cubeBlasterConfig) {
     super();
   }
 
-  tryFire(context: ShotContext): boolean {
+  tryAutoFire(context: ShotContext): boolean {
+    if (context.timeSeconds < this.nextShotTime || context.timeSeconds < this.nextProbeTime) return false;
+    this.nextProbeTime = context.timeSeconds + this.config.autoFireProbeIntervalSeconds;
+    return this.tryFire(context, this.isLivingEnemy);
+  }
+
+  tryFire(context: ShotContext, requireTarget?: (mesh: AbstractMesh) => boolean): boolean {
     if (context.timeSeconds < this.nextShotTime) return false;
-    this.spawner.spawn(context.aimRay, this.config.createProjectile);
+    if (!this.spawner.spawn(context.aimRay, this.config.createProjectile, requireTarget)) return false;
     this.nextShotTime = context.timeSeconds + this.config.shotIntervalSeconds;
     this.view.fired();
     return true;

@@ -12,7 +12,7 @@ export class WorldDamageTargets {
   private readonly targets = new Set<VoxelDamageTarget>();
   private readonly enemies = new Set<BlastActor>();
   private readonly enemyTargets = new Set<VoxelDamageTarget>();
-  private readonly enemyMeshOwners = new WeakMap<AbstractMesh, VoxelDamageTarget>();
+  private readonly enemyMeshOwners = new WeakMap<AbstractMesh, BlastActor>();
 
   registerDoor(target: VoxelDamageTarget): void {
     this.targets.add(target);
@@ -24,7 +24,7 @@ export class WorldDamageTargets {
 
   registerActor(actor: BlastActor, meshes: readonly AbstractMesh[]): void {
     this.targets.add(actor.target);
-    for (const mesh of meshes) this.enemyMeshOwners.set(mesh, actor.target);
+    for (const mesh of meshes) this.enemyMeshOwners.set(mesh, actor);
     this.enemies.add(actor);
     this.enemyTargets.add(actor.target);
   }
@@ -37,17 +37,24 @@ export class WorldDamageTargets {
   }
 
   ownerOf(mesh: AbstractMesh): VoxelDamageTarget | undefined {
-    return this.enemyMeshOwners.get(mesh);
+    return this.enemyMeshOwners.get(mesh)?.target;
   }
 
   isEnemyHitMesh(mesh: AbstractMesh): boolean {
     return this.enemyMeshOwners.has(mesh);
   }
 
+  get hasActors(): boolean { return this.enemies.size > 0; }
+
+  isLivingEnemyMesh(mesh: AbstractMesh): boolean {
+    const actor = this.enemyMeshOwners.get(mesh);
+    return !!actor && actor.state !== 'dead';
+  }
+
   hit({ mesh, point, direction, normal }: ProjectileContact, impact: Impact, hitEnemies = true): boolean {
     // Resolve hits on existing debris first. Nothing created by this shot can be hit twice.
     let affected = false;
-    const directEnemy = this.enemyMeshOwners.get(mesh);
+    const directEnemy = this.ownerOf(mesh);
     if (hitEnemies) {
       for (const target of this.targets) {
         if (target.model.hitLooseDebris(mesh, point, direction, impact.impactRadius)) affected = true;
@@ -65,7 +72,7 @@ export class WorldDamageTargets {
 
   targetsInBlast(contact: ProjectileContact, radius: number): BlastTarget[] {
     const targets: BlastTarget[] = [];
-    const directTarget = this.enemyMeshOwners.get(contact.mesh);
+    const directTarget = this.ownerOf(contact.mesh);
     const aim = Vector3.Zero();
     for (const enemy of this.enemies) {
       if (enemy.state === 'dead') continue;

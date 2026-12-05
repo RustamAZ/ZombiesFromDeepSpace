@@ -45,6 +45,8 @@
 
 Обычные взаимодействия с кнопками и дверями используют [janitor_hand_interaction.glb](public/assets/models/janitor_hand_interaction.glb) и [InteractionHandView](src/game/entities/player/interactionHand/InteractionHandView.ts). Бластер, молоток, пылесос и обе руки используют [общий загрузчик моделей](src/game/shared/models/ModelAsset.ts).
 
+При сенсорном управлении бластер автоматически стреляет, когда первое попадание луча из центра прицела приходится на живого зомби в пределах дальности снаряда. Ручная кнопка огня и автострельба используют один интервал выстрела. Частота проверки прицела задана в [конфиге бластера](src/game/entities/weapons/variants/cubeBlaster/config.ts).
+
 ## Игровые системы
 
 | Область | Куда вносить изменения |

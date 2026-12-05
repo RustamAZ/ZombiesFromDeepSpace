@@ -43,7 +43,7 @@ export class PlayerEquipment {
   }
 
   updatePrimaryAction(pressed: boolean, enabled: boolean, context: HandItemActionContext,
-    primaryPresses=0): boolean {
+    primaryPresses=0, allowAutoFire=false): boolean {
     if (!pressed) this.blockActionUntilRelease = false;
     if (!enabled || this.blockActionUntilRelease || this.switchPhase !== 'idle') {
       this.finishAction();
@@ -59,7 +59,7 @@ export class PlayerEquipment {
     }
     if (!pressed) {
       this.finishAction();
-      return false;
+      return allowAutoFire && (this.selected.item.tryAutoFire?.(context) ?? false);
     }
     if (!this.actionActive) {
       this.actionActive = true;

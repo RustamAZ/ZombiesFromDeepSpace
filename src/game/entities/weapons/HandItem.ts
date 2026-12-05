@@ -17,6 +17,7 @@ export abstract class HandItem<C extends HandItemConfig = HandItemConfig> {
   abstract readonly view: HeldItemView;
   abstract startPrimaryAction(context: HandItemActionContext): boolean;
   abstract continuePrimaryAction(context: HandItemActionContext): boolean;
+  tryAutoFire?(context: HandItemActionContext): boolean;
   abstract endPrimaryAction(): void;
   abstract dispose(): void;
 }
