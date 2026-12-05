@@ -14,7 +14,7 @@ export class TrashAirlockVisual {
   private ejecting=false;
 
   constructor(private readonly scene:Scene,readonly wallCenter:Vector3,private readonly outward:Vector3,
-    private readonly across:Vector3,private readonly yaw:number) {
+    private readonly across:Vector3,yaw:number) {
     this.buttonPosition=this.point(trashAirlockConfig.innerDoorWidth/2+0.75,1.2,-0.28);
     this.chamberTarget=this.point(0,0.65,0.95);
     const housing=this.box('airlock-button-housing','#223D4B',this.buttonPosition,0.38,1.05,0.2);

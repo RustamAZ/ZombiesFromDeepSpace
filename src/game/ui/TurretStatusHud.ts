@@ -1,5 +1,4 @@
 import type { Turret } from '../entities/turrets/Turret';
-import type { Workshop } from '../shooter/Workshop';
 
 type Indicator={root:HTMLDivElement;signature:string};
 
@@ -7,7 +6,7 @@ export class TurretStatusHud {
   private readonly root=document.createElement('div');
   private readonly indicators:Indicator[]=[];
 
-  constructor(private readonly workshop:Workshop) {
+  constructor(private readonly turrets: readonly Turret[]) {
     this.root.className='turret-status-hud';
     this.root.setAttribute('aria-label','Состояние турелей');
     document.querySelector('#workshop')!.append(this.root);
@@ -16,7 +15,7 @@ export class TurretStatusHud {
   update(visible=true):void {
     this.root.hidden=!visible;
     if(!visible) return;
-    const turrets=this.workshop.placedTurrets;
+    const turrets=this.turrets;
     while(this.indicators.length<turrets.length) this.addIndicator();
     this.indicators.forEach((indicator,index)=>{
       const turret=turrets[index];

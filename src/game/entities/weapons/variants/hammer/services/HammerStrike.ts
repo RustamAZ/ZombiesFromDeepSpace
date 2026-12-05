@@ -1,0 +1,96 @@
+import { Ray, Scene, Vector3 } from '@babylonjs/core';
+import type { Enemy } from '../../../../enemies/Enemy';
+import type { VoxelDamageTarget } from '../../../../../systems/destruction/VoxelDamageTarget';
+import type { Turret } from '../../../../turrets/Turret';
+import { SlidingDoor } from '../../../../doors/SlidingDoor';
+import type { HandItemActionContext } from '../../../HandItem';
+import type { HammerConfig } from '../config';
+import { WorldDamageTargets } from '../../../../../systems/destruction/WorldDamageTargets';
+import { Aiming } from '../../../../../systems/interaction/Aiming';
+
+interface MeleeTarget extends Pick<Enemy, 'state' | 'ownsMesh'> {
+  readonly target: VoxelDamageTarget;
+  getMeleeContact(ray: Ray): { distance: number; point: Vector3; normal: Vector3 } | undefined;
+}
+
+type Fixture = { kind: 'turret'; target: Turret } | { kind: 'door'; target: SlidingDoor };
+type StrikeHit = ({ kind: 'enemy'; target: MeleeTarget; point: Vector3; normal: Vector3 } | Fixture) & { along: number };
+
+export class HammerStrike {
+  constructor(private readonly scene: Scene, private readonly aiming: Aiming,
+    private readonly enemies: readonly MeleeTarget[], private readonly mannequins: readonly MeleeTarget[],
+    private readonly turrets: readonly Turret[], private readonly doors: readonly SlidingDoor[],
+    private readonly repairDoor: (door: SlidingDoor) => void,
+    private readonly damage: WorldDamageTargets, private readonly canMaintain: () => boolean) { }
+
+  strike(context: HandItemActionContext, config: HammerConfig, playerFeet: Vector3): boolean {
+    const candidates: StrikeHit[] = [];
+    const consider = (fixture: Fixture, center: Vector3, radius: number) => {
+      const offset = center.subtract(context.aimRay.origin);
+      const along = Vector3.Dot(offset, context.aimRay.direction);
+      if (along <= 0 || along > config.meleeRange) return;
+      if (offset.lengthSquared() - along * along > radius * radius || !this.aiming.at(context.aimRay, center, radius)) return;
+      candidates.push({ ...fixture, along });
+    };
+    const zombies = [...this.enemies, ...this.mannequins]
+      .filter(enemy => enemy.state !== 'dead');
+    for (const enemy of zombies) {
+      const bodyContact = enemy.getMeleeContact(context.aimRay);
+      const visualContact = bodyContact ? undefined : this.scene.pickWithRay(
+        new Ray(context.aimRay.origin, context.aimRay.direction, config.meleeRange * 1.5),
+        mesh => enemy.ownsMesh(mesh)
+      );
+      if (!bodyContact && (!visualContact?.hit || !visualContact.pickedPoint)) continue;
+      const point = bodyContact?.point ?? visualContact!.pickedPoint!;
+      const distance = bodyContact?.distance ?? visualContact!.distance;
+      const rangeX = point.x - playerFeet.x;
+      const rangeZ = point.z - playerFeet.z;
+      if (rangeX * rangeX + rangeZ * rangeZ > config.meleeRange * config.meleeRange) continue;
+      const obstructionDistance = Math.max(0, distance - 0.01);
+      const obstruction = this.scene.pickWithRay(
+        new Ray(context.aimRay.origin, context.aimRay.direction, obstructionDistance), mesh => {
+          if (!mesh.isEnabled() || !mesh.isPickable || mesh.metadata?.voxelDebris) return false;
+          const owner = this.damage.ownerOf(mesh);
+          return owner !== enemy.target && (mesh.checkCollisions || owner !== undefined);
+        }
+      );
+      if (obstruction?.hit) continue;
+      const normal = bodyContact?.normal ?? visualContact?.getNormal(true) ?? context.aimRay.direction.negate();
+      if (Vector3.Dot(normal, context.aimRay.direction) > 0) normal.negateInPlace();
+      candidates.push({ along: distance, kind: 'enemy', target: enemy, point: point.clone(), normal });
+    }
+    for (const turret of this.turrets)
+      consider({ kind: 'turret', target: turret }, turret.position.add(new Vector3(0, 0.65, 0)), 0.75);
+    for (const door of this.doors)
+      consider({ kind: 'door', target: door }, door.position.add(new Vector3(0, 1.35, 0)), 1.05);
+    const hit = candidates.sort((a, b) => a.along - b.along)[0];
+    if (!hit) return false;
+    if (hit.kind === 'enemy') {
+      return hit.target.target.hitConfirmed(hit.point, hit.normal, {
+        damage: config.damage,
+        penetration: config.penetration,
+        impactRadius: config.impactRadius,
+        knockbackSpeed: config.knockbackSpeed
+      });
+    }
+    const repairPhase = this.canMaintain();
+    if (hit.kind === 'door') {
+      const door = hit.target;
+      if (!repairPhase || !door.isDamaged) return false;
+      this.repairDoor(door);
+      return true;
+    }
+    const turret = hit.target;
+    if (turret.isDestroyed) {
+      if (!repairPhase) return false;
+      turret.rebuildEmpty();
+      return true;
+    }
+    if (repairPhase && turret.health < turret.maxHealth) {
+      turret.repair(turret.maxHealth);
+      return true;
+    }
+    turret.boostFireRate(config.turretFireRateMultiplier, config.turretBoostDurationSeconds, context.timeSeconds);
+    return true;
+  }
+}

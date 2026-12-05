@@ -1,4 +1,4 @@
-import type { HammerPoseValues, HammerView } from '../entities/weapons/hammer/HammerView';
+import type { HammerPoseValues, HammerView } from '../entities/weapons/variants/hammer/view/HammerView';
 
 type Axis = 'x' | 'y' | 'z';
 type Kind = 'rotation' | 'position' | 'scale';

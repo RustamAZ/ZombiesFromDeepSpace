@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:architecture": "node scripts/check-architecture.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "latest",

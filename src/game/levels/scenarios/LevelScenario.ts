@@ -7,10 +7,11 @@ export interface ScenarioContext {
   emptyTurret(id:string):void;
   addCoins(amount:number):void;
   ensureCoins(amount:number):void;
-  serviceCost():number;
+  serviceCost(turretId: string):number;
 }
 
 export abstract class LevelScenario {
+  get reservedCoins(): number { return 0; }
   abstract readonly objective:string;
   abstract readonly requirements:RequirementGroup;
   abstract readonly defeatCompletesLevel:boolean;

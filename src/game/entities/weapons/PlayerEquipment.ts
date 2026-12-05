@@ -1,6 +1,6 @@
 import type { HandItemActionContext } from './HandItem';
 import { type EquipmentSlotId, WeaponSlot } from './WeaponSlot';
-import { heldItemSwitchConfig } from './heldItemSwitch/config';
+import { heldItemSwitchConfig } from './view/heldItemSwitch/config';
 
 type SwitchPhase = 'idle' | 'lowering' | 'raising';
 
@@ -50,7 +50,7 @@ export class PlayerEquipment {
       if (pressed) this.blockActionUntilRelease = true;
       return false;
     }
-    if(this.selected.id==='maintenance') {
+    if(this.selected.item.primaryTrigger === 'press') {
       this.finishAction();
       let used=false;
       for(let i=0;i<primaryPresses;++i)

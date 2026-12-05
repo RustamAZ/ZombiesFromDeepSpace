@@ -1,7 +1,7 @@
 import {
   AbstractMesh, MultiMaterial, PBRMaterial, TransformNode, Vector3, type Camera, type Scene
 } from '@babylonjs/core';
-import type { ImportedInteractionHandInstance } from './ImportedInteractionHandAsset';
+import type { ModelInstance } from '../../../shared/models/ModelAsset';
 import { interactionHandConfig } from './config';
 
 export interface InteractionHandPoseValues {
@@ -41,7 +41,7 @@ export class InteractionHandView {
   private targetZOffset = 0;
 
   constructor(scene: Scene, private readonly cameraAnchor: TransformNode,
-    instance: ImportedInteractionHandInstance,
+    instance: ModelInstance,
     private readonly config: InteractionHandViewConfig = interactionHandConfig,
     private readonly targetWorldPosition?: () => Vector3 | undefined) {
     this.posePosition = new Vector3(config.position.x, config.position.y, config.position.z);

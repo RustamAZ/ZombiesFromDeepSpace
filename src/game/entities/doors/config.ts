@@ -4,8 +4,8 @@ export interface SlidingDoorConfig {
   readonly interactionRange:number;
   readonly maxDestroyedFractionToOpen:number;
   readonly slideDistance:number;
-  readonly panelThickness:number;
   readonly voxelLayers:number;
+  readonly voxelSize: number;
   readonly panelHeight:number;
 }
 
@@ -15,7 +15,7 @@ export const slidingDoorConfig:SlidingDoorConfig = {
   interactionRange: 2.4,
   maxDestroyedFractionToOpen: 0.8,
   slideDistance: 2.2,
-  panelThickness: 0.75,
   voxelLayers: 3,
+  voxelSize: 0.25,
   panelHeight: 3
 };

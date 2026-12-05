@@ -1,5 +1,6 @@
+import type { InteractionActions } from '../systems/interaction/InteractionActions';
 import { Matrix, Scene, Vector3, type Viewport } from '@babylonjs/core';
-import type { Workshop } from '../shooter/Workshop';
+import type { Workshop } from '../scenes/workshop/Workshop';
 import { WorldInteractionPanel, type InteractionAction } from './WorldInteractionPanel';
 import { texts } from './texts';
 
@@ -45,7 +46,7 @@ export class WorldLabelsOverlay {
     }
   }
 
-  update(playerPosition:Vector3,interaction:ReturnType<Workshop['getInteractions']>):void {
+  update(playerPosition:Vector3,interaction:InteractionActions):void {
     while(this.ammoLabels.length<this.workshop.placedTurrets.length) {
       this.ammoLabels.push(this.createLabel('turret-ammo'));
       this.turretPanels.push(new WorldInteractionPanel(this.scene));
@@ -61,7 +62,7 @@ export class WorldLabelsOverlay {
     const eye=camera.globalPosition;
     const projection:Projection={rect,width,height,
       eye,viewport:camera.viewport.toGlobal(width,height),forward:camera.getForwardRay().direction,
-      roomId:this.workshop.nearestRoomId(eye.x,eye.z)};
+      roomId:this.workshop.layout.nearestRoomId(eye.x,eye.z)};
     const canPurchase=this.workshop.waves.canPurchase;
     const canRepair=this.workshop.canMaintain;
     this.noticeTime+=Math.min(0.05,this.scene.getEngine().getDeltaTime()/1000);
@@ -160,7 +161,7 @@ export class WorldLabelsOverlay {
   private noticeVisible(anchor:Vector3,p:Projection):boolean {
     const dx=anchor.x-p.eye.x, dz=anchor.z-p.eye.z;
     return dx*dx+dz*dz<=maxLabelDistance*maxLabelDistance &&
-      this.workshop.nearestRoomId(anchor.x,anchor.z)===p.roomId;
+      this.workshop.layout.nearestRoomId(anchor.x,anchor.z)===p.roomId;
   }
 
   private place(label:HTMLDivElement,text:string|undefined,point:Vector3,p:Projection):void {
@@ -169,7 +170,7 @@ export class WorldLabelsOverlay {
     const close=horizontalDistance<=closeLabelDistance*closeLabelDistance;
     const facing=close ? offset.x*p.forward.x+offset.z*p.forward.z : Vector3.Dot(offset,p.forward);
     if (!text || horizontalDistance>maxLabelDistance*maxLabelDistance ||
-      this.workshop.nearestRoomId(point.x,point.z)!==p.roomId || facing<=0.01) {
+      this.workshop.layout.nearestRoomId(point.x,point.z)!==p.roomId || facing<=0.01) {
       label.hidden=true;
       return;
     }

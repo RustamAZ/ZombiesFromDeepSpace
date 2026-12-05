@@ -12,6 +12,7 @@ export interface HandItemActionContext {
 }
 
 export abstract class HandItem<C extends HandItemConfig = HandItemConfig> {
+  readonly primaryTrigger: 'press' | 'hold' = 'hold';
   abstract readonly config: C;
   abstract readonly view: HeldItemView;
   abstract startPrimaryAction(context: HandItemActionContext): boolean;

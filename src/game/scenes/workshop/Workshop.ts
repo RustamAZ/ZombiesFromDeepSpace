@@ -1,0 +1,195 @@
+import type { VoxelZombie } from '../../entities/enemies/variants/voxelZombie/VoxelZombie';
+import { SceneStatistics } from '../../systems/diagnostics/SceneStatistics';
+import { Ray, Scene, Vector3 } from '@babylonjs/core';
+import { VoxelDebrisController } from '../../systems/destruction/VoxelDebrisController';
+import { shooterDebrisConfig } from '../../systems/destruction/destructionConfig';
+import { NavigationGrid } from '../../systems/navigation/NavigationGrid';
+import { zombieConfig } from '../../entities/enemies/variants/voxelZombie/config';
+import type { EnemyTarget } from '../../entities/enemies/Enemy';
+import { halfRoom } from '../../levels/layout/workshopLayout';
+import type { ProjectileSystem } from '../../systems/projectiles/ProjectileSystem';
+import type { Turret } from '../../entities/turrets/Turret';
+import type { ImportedTurretAsset } from '../../entities/turrets/variants/cubeTurret/view/ImportedTurretAsset';
+import { Core } from '../../entities/core/Core';
+import { CoreVisual } from '../../entities/core/CoreVisual';
+import { EnemyWaveController } from '../../systems/waves/EnemyWaveController';
+import type { LevelDefinition } from '../../levels/LevelDefinition';
+import { LevelScenario, type ScenarioContext } from '../../levels/scenarios/LevelScenario';
+import type { PlayerProfile } from '../../data/profile/PlayerProfile';
+import { SlidingDoor } from '../../entities/doors/SlidingDoor';
+import { RunProfile } from '../../data/profile/RunProfile';
+import { economyConfig } from '../../systems/economy/config';
+import { CleanupButton } from '../../entities/cleanup/CleanupButton';
+import type { GameSound } from '../../systems/audio/config';
+import { CarrySlot } from '../../entities/carry/CarrySlot';
+import { PlacementGrid } from '../../systems/building/PlacementGrid';
+import { Vacuum } from '../../entities/weapons/variants/vacuum/Vacuum';
+import type { HandItem } from '../../entities/weapons/HandItem';
+import { WorkshopGeometry } from './map/WorkshopGeometry';
+import { WorkshopDoors } from './map/WorkshopDoors';
+import { RoomLayout } from '../../levels/layout/RoomLayout';
+import { WorldDamageTargets } from '../../systems/destruction/WorldDamageTargets';
+import { WorldInteractions } from './interactions/WorldInteractions';
+import type { InteractionActions } from '../../systems/interaction/InteractionActions';
+import { TurretDeployment } from './TurretDeployment';
+import { ZombiePopulation, type ZombieAppearance } from './ZombiePopulation';
+import { HammerStrike } from '../../entities/weapons/variants/hammer/services/HammerStrike';
+import { Aiming } from '../../systems/interaction/Aiming';
+import { DebrisCollector } from '../../entities/weapons/variants/vacuum/services/DebrisCollector';
+import type { FrameMetrics } from '../../systems/diagnostics/FrameMetrics';
+import { ConstructionShop } from '../../systems/building/ConstructionShop';
+import { AmmoSupply } from '../../entities/ammo/services/AmmoSupply';
+import { CoinPickups } from '../../entities/coins/services/CoinPickups';
+
+export class Workshop {
+  readonly carry = new CarrySlot();
+  readonly runProfile = new RunProfile();
+  readonly core: Core;
+  readonly waves: EnemyWaveController;
+  readonly scenario: LevelScenario;
+  readonly zombies: ZombiePopulation;
+  readonly statistics: SceneStatistics;
+  readonly defenses: TurretDeployment;
+  readonly interactions: WorldInteractions;
+  readonly hammer: HammerStrike;
+  readonly collector: DebrisCollector;
+  readonly layout: RoomLayout;
+  private readonly debris = new VoxelDebrisController(
+    shooterDebrisConfig.maxBodies, shooterDebrisConfig.maxActivePhysicsBodies);
+  private readonly map: WorkshopGeometry;
+  private readonly doors: WorkshopDoors;
+  private readonly shop: ConstructionShop;
+  private readonly ammo: AmmoSupply;
+  private readonly coins: CoinPickups;
+  private vacuum?: Vacuum;
+
+  constructor(scene: Scene, projectiles: ProjectileSystem, damage: WorldDamageTargets,
+    profile: PlayerProfile, level: LevelDefinition, onCoreDestroyed: () => void,
+    onSound: (sound: GameSound) => void, appearance: ZombieAppearance, turretAsset: ImportedTurretAsset,
+    private readonly profiler?: FrameMetrics) {
+    this.layout = new RoomLayout(level);
+    const grid = new NavigationGrid(Math.hypot(zombieConfig.width, zombieConfig.depth) * zombieConfig.cell / 2 + 0.03,
+      zombieConfig.height * zombieConfig.cell);
+    this.doors = new WorkshopDoors(scene, this.debris, grid, damage);
+    this.map = new WorkshopGeometry(scene, level, grid, this.doors);
+    this.doors.finishNavigation();
+
+    const aiming = new Aiming(scene);
+    const placement = new PlacementGrid(level.turretLimits);
+    this.runProfile.addCoins(level.startingCoins ?? 0);
+    this.coins = new CoinPickups(scene, this.runProfile, () => onSound('coin'));
+    this.ammo = new AmmoSupply(scene, level.ammoDepotPosition, this.carry, aiming, this.runProfile);
+    const corePosition = this.layout.center('core').addInPlace(new Vector3(0, 0, 2.5 - halfRoom));
+    this.core = new Core(new CoreVisual(scene, corePosition), undefined, onCoreDestroyed);
+    const core = this.core;
+    const coreTarget: EnemyTarget = {
+      get feet() { return core.position; }, get eyes() { return core.position.add(new Vector3(0, 1, 0)); },
+      get isAlive() { return !core.isDestroyed; }, visibilityHeight: 1.5, visibilityRadius: 1.3,
+      takeDamage: amount => core.takeDamage(amount)
+    };
+    const activeEnemies: VoxelZombie[] = [];
+    this.defenses = new TurretDeployment(scene, this.layout, projectiles, turretAsset,
+      activeEnemies, () => onSound('turret'), placement, profiler);
+    this.zombies = new ZombiePopulation(scene, this.layout, grid, this.debris, this.doors, damage,
+      coreTarget, activeEnemies, this.defenses, this.placedCleanupButtons, position => this.coins.spawn(position), appearance, profiler);
+    this.statistics = new SceneStatistics(scene, this.zombies.enemies, this.debris);
+    this.shop = new ConstructionShop(scene, this.layout, placement, this.carry, aiming, this.zombies.enemies,
+      position => this.defenses.install(position));
+    this.scenario = level.createScenario(this.scenarioContext(), level.finishAfterLastWave ? level.waves.length : undefined);
+    this.waves = new EnemyWaveController(level.waves, () => this.zombies.spawn(), {
+      ready: () => this.scenario.requirements.complete,
+      completed: wave => this.scenario.onWaveCompleted(wave),
+      started: wave => this.scenario.onWaveStarted(wave)
+    }, () => profile.addExperience(2), level.finishAfterLastWave);
+    this.interactions = new WorldInteractions(aiming, this.carry, this.runProfile, this.shop, this.ammo,
+      this.placedTurrets, this.placedDoors, this.placedCleanupButtons, this.trashAirlock, this.debris, {
+      canPurchase: () => this.waves.canPurchase, availableCoins: () => this.optionalPurchaseCoins,
+      needsCleaning: id => this.needsCleaning(id)
+    }, onSound);
+    this.hammer = new HammerStrike(scene, aiming, this.zombies.enemies, this.zombies.mannequins,
+      this.placedTurrets, this.placedDoors, door => this.doors.repair(door), damage, () => this.canMaintain);
+    this.collector = new DebrisCollector(scene, this.debris, () => this.canMaintain, () => onSound('vacuum'), profiler);
+  }
+
+  private scenarioContext(): ScenarioContext {
+    return {
+      isClean: () => this.trashAirlock
+        ? this.debris.count === 0 && (this.vacuum?.fill ?? 0) === 0
+        : this.placedCleanupButtons.every(button => this.debris.countIn(button.bounds, true) === 0),
+      doorsRepaired: () => this.placedDoors.every(door => !door.isDamaged && door.state === 'closed'),
+      turretReady: id => {
+        const turret = this.defenses.startingTurret(id);
+        return !!turret && !turret.isDestroyed && turret.ammo === turret.maxAmmo;
+      },
+      emptyTurret: id => this.defenses.startingTurret(id)?.emptyAmmo(),
+      addCoins: amount => this.runProfile.addCoins(amount),
+      ensureCoins: amount => this.runProfile.addCoins(Math.max(0, amount - this.runProfile.coins - this.coins.pendingCoins)),
+      serviceCost: id => {
+        const turret = this.defenses.startingTurret(id);
+        return turret && (turret.isDestroyed || turret.ammo < turret.maxAmmo) ? economyConfig.turretRefillCost : 0;
+      }
+    };
+  }
+
+  get placedTurrets(): readonly Turret[] { return this.defenses.turrets; }
+  get placedDoors(): readonly SlidingDoor[] { return this.doors.items; }
+  get placedCleanupButtons(): readonly CleanupButton[] { return this.map.cleanupButtons; }
+  get trashAirlock() { return this.map.trashAirlock; }
+  get ammoDepot() { return this.ammo.depot; }
+  get optionalPurchaseCoins(): number { return Math.max(0, this.runProfile.coins - this.scenario.reservedCoins); }
+  get canMaintain(): boolean {
+    return this.waves.status.phase === 'objectives' || this.waves.status.phase === 'intermission';
+  }
+
+  needsCleaning(id: string): boolean {
+    const button = this.placedCleanupButtons.find(item => item.roomId === id);
+    return this.waves.canPurchase && !!button && this.debris.countIn(button.bounds) > 0;
+  }
+
+  registerVacuum(vacuum: Vacuum): void {
+    if (this.vacuum && this.vacuum !== vacuum) throw new Error('Workshop vacuum is already registered');
+    this.vacuum = vacuum;
+  }
+
+  movementBlockers(playerPosition: Vector3): { position: Vector3; radius: number }[] {
+    const blockers: { position: Vector3; radius: number }[] = [];
+    for (const blocker of this.trashAirlock?.innerDoor.movementBlockers ?? []) {
+      if (Vector3.DistanceSquared(blocker.position, playerPosition) < 9) blockers.push(blocker);
+    }
+    return blockers;
+  }
+
+  update(dt: number, player: EnemyTarget, timeSeconds: number): void {
+    const debrisStarted = this.profiler?.stamp() ?? 0;
+    this.debris.update(dt);
+    if (this.profiler) this.profiler.addVacuum('debrisUpdate', this.profiler.stamp() - debrisStarted);
+    this.coins.update(dt, player.feet);
+    this.zombies.update(dt, player, timeSeconds);
+    this.waves.update(dt);
+    this.zombies.removeFinished();
+    for (const button of this.placedCleanupButtons) button.setActive(this.needsCleaning(button.roomId));
+    this.defenses.update(dt, timeSeconds);
+    this.ammo.feedEmptyTurrets(this.placedTurrets);
+    const nearPlayer = (point: Vector3) => Vector3.DistanceSquared(point, player.feet) < 1.4;
+    for (const door of this.placedDoors) door.update(dt, nearPlayer);
+    this.trashAirlock?.update(dt, nearPlayer);
+  }
+
+  updateBuilding(dt: number, position: Vector3, aim: Ray, heldItem?: HandItem): InteractionActions {
+    this.shop.updatePlacement(position, aim);
+    const action = this.interactions.getInteractions(position, aim, heldItem);
+    this.shop.show(dt, position, action, this.optionalPurchaseCoins);
+    this.ammo.show(position, action, this.defenses.ammoZones);
+    return action;
+  }
+
+  dispose(): void {
+    this.zombies.dispose();
+    this.defenses.dispose();
+    this.doors.dispose();
+    this.trashAirlock?.dispose();
+    this.coins.dispose();
+    this.carry.release();
+    this.ammo.dispose();
+  }
+}

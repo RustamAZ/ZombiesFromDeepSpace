@@ -1,9 +1,15 @@
-import type { Room } from '../shooter/workshopLayout';
-import type { WaveDefinition } from '../waves/config';
+import type { PlayerProfile } from '../data/profile/PlayerProfile';
+import type { LevelScenario, ScenarioContext } from './scenarios/LevelScenario';
+import type { Room } from './layout/workshopLayout';
+import type { WaveDefinition } from '../systems/waves/config';
 
 export type LevelId = 'tutorial' | 'firstLevel' | 'secondLevel' | 'thirdLevel';
 export interface LevelDefinition {
   readonly id: LevelId;
+  readonly requiresTutorial: boolean;
+  readonly nextLevel?: LevelId;
+  recordCompletion?(profile: PlayerProfile): void;
+  createScenario(context: ScenarioContext, finalWave?: number): LevelScenario;
   readonly rooms: Readonly<Record<string, Room>>;
   readonly roomShape?: 'octagon';
   readonly spawnRoomIds?: readonly [string, ...string[]];

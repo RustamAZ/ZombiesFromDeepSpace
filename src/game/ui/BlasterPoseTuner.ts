@@ -1,4 +1,4 @@
-import type { BlasterPoseValues, CubeBlasterView } from '../entities/weapons/cubeBlaster/CubeBlasterView';
+import type { BlasterPoseValues, CubeBlasterView } from '../entities/weapons/variants/cubeBlaster/view/CubeBlasterView';
 
 type Axis = 'x' | 'y' | 'z';
 type Kind = 'rotation' | 'position';

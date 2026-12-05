@@ -49,6 +49,6 @@ export class TrashAirlock {
       this.visual.setOuterProgress(0); this.phase='idle'; this.innerDoor.setLocked(false); this.refreshButton();
     }
   }
-  dispose():void { this.visual.dispose(); }
+  dispose():void { this.innerDoor.dispose(); this.visual.dispose(); }
   private refreshButton():void { this.visual.setReady(this.ready); }
 }

@@ -1,8 +1,10 @@
+import { TutorialScenario } from './TutorialScenario';
+import { tutorialRules } from './rules';
 import type { LevelDefinition } from '../LevelDefinition';
 
-export const tutorialRules = { bonusCoins:10, minimumServiceCoins:6, turretId:'training-turret' } as const;
 export const tutorialLevel:LevelDefinition = {
-  id:'tutorial',
+  id:'tutorial', requiresTutorial: false, createScenario: context => new TutorialScenario(context),
+  nextLevel: 'firstLevel', recordCompletion: profile => profile.completeTutorial(),
   rooms:{spawn:{cell:[0,1],accent:'coral'},core:{cell:[0,0],accent:'mint'}},
   tunnels:[['spawn','core']], playerSpawn:[0,0.01,-3], singleTunnelDoor:true,
   turrets:[{id:tutorialRules.turretId,position:[-4,0,0],destroyed:true}],

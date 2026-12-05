@@ -1,17 +1,17 @@
-import type { Workshop } from '../shooter/Workshop';
+import type { TurretDeployment } from '../scenes/workshop/TurretDeployment';
 
 export class TurretVisibilityHud {
   private readonly root=document.createElement('section');
   private lastText='';
 
-  constructor(private readonly workshop:Workshop) {
+  constructor(private readonly workshop:TurretDeployment) {
     this.root.className='turret-visibility-hud';
     document.querySelector('#workshop')!.append(this.root);
     this.update();
   }
 
   update():void {
-    const {simple,hidden,full}=this.workshop.turretVisualCounts;
+    const {simple,hidden,full}=this.workshop.visualCounts;
     const text=`Турели: простых ${simple} · невидимых ${hidden} · полных ${full}`;
     if(text===this.lastText)return;
     this.lastText=text;

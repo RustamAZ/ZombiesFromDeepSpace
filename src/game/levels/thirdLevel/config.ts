@@ -1,6 +1,7 @@
-import { cellSpacing, type Room } from '../../shooter/workshopLayout';
+import { createSurvivalScenario } from '../scenarios/SurvivalScenario';
+import { cellSpacing, type Room } from '../layout/workshopLayout';
 import type { LevelDefinition } from '../LevelDefinition';
-import { secondLevel } from '../secondLevel/config';
+import { defenseWaves } from '../waves/defenseWaves';
 
 const rooms = {
   core: {cell:[0,0], accent:'mint'},
@@ -18,7 +19,10 @@ function turretsIn(roomId:keyof typeof rooms):LevelDefinition['turrets'] {
 }
 
 export const thirdLevel:LevelDefinition = {
-  ...secondLevel,
+  playerSpawn: [0, 0.01, -3], requiresTutorial: true, createScenario: createSurvivalScenario,
+  trashAirlock: {roomId: 'core', side: 'left', offset: -5.1},
+  ammoDepotPosition: [-5, 0, -7], startingCoins: 20,
+  maxPathBuildsPerFrame: 2, finishAfterLastWave: true,
   id:'thirdLevel',
   rooms,
   spawnRoomIds:['spawn'],
@@ -31,7 +35,7 @@ export const thirdLevel:LevelDefinition = {
     ...turretsIn('core'),...turretsIn('defense1'),
     ...turretsIn('defense2')
   ],
-  waves:secondLevel.waves.map(wave=>({
+  waves:defenseWaves.map(wave=>({
     ...wave,
     enemyCount:wave.enemyCount*3,
     spawnBatchSize:1,

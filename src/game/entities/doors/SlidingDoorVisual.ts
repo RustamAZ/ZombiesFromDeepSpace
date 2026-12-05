@@ -1,10 +1,9 @@
 import { Color3, Scene, Vector3 } from '@babylonjs/core';
-import { VoxelModel } from '../voxel/VoxelModel';
-import type { VoxelDebrisController } from '../voxel/VoxelDebrisController';
-import type { VoxVoxel } from '../voxel/VoxAsset';
+import { VoxelModel } from '../../systems/destruction/VoxelModel';
+import type { VoxelDebrisController } from '../../systems/destruction/VoxelDebrisController';
+import type { VoxVoxel } from '../../systems/destruction/VoxAsset';
 
 const palette=['#EB744C','#D55A40','#FFD36A','#F4EBCB','#354754'].map(Color3.FromHexString);
-const cell=.25;
 
 export class SlidingDoorVisual {
   readonly left: VoxelModel;
@@ -12,13 +11,13 @@ export class SlidingDoorVisual {
   private readonly closedLeft: Vector3;
   private readonly closedRight: Vector3;
   constructor(scene: Scene, debris: VoxelDebrisController, position: Vector3,
-    private readonly yaw: number, width: number, height: number, private readonly layers: number) {
-    const columns=Math.round(width/cell), rows=Math.round(height/cell);
+    private readonly yaw: number, width: number, height: number, private readonly layers: number, private readonly cell: number) {
+    const columns=Math.round(width/this.cell), rows=Math.round(height/this.cell);
     const leftColumns=Math.floor(columns/2), rightColumns=columns-leftColumns;
     this.left=this.createHalf(scene,debris,leftColumns,rows,0,columns);
     this.right=this.createHalf(scene,debris,rightColumns,rows,leftColumns,columns);
-    this.closedLeft=position.add(this.axis(cell/2-rightColumns*cell/2));
-    this.closedRight=position.add(this.axis(cell/2+leftColumns*cell/2));
+    this.closedLeft=position.add(this.axis(this.cell/2-rightColumns*this.cell/2));
+    this.closedRight=position.add(this.axis(this.cell/2+leftColumns*this.cell/2));
     this.setOffset(0);
   }
   setOffset(distance: number): void {
@@ -41,6 +40,6 @@ export class SlidingDoorVisual {
       size: new Vector3(columns,this.layers,rows),
       voxels,
       palette
-    }, Vector3.Zero(), debris, cell);
+    }, Vector3.Zero(), debris, this.cell);
   }
 }

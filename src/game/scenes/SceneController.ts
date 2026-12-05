@@ -1,10 +1,10 @@
 import { LevelSession } from '../levels/LevelSession';
 import { levels } from '../levels/LevelRegistry';
 import type { LevelId } from '../levels/LevelDefinition';
-import { LocalProfileRepository } from '../profile/ProfileRepository';
+import { ProfileStore } from '../data/profile/ProfileStore';
 import { levelTexts } from '../ui/levelTexts';
 import { texts } from '../ui/texts';
-import { GameAudio } from '../audio/GameAudio';
+import { GameAudio } from '../systems/audio/GameAudio';
 import { FullscreenController } from '../platform/FullscreenController';
 
 export class SceneController {
@@ -20,12 +20,13 @@ export class SceneController {
   private readonly audio = new GameAudio();
   private state: 'menu' | 'loading' | 'workshop' = 'menu';
   private game?: LevelSession;
-  private readonly repository=new LocalProfileRepository();
-  private readonly profile=this.repository.load();
-  private readonly tutorialButton=document.querySelector<HTMLButtonElement>('#start-tutorial')!;
-  private readonly firstLevelButton=document.querySelector<HTMLButtonElement>('#start-first-level')!;
-  private readonly secondLevelButton=document.querySelector<HTMLButtonElement>('#start-second-level')!;
-  private readonly thirdLevelButton=document.querySelector<HTMLButtonElement>('#start-third-level')!;
+  private readonly store = new ProfileStore();
+  private readonly levelButtons = new Map<LevelId, HTMLButtonElement>([
+    ['tutorial', document.querySelector<HTMLButtonElement>('#start-tutorial')!],
+    ['firstLevel', document.querySelector<HTMLButtonElement>('#start-first-level')!],
+    ['secondLevel', document.querySelector<HTMLButtonElement>('#start-second-level')!],
+    ['thirdLevel', document.querySelector<HTMLButtonElement>('#start-third-level')!]
+  ]);
 
   constructor() {
     document.title=texts.documentTitle;
@@ -35,11 +36,8 @@ export class SceneController {
     document.querySelector<HTMLButtonElement>('#play-button')!.textContent=texts.continue;
     this.showMenu();
     this.bindButton(this.startButton, touch => this.start(touch));
-    this.bindButton(this.tutorialButton,touch=>this.start(touch,'tutorial'));
-    this.bindButton(this.firstLevelButton,touch=>this.start(touch,'firstLevel'));
-    this.bindButton(this.secondLevelButton,touch=>this.start(touch,'secondLevel'));
-    this.bindButton(this.thirdLevelButton,touch=>this.start(touch,'thirdLevel'));
-    window.addEventListener('pagehide',()=>this.repository.save(this.profile),{signal:this.events.signal});
+    for (const [id, button] of this.levelButtons) this.bindButton(button, touch => this.start(touch, id));
+    window.addEventListener('pagehide',()=>this.store.save(),{signal:this.events.signal});
     this.frame.addEventListener('contextmenu',event=>event.preventDefault(),{signal:this.events.signal});
     const preventGesture=(event:Event)=>event.preventDefault();
     this.frame.addEventListener('gesturestart',preventGesture,{passive:false,signal:this.events.signal});
@@ -81,24 +79,21 @@ export class SceneController {
     this.workshop.hidden = true;
     this.startButton.disabled = false;
     this.startButton.textContent = texts.start;
-    this.tutorialButton.textContent=levelTexts.tutorial;
-    this.firstLevelButton.textContent=this.profile.tutorialCompleted?levelTexts.firstLevel:levelTexts.locked;
-    this.secondLevelButton.textContent=levelTexts.secondLevel;
-    this.thirdLevelButton.textContent=levelTexts.thirdLevel;
-    this.tutorialButton.disabled=false;
-    this.firstLevelButton.disabled=this.thirdLevelButton.disabled=!this.profile.tutorialCompleted;
-    this.secondLevelButton.disabled=false;
+    for (const [id, button] of this.levelButtons) {
+      button.disabled = levels[id].requiresTutorial && !this.store.player.tutorialCompleted;
+      button.textContent = id === 'firstLevel' && button.disabled ? levelTexts.locked : levelTexts[id];
+    }
     this.menuStatus.textContent = this.status.textContent = '';
   }
 
   private async start(touch: boolean, requested?:LevelId): Promise<void> {
     if (this.state !== 'menu') return;
-    const id=requested ?? (this.profile.tutorialCompleted?'firstLevel':'tutorial');
-    if (id!=='tutorial' && id!=='secondLevel' && !this.profile.tutorialCompleted) return;
+    const id=requested ?? (this.store.player.tutorialCompleted?'firstLevel':'tutorial');
+    if (levels[id].requiresTutorial && !this.store.player.tutorialCompleted) return;
     this.audio.unlock();
     this.state = 'loading';
     this.startButton.disabled = true;
-    this.tutorialButton.disabled=this.firstLevelButton.disabled=this.secondLevelButton.disabled=this.thirdLevelButton.disabled=true;
+    for (const button of this.levelButtons.values()) button.disabled = true;
     this.startButton.textContent = texts.loading;
     this.workshop.hidden = false;
     try {
@@ -106,10 +101,10 @@ export class SceneController {
         ? Promise.resolve(this.canvas.requestPointerLock()).catch(() => {}) : Promise.resolve();
       this.fullscreen.request();
       if (this.events.signal.aborted) return;
-      const game = await LevelSession.create(this.canvas,this.audio,levels[id],this.profile,completed=>{
+      const game = await LevelSession.create(this.canvas,this.audio,levels[id],this.store.player,completed=>{
         this.backToMenu();
-        void this.start(touch,completed?'firstLevel':id);
-      },()=>this.backToMenu(),()=>this.repository.save(this.profile));
+        void this.start(touch,completed ? levels[id].nextLevel ?? id : id);
+      },()=>this.backToMenu(),()=>this.store.save());
       if (this.events.signal.aborted) { game.dispose(); return; }
       this.game = game;
       await lock;
@@ -133,14 +128,14 @@ export class SceneController {
     this.game?.dispose(); this.game=undefined;
     if (document.pointerLockElement===this.canvas) document.exitPointerLock();
     document.body.classList.remove('playing','touch-playing');
-    this.repository.save(this.profile);
+    this.store.save();
     this.showMenu();
   }
 
   dispose(): void {
     this.events.abort();
     this.game?.dispose();
-    this.repository.save(this.profile);
+    this.store.save();
     this.audio.dispose();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     document.body.classList.remove('playing','touch-playing');

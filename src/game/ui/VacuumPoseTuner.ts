@@ -1,6 +1,6 @@
 import type {
   VacuumPoseAngles, VacuumPosePosition, VacuumView
-} from '../entities/weapons/vacuum/VacuumView';
+} from '../entities/weapons/variants/vacuum/view/VacuumView';
 
 type Axis='x'|'y'|'z';
 type Kind='rotation'|'position';

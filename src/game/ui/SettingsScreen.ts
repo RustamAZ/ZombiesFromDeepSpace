@@ -1,7 +1,7 @@
-import type { GameAudio } from '../audio/GameAudio';
+import type { GameAudio } from '../systems/audio/GameAudio';
 import isMobile from 'is-mobile';
-import { inputConfig } from '../input/config';
-import type { LookSensitivity } from '../input/LookSensitivity';
+import { inputConfig } from '../systems/input/config';
+import type { LookSensitivity } from '../systems/input/LookSensitivity';
 import { texts } from './texts';
 import { levelTexts } from './levelTexts';
 

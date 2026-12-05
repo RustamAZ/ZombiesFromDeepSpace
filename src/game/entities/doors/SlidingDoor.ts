@@ -1,6 +1,6 @@
 import { Scene, Vector3 } from '@babylonjs/core';
-import { VoxelDamageTarget } from '../../shooter/VoxelDamageTarget';
-import type { VoxelDebrisController } from '../voxel/VoxelDebrisController';
+import { VoxelDamageTarget } from '../../systems/destruction/VoxelDamageTarget';
+import type { VoxelDebrisController } from '../../systems/destruction/VoxelDebrisController';
 import { SlidingDoorVisual } from './SlidingDoorVisual';
 import { slidingDoorConfig } from './config';
 import type { SlidingDoorConfig } from './config';
@@ -25,7 +25,7 @@ export class SlidingDoor {
     private readonly onOpened: (target: VoxelDamageTarget) => void,
     readonly config:SlidingDoorConfig = slidingDoorConfig
   ) {
-    this.visual = new SlidingDoorVisual(scene, debris, center, yaw, width, config.panelHeight, config.voxelLayers);
+    this.visual = new SlidingDoorVisual(scene, debris, center, yaw, width, config.panelHeight, config.voxelLayers, config.voxelSize);
     this.targets = [
       new VoxelDamageTarget(this.visual.left, 'soft', 0),
       new VoxelDamageTarget(this.visual.right, 'soft', 0)

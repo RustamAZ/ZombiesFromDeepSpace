@@ -1,0 +1,118 @@
+import { type AbstractMesh, Color3, Mesh, Scene, Vector3 } from '@babylonjs/core';
+import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
+import { VoxelDebrisController } from './VoxelDebrisController';
+import { BatchedDebrisCube, DebrisCubeBatch } from './DebrisCubeBatch';
+import { shooterDebrisConfig } from './destructionConfig';
+import { voxelDebrisMembership } from './physicsCollisionGroups';
+
+type Debris = {
+  mesh: Mesh | BatchedDebrisCube;
+  aggregate?: Pick<PhysicsAggregate, 'body' | 'dispose'>;
+  mass: number;
+  fallbackVelocity?: Vector3;
+  fallbackAngularVelocity?: Vector3;
+};
+
+export class ModelDebris {
+  private readonly physicalDebris = new Set<Debris>();
+  floorY = 0;
+
+  constructor(private readonly scene: Scene, private readonly voxelSize: number,
+    private readonly debrisController: VoxelDebrisController, private readonly owner: object) { }
+
+  hitLooseDebris(picked: AbstractMesh, point: Vector3, direction: Vector3, radius: number): boolean {
+    let affected = false;
+    for (const item of this.physicalDebris) {
+      if (!item.aggregate) continue;
+      const center = item.mesh.position;
+      if (picked !== item.mesh && Vector3.DistanceSquared(point, center) > radius * radius) continue;
+      const radial = center.subtract(point).normalize();
+      const kick = radial.add(direction.scale(0.8));
+      kick.y += 0.35;
+      item.aggregate.body.applyImpulse(kick.normalize().scaleInPlace(item.mass * shooterDebrisConfig.looseHitKickSpeed),
+        picked === item.mesh ? point : center);
+      affected = true;
+    }
+    return affected;
+  }
+
+  register(mesh: Debris['mesh'], mass: number, velocity: Vector3, spin: Vector3,
+    createBody?: () => Debris['aggregate'], cubeColor?: Color3): void {
+    mesh.computeWorldMatrix(true);
+    const item: Debris = { mesh, mass, aggregate: createBody?.() };
+    if (item.aggregate?.body.shape)
+      item.aggregate.body.shape.filterMembershipMask = voxelDebrisMembership;
+    if (mesh instanceof Mesh) {
+      mesh.metadata = { ...mesh.metadata, voxelDebris: true };
+      mesh.isPickable = mesh.checkCollisions = !!item.aggregate;
+    }
+    item.aggregate?.body.setLinearDamping(0.12);
+    item.aggregate?.body.setAngularDamping(0.42);
+    item.aggregate?.body.setLinearVelocity(velocity);
+    item.aggregate?.body.setAngularVelocity(spin);
+    if (!item.aggregate) {
+      item.fallbackVelocity = velocity.clone();
+      item.fallbackAngularVelocity = spin.clone();
+    } else this.physicalDebris.add(item);
+    this.debrisController.register(() => {
+      this.physicalDebris.delete(item);
+      item.aggregate?.dispose();
+      item.aggregate = undefined;
+      item.mesh.dispose();
+    }, () => {
+      this.physicalDebris.delete(item);
+      item.fallbackVelocity = item.aggregate?.body.getLinearVelocity().clone() ?? Vector3.Zero();
+      item.fallbackAngularVelocity = item.aggregate?.body.getAngularVelocity().clone() ?? Vector3.Zero();
+      item.aggregate?.dispose();
+      item.aggregate = undefined;
+      const oldMesh = item.mesh;
+      if (!(oldMesh instanceof Mesh)) return;
+      oldMesh.isPickable = oldMesh.checkCollisions = false;
+      if (cubeColor !== undefined && this.scene.getEngine().getCaps().instancedArrays) {
+        item.mesh = DebrisCubeBatch.forScene(this.scene).add(oldMesh.position, this.voxelSize,
+          cubeColor, oldMesh);
+        oldMesh.dispose();
+      }
+    }, dt => {
+      const velocity = item.fallbackVelocity;
+      const angularVelocity = item.fallbackAngularVelocity;
+      if (!velocity || !angularVelocity) return;
+      const mesh = item.mesh;
+
+      velocity.y -= shooterDebrisConfig.fallbackGravity * dt;
+      const airDamping = Math.exp(-shooterDebrisConfig.fallbackAirDamping * dt);
+      velocity.x *= airDamping;
+      velocity.z *= airDamping;
+      mesh.position.addInPlace(velocity.scale(dt));
+      mesh.rotation.addInPlace(angularVelocity.scale(dt));
+      mesh.computeWorldMatrix(true);
+
+      const bottom = mesh.getBoundingInfo().boundingBox.minimumWorld.y;
+      if (bottom > this.floorY) return;
+
+      mesh.position.y += this.floorY - bottom;
+      if (mesh instanceof BatchedDebrisCube) mesh.computeWorldMatrix();
+      velocity.y = 0;
+      const groundDamping = Math.exp(-shooterDebrisConfig.fallbackGroundDamping * dt);
+      velocity.x *= groundDamping;
+      velocity.z *= groundDamping;
+      angularVelocity.scaleInPlace(Math.exp(-shooterDebrisConfig.fallbackAngularDamping * dt));
+      if (velocity.lengthSquared() < shooterDebrisConfig.fallbackSettleSpeed ** 2 &&
+        angularVelocity.lengthSquared() < shooterDebrisConfig.fallbackSettleSpeed ** 2) {
+        item.fallbackVelocity = undefined;
+        item.fallbackAngularVelocity = undefined;
+      }
+    }, () => {
+      const camera = this.scene.activeCamera;
+      const visual = item.mesh;
+      if (!camera) return false;
+      if (visual instanceof BatchedDebrisCube) return camera.isInFrustum(visual.getBoundingInfo());
+      return visual.isEnabled() && visual.isVisible && camera.isInFrustum(visual);
+    }, !!item.aggregate, () => item.mesh.position.clone(), (point, scale) => {
+      const mesh = item.mesh;
+      mesh.position.copyFrom(point);
+      mesh.scaling.setAll(Math.max(0.001, scale));
+      if (mesh instanceof BatchedDebrisCube) mesh.computeWorldMatrix();
+    }, this.owner, () => item.mesh instanceof BatchedDebrisCube);
+  }
+}

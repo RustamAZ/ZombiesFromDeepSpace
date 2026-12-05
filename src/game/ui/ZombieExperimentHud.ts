@@ -1,9 +1,9 @@
 import { Engine, Scene } from '@babylonjs/core';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
-import type { Workshop } from '../shooter/Workshop';
+import type { ZombiePopulation } from '../scenes/workshop/ZombiePopulation';
 import {
   zombieVisualModeLabels, zombieVisualModes, type ZombieVisualMode
-} from '../entities/enemies/voxelZombie/ZombieVisualMode';
+} from '../entities/enemies/variants/voxelZombie/view/ZombieVisualMode';
 
 export class ZombieExperimentHud {
   private readonly root=document.createElement('section');
@@ -15,7 +15,8 @@ export class ZombieExperimentHud {
   private destructionEnabled:boolean;
   private elapsed=0;
 
-  constructor(private readonly engine:Engine,private readonly scene:Scene,private readonly workshop:Workshop,
+  constructor(private readonly engine:Engine,private readonly scene:Scene,private readonly zombies: Pick<ZombiePopulation, 'setZombieVisualMode' | 'setZombieDestructionEnabled'>,
+    private readonly counts: {readonly livingEnemyCount: number},
     initialMode:ZombieVisualMode,destructionEnabled:boolean) {
     this.modeValue=initialMode;
     this.destructionEnabled=destructionEnabled;
@@ -39,7 +40,7 @@ export class ZombieExperimentHud {
       `draw ${this.instrumentation.drawCallsCounter.current}`,
       `active ${this.scene.getActiveMeshes().length}`,
       `meshes ${this.scene.meshes.length}`,
-      `alive ${this.workshop.livingEnemyCount}`
+      `alive ${this.counts.livingEnemyCount}`
     ].join(' · ');
   }
 
@@ -55,12 +56,12 @@ export class ZombieExperimentHud {
       event.preventDefault();
       const index=(zombieVisualModes.indexOf(this.modeValue)+1)%zombieVisualModes.length;
       this.modeValue=zombieVisualModes[index];
-      this.workshop.setZombieVisualMode(this.modeValue);
+      this.zombies.setZombieVisualMode(this.modeValue);
       this.syncLabels();
     } else if(event.code==='F9') {
       event.preventDefault();
       this.destructionEnabled=!this.destructionEnabled;
-      this.workshop.setZombieDestructionEnabled(this.destructionEnabled);
+      this.zombies.setZombieDestructionEnabled(this.destructionEnabled);
       this.syncLabels();
     }
   };

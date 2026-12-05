@@ -1,8 +1,8 @@
 import type { Core } from '../entities/core/Core';
 import type { PlayerCharacter } from '../entities/player/PlayerCharacter';
-import type { PlayerProfile } from '../profile/PlayerProfile';
-import type { RunProfile } from '../profile/RunProfile';
-import type { EnemyWaveController } from '../waves/EnemyWaveController';
+import type { PlayerProfile } from '../data/profile/PlayerProfile';
+import type { RunProfile } from '../data/profile/RunProfile';
+import type { EnemyWaveController } from '../systems/waves/EnemyWaveController';
 import { texts } from './texts';
 import { levelTexts } from './levelTexts';
 import type { LevelScenario } from '../levels/scenarios/LevelScenario';

@@ -1,5 +1,5 @@
 import { Vector3 } from '@babylonjs/core';
-import type { DebrisArea } from '../voxel/VoxelDebrisController';
+import type { DebrisArea } from '../../systems/destruction/VoxelDebrisController';
 import { CleanupButtonVisual } from './CleanupButtonVisual';
 import { cleanupButtonConfig } from './config';
 
