@@ -14,7 +14,8 @@ import type { PathBuildQueue } from '../../../../systems/navigation/PathBuildQue
 import type { CrowdIndex } from '../../../../systems/navigation/CrowdIndex';
 import { VoxelDamageTarget } from '../../../../systems/destruction/VoxelDamageTarget';
 import { zombieConfig, type VoxelZombieConfig, zombieImportedVisualConfig as importedCfg } from './config';
-import { ZombieTargetPriority, type TargetContext } from './services/ZombieTargetPriority';
+import { ZombieTargetPriority } from './services/ZombieTargetPriority';
+import type { NavigationRoom, RoomPassages } from '../../../../levels/layout/RoomPassages';
 import { type ImportedZombieAsset, type ImportedZombieVisual, type ImportedZombieAnimationState } from './view/ImportedZombieAsset';
 import type { ZombieVisualMode } from './view/ZombieVisualMode';
 import type { FrameMetrics } from '../../../../systems/diagnostics/FrameMetrics';
@@ -26,7 +27,8 @@ export interface ZombieWorld {
   obstacleBreaker: ZombieObstacleBreaker;
   crowd: CrowdIndex;
   core: EnemyTarget;
-  getTargetContext(position: Vector3, player: EnemyTarget): TargetContext;
+  passages:RoomPassages;
+  turretsIn(room: string): ReadonlySet<EnemyTarget>;
   pathBuilds?: PathBuildQueue;
   profiler?: FrameMetrics;
 }
@@ -88,7 +90,7 @@ export class VoxelZombie extends Enemy {
     this.headPivot = new Vector3(-config.cell / 2, config.cell * config.headStartRow, -config.cell / 2);
     this.visualMode = visualMode;
     this.destructionEnabled = destructionEnabled;
-    this.priority = new ZombieTargetPriority(core);
+    this.priority = new ZombieTargetPriority(world.passages,world.turretsIn,core);
     const voxels: VoxVoxel[] = [];
     for (let x = 0; x < this.config.width; ++x) for (let y = 0; y < this.config.depth; ++y) for (let z = 0; z < this.config.height; ++z)
       voxels.push({ x, y, z, colorIndex: z < 3 ? 0 : z < this.config.headStartRow ? 1 : 2 });
@@ -103,7 +105,7 @@ export class VoxelZombie extends Enemy {
     this.importedModel?.setMirroredX(true);
     this.importedHitSelector = importedAsset ? new ZombieShellHitSelector({
       patchSize: importedCfg.hitPatchSize, depthLayers: importedCfg.hitDepthLayers,
-      voxelSize: importedCell, physicalDebris: importedCfg.physicalDebrisPerHit
+      voxelSize: importedCell
     }) : undefined;
     this.imported = importedAsset?.instantiate(scene, config);
     this.target = new VoxelDamageTarget(model, this.config.material, undefined, (_, normal, impact) => {
@@ -200,7 +202,7 @@ export class VoxelZombie extends Enemy {
     if (this.visualMode === 'imported-static') this.imported?.showStaticPose();
   }
 
-  update(dt: number, player: EnemyTarget, animate = true): void {
+  update(dt: number, player: EnemyTarget, animate = true, playerRoom?: NavigationRoom | null): void {
     if (this.state === 'dead') {
       const started = this.world.profiler?.stamp() ?? 0;
       this.updateDeath(dt, animate);
@@ -217,30 +219,34 @@ export class VoxelZombie extends Enemy {
     }
     const profiler = this.world.profiler;
     let started = profiler?.stamp() ?? 0;
-    this.priority.update(this.world.getTargetContext(this.ai.position, player));
-    const target = this.priority.resolve(Vector3.DistanceSquared(this.ai.position, player.feet));
-    if (profiler) profiler.addZombie('target', profiler.stamp() - started);
     const sightBefore = profiler?.zombieValue('sight') ?? 0;
-    const pathBefore = profiler?.zombieValue('pathBuild') ?? 0;
-    started = profiler?.stamp() ?? 0;
-    this.ai.update(dt, target, player, () => {
+    let visible:boolean|undefined;
+    const seesPlayer = () => {
+      if (visible!==undefined) return visible;
       const sightStarted = profiler?.stamp() ?? 0;
       if (this.poseSkipped && this.visualMode === 'procedural') this.syncFace(true, true, true, true);
       const eyes = this.visualMode === 'procedural' ? this.face.eyeOrigins() : undefined;
-      const visible = this.sight.canSee(this.ai.position, this.ai.yaw, player, eyes);
+      visible = this.sight.canSee(this.ai.position, this.ai.yaw, player, eyes);
       if (profiler) profiler.addZombie('sight', profiler.stamp() - sightStarted);
       return visible;
-    });
+    };
+    const localRoom = playerRoom === undefined ? this.world.passages.at(player.feet) : playerRoom ?? undefined;
+    const goal = this.priority.choose(this.ai.position, player, localRoom, this.ai.yaw, this.config.attackRange, seesPlayer);
+    if (profiler) profiler.addZombie('target',profiler.stamp()-started-(profiler.zombieValue('sight')-sightBefore));
+    const sightAfterChoice=profiler?.zombieValue('sight') ?? 0;
+    const pathBefore=profiler?.zombieValue('pathBuild') ?? 0;
+    started=profiler?.stamp() ?? 0;
+    this.ai.update(dt,goal?.target,player,seesPlayer,goal?.destination,goal?.scope);
     if (profiler) profiler.addZombie('controller', Math.max(0,
-      profiler.stamp() - started - (profiler.zombieValue('sight') - sightBefore) -
+      profiler.stamp() - started - (profiler.zombieValue('sight') - sightAfterChoice) -
       (profiler.zombieValue('pathBuild') - pathBefore)));
     started = profiler?.stamp() ?? 0;
     this.world.crowd.sync(this.ai.position, this.ai.assaultPosition);
     if (profiler) profiler.addZombie('crowd', profiler.stamp() - started);
     started = profiler?.stamp() ?? 0;
-    if (this.ai.playerBlocked && target !== player) this.priority.blockedBy(player);
     this.wallAttack.update(dt, this.ai);
-    this.sight.turn(dt, this.ai.position, this.ai.yaw, target, this.state === 'windup' || this.wallAttack.phase === 'windup');
+    if (goal) this.sight.turn(dt,this.ai.position,this.ai.yaw,goal.target ?? goal.destination,
+      this.state==='windup' || this.wallAttack.phase==='windup');
     if (profiler) profiler.addZombie('combat', profiler.stamp() - started);
     this.updateVisual(animate);
   }

@@ -1,49 +1,92 @@
 import { Vector3 } from '@babylonjs/core';
 import type { Graph, Link, NodeId } from 'ngraph.graph';
-import { nba } from 'ngraph.path';
+import { nba, type PathFinder } from 'ngraph.path';
+import { NavigationArea, type NavigationChanges } from './NavigationChanges';
+
+export interface NavigationEdge {
+  length: number;
+  blocked?: boolean;
+  blockedIgnoringDoors?: boolean;
+}
+
+/** A convex portion of the walkable map, shared by agents navigating the same room or tunnel. */
+export interface NavigationScope {
+  readonly id:string;
+  readonly tunnel?: boolean;
+  contains(point: Vector3):boolean;
+}
+
+interface GraphRoute {
+  points: readonly Vector3[];
+  area: NavigationArea;
+  revision: number;
+}
 
 export class NavigationRoutes {
-  private readonly edgeCache = new Map<string, boolean>();
-  private readonly routeCache = new Map<string, Vector3[]>();
+  private readonly routeCache = new Map<string, GraphRoute>();
   private static readonly routeCacheLimit = 256;
+  private readonly walk: PathFinder<Vector3>;
+  private readonly breach: PathFinder<Vector3>;
+  private searchArea = new NavigationArea();
+  private scope?: NavigationScope;
 
-  constructor(private readonly graph: Graph<Vector3, boolean>,
-    private readonly segmentPassable: (from: Vector3, to: Vector3, allowBreakable: boolean) => boolean) { }
+  constructor(private readonly graph: Graph<Vector3, NavigationEdge>, private readonly changes: NavigationChanges,
+    private readonly segmentPassable: (from: Vector3, to: Vector3, allowBreakable: boolean) => boolean) {
+    this.walk = this.createFinder(false);
+    this.breach = this.createFinder(true);
+  }
+
+  connect(from: NodeId, to: NodeId): void {
+    const length = Vector3.Distance(this.graph.getNode(from)!.data, this.graph.getNode(to)!.data);
+    this.graph.addLink(from, to, { length });
+  }
 
   clearPaths(): void { this.routeCache.clear(); }
 
-  invalidateEdge(id: Link<boolean>['id']): void {
-    this.edgeCache.delete('strict:' + String(id));
-    this.edgeCache.delete('breakable:' + String(id));
-  }
+  findGraphPath(start: string, end: string, allowBreakable: boolean, scope?:NavigationScope): GraphRoute {
+    const revision = this.changes.revision;
+    const key = (scope?.id ?? '') + (allowBreakable ? '|breakable:' : '|strict:') + start + '|' + end;
+    const cached = this.routeCache.get(key);
+    if (cached && this.changes.unchanged(cached.revision, cached.area)) {
+      cached.revision = revision;
+      return cached;
+    }
 
-  findGraphPath(start: string, end: string, allowBreakable: boolean): Vector3[] {
-    if (start === end) return [this.graph.getNode(start)!.data];
-    const cacheKey = (allowBreakable ? 'breakable:' : 'strict:') + start + '|' + end;
-    const cached = this.routeCache.get(cacheKey);
-    if (cached) return cached.slice();
-    const finder = nba(this.graph, {
-      distance: (a, b, link) => Vector3.Distance(a.data, b.data) +
-        (allowBreakable && this.isBlocked(a.data, b.data, link, false) ? 4 : 0),
-      heuristic: (a, b) => Vector3.Distance(a.data, b.data),
-      blocked: (a, b, link) => this.isBlocked(a.data, b.data, link, allowBreakable)
-    });
-    const result = finder.find(start, end);
-    const route = result[0]?.id === end && result[result.length - 1]?.id === start
-      ? result.slice().reverse().map(node => node.data) : [];
-    if (this.routeCache.size >= NavigationRoutes.routeCacheLimit)
+    const origin = this.graph.getNode(start)!;
+    this.scope = scope;
+    this.searchArea = NavigationArea.segment(origin.data, this.graph.getNode(end)!.data);
+    const finder = allowBreakable ? this.breach : this.walk;
+    const result = start === end ? [origin] : finder.find(start, end);
+    const points = result[0]?.id === end && result[result.length - 1]?.id === start
+      ? result.map(node => node.data).reverse() : [];
+    const route = { points, area: this.searchArea, revision };
+    if (!cached && this.routeCache.size >= NavigationRoutes.routeCacheLimit)
       this.routeCache.delete(this.routeCache.keys().next().value!);
-    this.routeCache.set(cacheKey, route);
-    return route.slice();
+    this.routeCache.set(key, route);
+    return route;
   }
 
-  private isBlocked(from: Vector3, to: Vector3, link: Link<boolean>, allowBreakable: boolean): boolean {
-    const id = (allowBreakable ? 'breakable:' : 'strict:') + String(link.id);
-    if (!this.edgeCache.has(id)) this.edgeCache.set(id, !this.segmentPassable(from, to, allowBreakable));
-    return this.edgeCache.get(id)!;
+  private createFinder(allowBreakable: boolean): PathFinder<Vector3> {
+    return nba(this.graph, {
+      distance: (a, b, link) => link.data.length + (allowBreakable && this.isBlocked(a.data, b.data, link, false) ? 4 : 0),
+      heuristic: (a, b) => Vector3.Distance(a.data, b.data),
+      blocked: (a, b, link) => {
+        if (this.scope && !this.scope.contains(b.data)) return true;
+        // Include rejected edges as well: opening one can make a failed search succeed.
+        this.searchArea.include(a.data);
+        this.searchArea.include(b.data);
+        return this.isBlocked(a.data, b.data, link, allowBreakable);
+      }
+    });
   }
 
-  closestReachablePath(start: string, target: Vector3, allowBreakable: boolean): Vector3[] {
+  private isBlocked(from: Vector3, to: Vector3, link: Link<NavigationEdge>, allowBreakable: boolean): boolean {
+    const edge = link.data;
+    if (allowBreakable) return edge.blockedIgnoringDoors ??= !this.segmentPassable(from, to, true);
+    return edge.blocked ??= !this.segmentPassable(from, to, false);
+  }
+
+  closestReachablePath(start: string, target: Vector3, allowBreakable: boolean, scope?:NavigationScope): Vector3[] {
     const queue: NodeId[] = [start];
     const parent = new Map<NodeId, NodeId | undefined>([[start, undefined]]);
     let best: NodeId = start;
@@ -58,7 +101,8 @@ export class NavigationRoutes {
         bestDistance = distance;
       }
       this.graph.forEachLinkedNode(current, (next, link) => {
-        if (parent.has(next.id) || this.isBlocked(currentNode.data, next.data, link, allowBreakable)) return;
+        if (parent.has(next.id) || (scope && !scope.contains(next.data)) ||
+          this.isBlocked(currentNode.data, next.data, link, allowBreakable)) return;
         parent.set(next.id, current);
         queue.push(next.id);
       });
@@ -69,5 +113,4 @@ export class NavigationRoutes {
     ids.reverse();
     return ids.map(id => this.graph.getNode(id)!.data);
   }
-
 }

@@ -8,16 +8,12 @@ export type ZombieShellHitConfig={
   patchSize:number;
   depthLayers:number;
   voxelSize:number;
-  physicalDebris:number;
 };
 
 export class ZombieShellHitSelector implements VoxelHitSelector {
-  readonly allDebrisVisible=true;
-  readonly physicalDebrisLimit:number;
   readonly confirmedHitSearchRadius:number;
 
   constructor(private readonly config:ZombieShellHitConfig) {
-    this.physicalDebrisLimit=config.physicalDebris;
     // The rendered GLB is skinned while the damage grid is sampled on impact.
     // Leave room for their different cell-center conventions and animated limbs.
     this.confirmedHitSearchRadius=config.voxelSize*7;

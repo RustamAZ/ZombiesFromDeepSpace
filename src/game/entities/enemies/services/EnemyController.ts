@@ -1,7 +1,9 @@
 import { Vector3 } from '@babylonjs/core';
 import { NavigationAgent } from '../../../systems/navigation/NavigationAgent';
 import { LocalCrowdFlow } from '../../../systems/navigation/LocalCrowdFlow';
+import { DoorwayTraffic } from '../../../systems/navigation/DoorwayTraffic';
 import type { PathBuildQueue } from '../../../systems/navigation/PathBuildQueue';
+import type { NavigationScope } from '../../../systems/navigation/NavigationRoutes';
 import type { CrowdIndex } from '../../../systems/navigation/CrowdIndex';
 import type { NavigationCell, NavigationGrid } from '../../../systems/navigation/NavigationGrid';
 import type { EnemyConfig, EnemyState, EnemyTarget } from '../Enemy';
@@ -16,7 +18,6 @@ export class EnemyController {
   private readonly separationDirection = new Vector3(Math.random()-0.5,0,Math.random()-0.5).normalize();
   private timer = 0;
   private hitSlowFor=0;
-  playerBlocked=false;
   private attackTarget?: EnemyTarget;
   private stalledFor=0;
   private readonly stallProbeInterval=0.30+Math.random()*0.12;
@@ -25,6 +26,7 @@ export class EnemyController {
   private assault?: {position:Vector3;cell:NavigationCell;goal:Vector3;revision:number};
   private assaultRetryIn=0;
   private readonly flow:LocalCrowdFlow;
+  private readonly traffic: DoorwayTraffic;
 
   constructor(home: Vector3, private readonly grid: NavigationGrid, private readonly cfg: EnemyConfig,
     private readonly crowd:CrowdIndex,
@@ -33,13 +35,15 @@ export class EnemyController {
     this.agent=new NavigationAgent(grid,builds,onPathBuild);
     this.assaultAgent=new NavigationAgent(grid,builds,onPathBuild);
     this.flow=new LocalCrowdFlow(grid,crowd,cfg.personalSpaceRadius*2-0.02);
+    this.traffic = new DoorwayTraffic(grid, crowd, cfg.wallBreakReach, cfg.thinkInterval);
   }
 
-  get assaultPosition(): Vector3|undefined { return this.assault?.position; }
+  get assaultPosition(): Vector3|undefined { return this.traffic.reservation ?? this.assault?.position; }
 
   get breachCell() {
     if (this.state!=='chase') return undefined;
-    return this.stuckDoor ?? (this.assault && this.assault.revision===this.grid.revision &&
+    if (this.traffic.reservation) return this.stuckDoor ?? this.traffic.cell;
+    return this.stuckDoor ?? (this.assault && this.grid.pathUnchanged(this.assault.revision,undefined,this.assault.cell) &&
       Vector3.DistanceSquared(this.position,this.assault.position)<0.25 ? this.assault.cell : undefined)
       ?? this.agent.readyToBreak;
   }
@@ -64,22 +68,24 @@ export class EnemyController {
     if(this.state!=='dead')this.applyKnockbackMotion(dt);
   }
 
-  update(dt: number, target: EnemyTarget, player:EnemyTarget,
-    canAttackPlayer:()=>boolean=()=>this.grid.passable(this.position,player.feet)): void {
+  update(dt: number, target: EnemyTarget|undefined, player:EnemyTarget,
+    canAttackPlayer:()=>boolean=()=>this.grid.passable(this.position,player.feet),
+    destination=target?.feet, scope?:NavigationScope): void {
     if (this.state==='dead') return;
+    if (!destination || !scope?.tunnel || this.state !== 'chase') this.traffic.release();
     const movementFactor=this.hitSlowFor>0 ? this.cfg.hitSlowFactor ?? 1 : 1;
     this.hitSlowFor=Math.max(0,this.hitSlowFor-dt);
     this.assaultRetryIn=Math.max(0,this.assaultRetryIn-dt);
     this.updateExternalMotion(dt);
     this.applyPersonalSpace(dt);
-    this.playerBlocked=this.applyPlayerSpace(player);
+    this.applyPlayerSpace(player);
     const inReach=(candidate: EnemyTarget) => candidate.isAlive &&
       Vector3.Distance(this.position,candidate.feet)<=this.cfg.attackRange &&
       (candidate===player ? canAttackPlayer() : this.grid.passable(this.position,candidate.feet));
     if (this.state==='windup') {
       this.timer-=dt;
       if (this.timer<=0) {
-        if (this.attackTarget && inReach(this.attackTarget)) this.attackTarget.takeDamage(this.cfg.damage);
+        if (target && this.attackTarget===target && inReach(target)) target.takeDamage(this.cfg.damage);
         this.state='recovery'; this.timer=this.cfg.recovery;
       }
       return;
@@ -89,14 +95,15 @@ export class EnemyController {
       if (this.timer>0) return;
       this.state='chase';
     }
-    if (!target.isAlive) { this.assault=undefined; return; }
-    if (this.assault && (this.assault.revision!==this.grid.revision ||
-        Vector3.DistanceSquared(this.assault.goal,target.feet)>1)) {
+    if (!destination || target?.isAlive===false) { this.assault=undefined; this.stuckDoor=undefined; return; }
+    if (this.assault && (!this.grid.pathUnchanged(this.assault.revision,undefined,this.assault.cell) ||
+        Vector3.DistanceSquared(this.assault.goal,destination)>1)) {
       this.assault=undefined;
       this.assaultAgent.invalidate();
     }
     this.stuckDoor=this.grid.breakableAt(this.position);
-    if (inReach(target)) {
+    if (target && inReach(target)) {
+      this.traffic.release();
       this.assault=undefined;
       this.stuckDoor=undefined;
       this.state='windup'; this.timer=this.cfg.windup; this.attackTarget=target;
@@ -110,17 +117,32 @@ export class EnemyController {
     const before=this.position.clone();
     this.flow.tick(dt);
     const speed=this.cfg.chaseSpeed*movementFactor;
+    if (scope?.tunnel) {
+      const wasReserved = this.traffic.reservation;
+      if (this.traffic.move(this.position, destination, scope, dt, speed, this.flow)) {
+        if (!wasReserved) {
+          this.agent.invalidate();
+          this.assaultAgent.invalidate();
+          this.assault = undefined;
+          this.stallAnchor = undefined;
+        }
+        this.applyPlayerSpace(player);
+        const dx = this.position.x - before.x, dz = this.position.z - before.z;
+        if (dx*dx + dz*dz > 1e-8) this.yaw = Math.atan2(dx, dz);
+        return;
+      }
+    }
     const activeAgent=this.assault ? this.assaultAgent : this.agent;
-    let movement=activeAgent.move(this.position,this.assault?.position ?? target.feet,speed,dt,!this.assault,this.flow.steer);
+    let movement=activeAgent.move(this.position,this.assault?.position ?? destination,speed,dt,!this.assault,this.flow.steer,scope);
     if ((movement==='blocked' || (movement==='waiting' && this.agent.plannedBreakTarget)) &&
-        !this.assault && this.assaultRetryIn===0 && this.startAssault(target.feet)) {
-      movement=this.assaultAgent.move(this.position,this.assault!.position,speed,dt,false,this.flow.steer);
+        !this.assault && this.assaultRetryIn===0 && this.startAssault(destination,scope)) {
+      movement=this.assaultAgent.move(this.position,this.assault!.position,speed,dt,false,this.flow.steer,scope);
     }
     if (this.assault && Vector3.DistanceSquared(this.position,this.assault.position)<0.25) {
       const center=this.assault.cell.min.add(this.assault.cell.max).scaleInPlace(0.5);
       this.stuckDoor=this.grid.breakableAhead(this.position,center,1.3);
     }
-    this.playerBlocked=this.applyPlayerSpace(player) || this.playerBlocked;
+    this.applyPlayerSpace(player);
     const delta=this.position.subtract(before);
     if (!this.stallAnchor || Vector3.DistanceSquared(this.position,this.stallAnchor)>0.12**2) {
       this.stallAnchor=this.position.clone();
@@ -128,7 +150,7 @@ export class EnemyController {
     } else this.stalledFor+=dt;
     if (this.stalledFor>=this.stallProbeInterval && !this.stuckDoor && movement!=='moving') {
       this.stalledFor=0;
-      const toward=activeAgent.waypoints[0] ?? target.feet;
+      const toward=activeAgent.waypoints[0] ?? destination;
       this.stuckDoor=this.grid.breakableAhead(this.position,toward,this.cfg.wallBreakReach);
       if (!this.stuckDoor && (this.assault || this.agent.plannedBreakTarget)) {
         this.stuckDoor=this.grid.breakableWithinReach(this.position,toward,this.cfg.wallBreakReach);
@@ -144,14 +166,14 @@ export class EnemyController {
     this.knockbackVelocity.scaleInPlace(Math.exp(-9*dt));
   }
 
-  private startAssault(goal:Vector3): boolean {
+  private startAssault(goal:Vector3,scope?:NavigationScope): boolean {
     this.assaultRetryIn=0.25;
     const spots=this.grid.doorAssaultSpots(this.position,goal,this.agent.plannedBreakTarget);
     const spacing=this.cfg.personalSpaceRadius*2+0.05;
     let spot:(typeof spots)[number]|undefined, best=Infinity;
     for(const candidate of spots) {
       const p=candidate.position,d=Vector3.DistanceSquared(this.position,p);
-      if(d>=best || !this.grid.passable(this.position,p))continue;
+      if(d>=best || (scope && !scope.contains(p)) || !this.grid.passable(this.position,p))continue;
       const occupied=(other:Vector3)=>Vector3.DistanceSquared(p,other)<spacing*spacing;
       if(this.crowd.some(this.position,p,p,spacing,occupied) ||
          this.crowd.some(this.position,p,p,spacing,occupied,true))continue;
@@ -184,17 +206,16 @@ export class EnemyController {
     if (this.grid.passable(this.position,next)) this.position.copyFrom(next);
   }
 
-  private applyPlayerSpace(player:EnemyTarget):boolean {
-    if (!player.isAlive) return false;
+  private applyPlayerSpace(player:EnemyTarget):void {
+    if (!player.isAlive) return;
     const delta=this.position.subtract(player.feet);
     delta.y=0;
     const minimumDistance=this.cfg.personalSpaceRadius+player.visibilityRadius;
     const distance=delta.length();
-    if (distance>=minimumDistance) return false;
+    if (distance>=minimumDistance) return;
     if (distance<0.0001) delta.copyFrom(this.separationDirection);
     else delta.scaleInPlace(1/distance);
     const next=this.position.add(delta.scale(minimumDistance-distance+0.01));
     if (this.grid.passable(this.position,next)) this.position.copyFrom(next);
-    return true;
   }
 }

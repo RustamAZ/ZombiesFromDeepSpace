@@ -33,10 +33,10 @@ visit(path.resolve('src/main.ts'), []);
 for (const file of modules) {
   if (!visited.has(file)) errors.push('Unreachable from src/main.ts: ' + label(file));
 }
-for (const name of ['AGENTS.md', 'TASKS.md']) {
+for (const name of ['AGENTS.md', 'TASKS.md', 'docs/performance/README.md']) {
   const guide = readFileSync(name, 'utf8');
-  for (const [, target] of guide.matchAll(/\]\(((?:src|public|scripts|art|tools)\/[^)#]+)\)/g)) {
-    if (!existsSync(target)) errors.push('Missing ' + name + ' target: ' + target);
+  for (const [, target] of guide.matchAll(/\]\(((?![a-z]+:|#)[^()#\s]+)\)/g)) {
+    if (!existsSync(path.resolve(path.dirname(name), target))) errors.push('Missing ' + name + ' target: ' + target);
   }
 }
 if (errors.length) {

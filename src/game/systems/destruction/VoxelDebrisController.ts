@@ -1,4 +1,5 @@
 import { Vector3 } from '@babylonjs/core';
+import { shooterDebrisConfig } from './destructionConfig';
 
 type VacuumData = {
   start: Vector3;
@@ -14,7 +15,7 @@ const inArea=(p:Vector3,b:DebrisArea)=>p.x>=b.min.x && p.x<=b.max.x && p.z>=b.mi
 
 type DebrisEntry = {
     evict:()=>void;
-    deactivatePhysics:()=>void;
+    deactivatePhysics:(settled?:boolean)=>void;
     updateFallback:(dt:number)=>void;
     isVisible:()=>boolean;
     physical:boolean;
@@ -23,6 +24,8 @@ type DebrisEntry = {
     vacuum?:VacuumData;
     owner?:object;
     isBatched?:()=>boolean;
+    isSettled?:()=>boolean;
+    section:boolean;
   };
 
 export type DebrisStats = {
@@ -36,29 +39,70 @@ export type DebrisStats = {
 
 export class VoxelDebrisController {
   private readonly queue:DebrisEntry[]=[];
+  private readonly physicalEntries = new Set<DebrisEntry>();
+  private readonly ownerCounts = new Map<object, number>();
+  private readonly ownerCleanup = new Map<object, () => void>();
+  private settleCheckIn = 0;
+  private sections = 0;
 
   constructor(private readonly capacity: number,
-    private readonly physicalCapacity = capacity) {}
+    private readonly physicalCapacity = capacity, private readonly sectionCapacity = capacity) {}
 
-  register(evict: () => void, deactivatePhysics: () => void,
+  register(evict: () => void, deactivatePhysics: (settled?:boolean) => void,
     updateFallback: (dt: number) => void, isVisible: () => boolean, physical = true,
     position?:()=>Vector3, move?:(point:Vector3, scale:number)=>void, owner?:object,
-    isBatched?:()=>boolean): void {
-    this.queue.push({evict,deactivatePhysics,updateFallback,isVisible,physical,position,move,owner,isBatched});
-    // Cosmetic chips use no body slot. Cull overflow once in update, not per blast victim.
-    if (!physical) return;
-    this.trimPhysicsOverflow();
-    this.trimInvisibleOverflow();
+    isBatched?:()=>boolean, options?:{section:boolean; isSettled?:()=>boolean}): void {
+    const entry = {evict,deactivatePhysics,updateFallback,isVisible,physical,position,move,owner,isBatched,
+      section:options?.section ?? false, isSettled:options?.isSettled};
+    if (entry.section) ++this.sections;
+    this.queue.push(entry);
+    if (owner) this.ownerCounts.set(owner,(this.ownerCounts.get(owner) ?? 0)+1);
+    if (physical) this.physicalEntries.add(entry);
+    if (this.physicalEntries.size > this.physicalCapacity)
+      this.releasePhysics(this.physicalEntries.values().next().value!);
   }
 
-  hasOwner(owner:object):boolean { return this.queue.some(entry=>entry.owner===owner); }
+  hasOwner(owner:object):boolean { return this.ownerCounts.has(owner); }
+
+  whenOwnerCleared(owner:object, cleanup:()=>void):void {
+    if (this.hasOwner(owner)) this.ownerCleanup.set(owner,cleanup);
+    else cleanup();
+  }
+
+  private releasePhysics(entry:DebrisEntry, settled=false):void {
+    if (!this.physicalEntries.delete(entry)) return;
+    entry.deactivatePhysics(settled);
+    entry.physical=false;
+  }
+
+  private remove(entry:DebrisEntry):void {
+    this.physicalEntries.delete(entry);
+    if (entry.section) --this.sections;
+    entry.evict();
+    if (!entry.owner) return;
+    const remaining = this.ownerCounts.get(entry.owner)! - 1;
+    if (remaining) this.ownerCounts.set(entry.owner,remaining);
+    else {
+      this.ownerCounts.delete(entry.owner);
+      this.ownerCleanup.get(entry.owner)?.();
+      this.ownerCleanup.delete(entry.owner);
+    }
+  }
+
+  clear():void {
+    for (const entry of this.queue) {
+      entry.vacuum?.cancelled?.();
+      this.remove(entry);
+    }
+    this.queue.length=0;
+  }
 
   evictOwner(owner:object): void {
     for (let i=this.queue.length-1;i>=0;--i) {
       if (this.queue[i].owner!==owner) continue;
       const entry=this.queue.splice(i,1)[0];
       entry.vacuum?.cancelled?.();
-      entry.evict();
+      this.remove(entry);
     }
   }
 
@@ -72,6 +116,7 @@ export class VoxelDebrisController {
   }
 
   get count():number { return this.queue.length; }
+  get freePhysicsSlots():number { return Math.max(0,this.physicalCapacity-this.physicalEntries.size); }
 
   // Read only for the debug HUD. Sample sparingly: frustum checks cost more than the counters.
   getStats():DebrisStats {
@@ -97,11 +142,16 @@ export class VoxelDebrisController {
         const shrink=Math.max(0,1-Math.max(0,eased-0.88)/0.12);
         entry.move?.(Vector3.Lerp(suction.start,suction.destination,eased),shrink);
         if (t>=1) {
-          this.queue.splice(i,1); entry.evict(); suction.collected?.();
+          this.queue.splice(i,1); this.remove(entry); suction.collected?.();
         }
       } else if (!entry.physical) entry.updateFallback(dt);
     }
-    this.trimPhysicsOverflow();
+    this.settleCheckIn -= dt;
+    if (this.settleCheckIn <= 0) {
+      this.settleCheckIn = shooterDebrisConfig.settleProbeSeconds;
+      for (const entry of this.physicalEntries)
+        if (entry.isSettled?.()) this.releasePhysics(entry,true);
+    }
     this.trimInvisibleOverflow();
   }
 
@@ -110,7 +160,7 @@ export class VoxelDebrisController {
     for (const entry of this.queue) {
       const point=entry.position?.();
       if (!point || entry.vacuum || !inArea(point,bounds)) continue;
-      if (entry.physical) { entry.deactivatePhysics(); entry.physical=false; }
+      if (entry.physical) this.releasePhysics(entry);
       entry.vacuum={start:point,destination:destination.clone(),elapsed:0,duration};
       ++count;
     }
@@ -142,7 +192,7 @@ export class VoxelDebrisController {
       const start=point.clone();
       if(entry.physical) {
         const conversionStarted=onConversion ? performance.now() : 0;
-        entry.deactivatePhysics(); entry.physical=false;
+        this.releasePhysics(entry);
         onConversion?.(performance.now()-conversionStarted);
       }
       entry.vacuum={
@@ -170,24 +220,18 @@ export class VoxelDebrisController {
       if(entry.vacuum?.collector===collector) entry.vacuum.destination.copyFrom(destination);
   }
 
-  private trimPhysicsOverflow(): void {
-    let physicalCount=this.queue.reduce((count,entry)=>count+Number(entry.physical),0);
-    while (physicalCount>this.physicalCapacity) {
-      const oldest=this.queue.find(entry=>entry.physical && !entry.vacuum);
-      if (!oldest) return;
-      oldest.deactivatePhysics();
-      oldest.physical=false;
-      --physicalCount;
-    }
-  }
-
   private trimInvisibleOverflow(): void {
-    while (this.queue.length>this.capacity) {
-      // A fragment travelling to a vacuum is reserved gameplay state. Let it finish instead of
-      // silently evicting it and leaving the vacuum's concurrent-pull slot occupied forever.
-      const index=this.queue.findIndex(entry=>!entry.vacuum && !entry.isVisible());
-      if (index<0) return;
-      this.queue.splice(index,1)[0].evict();
+    let chipsOver=this.queue.length-this.sections-this.capacity;
+    let sectionsOver=this.sections-this.sectionCapacity;
+    if (chipsOver<=0 && sectionsOver<=0) return;
+    let kept=0;
+    for (const entry of this.queue) {
+      if ((entry.section ? sectionsOver : chipsOver)>0 && !entry.vacuum && !entry.isVisible()) {
+        this.remove(entry);
+        if (entry.section) --sectionsOver;
+        else --chipsOver;
+      } else this.queue[kept++]=entry;
     }
+    this.queue.length=kept;
   }
 }

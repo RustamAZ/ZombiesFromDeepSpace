@@ -5,7 +5,6 @@ import { PathBuildQueue } from '../../systems/navigation/PathBuildQueue';
 import { CrowdIndex } from '../../systems/navigation/CrowdIndex';
 import { VoxelZombie, type ZombieWorld } from '../../entities/enemies/variants/voxelZombie/VoxelZombie';
 import { ZombieAnimationVisibility } from '../../entities/enemies/variants/voxelZombie/view/ZombieAnimationVisibility';
-import type { TargetContext } from '../../entities/enemies/variants/voxelZombie/services/ZombieTargetPriority';
 import { zombieConfig } from '../../entities/enemies/variants/voxelZombie/config';
 import type { ImportedZombieAsset } from '../../entities/enemies/variants/voxelZombie/view/ImportedZombieAsset';
 import type { ZombieVisualMode } from '../../entities/enemies/variants/voxelZombie/view/ZombieVisualMode';
@@ -13,6 +12,7 @@ import type { Enemy, EnemyTarget } from '../../entities/enemies/Enemy';
 import { cellSpacing, halfRoom, type Room } from '../../levels/layout/workshopLayout';
 import { CleanupButton } from '../../entities/cleanup/CleanupButton';
 import { RoomLayout } from '../../levels/layout/RoomLayout';
+import { RoomPassages } from '../../levels/layout/RoomPassages';
 import { WorldDamageTargets } from '../../systems/destruction/WorldDamageTargets';
 import { TurretDeployment } from './TurretDeployment';
 import type { ZombieObstacleBreaker } from '../../entities/enemies/variants/voxelZombie/services/ZombieWallAttack';
@@ -32,7 +32,6 @@ export class ZombiePopulation {
   private zombieVisualMode: ZombieVisualMode;
   private zombieDestructionEnabled: boolean;
   private readonly animationVisibility = new ZombieAnimationVisibility();
-  private readonly accessibility = new Map<string, { revision: number; reachable: boolean }>();
   private readonly pathBuilds?: PathBuildQueue;
 
   constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
@@ -49,7 +48,8 @@ export class ZombiePopulation {
       this.pathBuilds = new PathBuildQueue(level.maxPathBuildsPerFrame);
     this.world = {
       grid, debris, obstacleBreaker, core: coreTarget, crowd: new CrowdIndex(),
-      getTargetContext: (position, player) => this.targetContext(position, player),
+      passages: new RoomPassages(layout, 'core', grid.radius),
+      turretsIn: id => this.defenses.inRoom(id),
       pathBuilds: this.pathBuilds, profiler
     };
     this.spawnRooms = (level.spawnRoomIds ?? ['spawn']).map(id => {
@@ -84,7 +84,7 @@ export class ZombiePopulation {
       stationary, onDefeated: stationary ? () => { } : this.reward
     }, zombieConfig);
     (stationary ? this.mannequins : this.enemies).push(zombie);
-    this.damage.registerActor(zombie, zombie.getDamageMeshes(), stationary);
+    this.damage.registerActor(zombie, zombie.getDamageMeshes());
     return zombie;
   }
 
@@ -112,25 +112,6 @@ export class ZombiePopulation {
       }
     return new Vector3(centerX, 0, centerZ);
   }
-  private targetContext(position: Vector3, player: EnemyTarget): TargetContext {
-    const roomId = this.layout.containingRoom(position);
-    const reachable = (to: Vector3) => {
-      const key = [Math.round(position.x), Math.round(position.z), Math.round(to.x), Math.round(to.z)].join(':');
-      const old = this.accessibility.get(key);
-      if (old?.revision === this.grid.revision) return old.reachable;
-      let result = this.grid.passable(position, to);
-      if (!result) {
-        // The zombie's persistent position object is its FIFO identity, even as it moves.
-        if (this.pathBuilds && !this.pathBuilds.tryAcquire(position)) return undefined;
-        const path = this.grid.path(position, to, false).points;
-        result = !!path.length && Vector3.DistanceSquared(path[path.length - 1], to) < 0.25;
-      }
-      if (this.accessibility.size > 1024) this.accessibility.clear();
-      this.accessibility.set(key, { revision: this.grid.revision, reachable: result }); return result;
-    };
-    return { roomId, player, position, turrets: roomId ? this.defenses.inRoom(roomId) : [], canReach: reachable };
-  }
-
   update(dt: number, player: EnemyTarget, timeSeconds: number): void {
     this.updateEnemyActors(dt, player, timeSeconds);
     this.updateMannequins(dt);
@@ -145,13 +126,14 @@ export class ZombiePopulation {
       this.profiler.add('zombieLogic', elapsed);
       this.profiler.addZombie('visibility', elapsed);
     }
+    const playerRoom = this.world.passages.at(player.feet) ?? null;
     for (const enemy of this.enemies) {
       if (enemy.deathComplete) continue;
       const animate = this.animationVisibility.shouldAnimate(enemy);
       this.profiler?.noteZombieUpdate(animate);
       const visualBefore = this.profiler?.value('zombieVisual') ?? 0;
       started = this.profiler?.stamp() ?? 0;
-      enemy.update(dt, player, animate);
+      enemy.update(dt, player, animate, playerRoom);
       if (this.profiler) this.profiler.add('zombieLogic',
         this.profiler.stamp() - started - (this.profiler.value('zombieVisual') - visualBefore));
     }

@@ -7,7 +7,7 @@ import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugi
 import { SolidParticleSystem } from '@babylonjs/core/Particles/solidParticleSystem';
 import type { SolidParticle } from '@babylonjs/core/Particles/solidParticle';
 import { VoxelDebrisController } from './VoxelDebrisController';
-import { type BatchedDebrisCube, DebrisCubeBatch } from './DebrisCubeBatch';
+import { DebrisCubeBatch } from './DebrisCubeBatch';
 import { findUnsupportedGroups, fractureConnectedGroup } from './VoxelStructure';
 import { createVoxelSolidBody } from './VoxelSolidBody';
 import { buildPosedVoxelFragment, buildRigidVoxelFragment } from './RigidVoxelFragment';
@@ -69,7 +69,7 @@ export class VoxelModel {
   private gridSizeZ = 1;
   private gridOrigin = Vector3.Zero();
   private floorAnchors?: VoxelPiece[];
-  private blastShell?: VoxelPiece[];
+  private chipRemainder = 0;
   private solidBody?: ReturnType<typeof createVoxelSolidBody>;
   private hasLocalDeformation = false;
   private mirroredX = false;
@@ -141,49 +141,20 @@ export class VoxelModel {
   enableCoreSupport(isCore: (depth: number) => boolean): void {
     this.mobile = true;
     this.floorAnchors = [];
-    this.blastShell = [];
     for (const piece of this.pieces) {
-      (isCore(piece.depth01) ? this.floorAnchors : this.blastShell).push(piece);
+      if (isCore(piece.depth01)) this.floorAnchors.push(piece);
     }
   }
 
   enableExplicitCoreSupport(isCore: (colorIndex:number) => boolean): void {
     this.mobile=true;
     this.floorAnchors=[];
-    this.blastShell=[];
     for(const piece of this.pieces) {
       const core=isCore(piece.colorIndex);
       piece.depth01=core ? 1 : 0;
       piece.indestructible=core;
-      (core ? this.floorAnchors : this.blastShell).push(piece);
+      if (core) this.floorAnchors.push(piece);
     }
-  }
-
-  chipBlastShell(center: Vector3, radius: number, normal: Vector3): void {
-    if (!this.blastShell || !this.activePieceCount) return;
-    const local=this.getLocalPosition(center);
-    let nearest:VoxelPiece|undefined;
-    let best=radius*radius;
-    for (const piece of this.blastShell) {
-      if (!piece.isActive) continue;
-      const distance=Vector3.DistanceSquared(local,piece.localPosition);
-      if (distance<=best) { best=distance; nearest=piece; }
-    }
-    if (!nearest) return;
-    const position=this.getWorldPosition(nearest.localPosition);
-    this.applyDamagePlan({removedVoxelIds:[nearest.id],debrisEntries:[]});
-    const color=this.palette[nearest.colorIndex] ?? Color3.White();
-    let visual: Mesh | BatchedDebrisCube;
-    if (this.scene.getEngine().getCaps().instancedArrays) {
-      visual=DebrisCubeBatch.forScene(this.scene).add(position,this.voxelSize,color);
-    } else {
-      visual=MeshBuilder.CreateBox('blast-chip',{size:this.voxelSize},this.scene);
-      visual.position.copyFrom(position);
-      visual.material=this.getMaterial(nearest.colorIndex,this.palette);
-    }
-    const velocity=normal.scale(-shooterDebrisConfig.blastChipSpeed);
-    velocity.y+=shooterDebrisConfig.blastChipLift;
-    this.fragments.register(visual,0,velocity,Vector3.Zero());
   }
 
   setPose(feet: Vector3, yaw: number, tilt=this.root.rotation.x): void {
@@ -292,7 +263,15 @@ export class VoxelModel {
 
   disposeAll(): void {
     this.debrisController.evictOwner(this);
+    this.leaveLooseDebris();
+  }
+
+  leaveLooseDebris(): void {
     this.disposeIntact();
+    this.debrisController.whenOwnerCleared(this,() => this.disposeMaterials());
+  }
+
+  private disposeMaterials(): void {
     for(const material of this.materials.values())material.dispose();
     this.materials.clear();
   }
@@ -314,7 +293,7 @@ export class VoxelModel {
       const side=isUpper?1:-1, mass=part.length*0.01;
       const speed=side*shooterDebrisConfig.detachedSplitSpeed;
       const velocity=new Vector3(speed*Math.cos(this.rotationY),shooterDebrisConfig.detachedLiftSpeed,-speed*Math.sin(this.rotationY));
-      this.fragments.register(mesh,mass,velocity,new Vector3(0,side*shooterDebrisConfig.detachedSpinSpeed,side*0.35),
+      this.fragments.register(mesh,'section',mass,velocity,new Vector3(0,side*shooterDebrisConfig.detachedSpinSpeed,side*0.35),
         !isUpper || !lower.length ? ()=>new PhysicsAggregate(mesh,PhysicsShapeType.BOX,{mass,friction:0.5,restitution:0},this.scene) : undefined);
     }
     this.activePieceCount=0;
@@ -346,7 +325,7 @@ export class VoxelModel {
       const local=segment.impulse;
       const velocity=new Vector3(local.x*cos+local.z*sin,local.y,-local.x*sin+local.z*cos);
       const mass=Math.max(0.02,pieces.length*0.01);
-      this.fragments.register(mesh,mass,velocity,
+      this.fragments.register(mesh,'section',mass,velocity,
         new Vector3((Math.random()-0.5)*1.8,(Math.random()-0.5)*2.4,(Math.random()-0.5)*1.8),
         ()=>new PhysicsAggregate(mesh,PhysicsShapeType.BOX,{mass,friction:0.5,restitution:0.08},this.scene));
     }
@@ -568,8 +547,7 @@ export class VoxelModel {
       });
       this.spawnFractureDebris(detached.fractureCells,center);
     }
-    this.spawnDebrisPieces(damagePieces,damagePlan.allDebrisVisible,
-      damagePlan.physicalDebrisLimit);
+    this.spawnDebrisPieces(damagePieces);
 
     if (this.activePieceCount === 0) {
       this.disposeIntactMeshes();
@@ -687,41 +665,34 @@ export class VoxelModel {
     assignLayerDepths(this.pieces, this.voxelSize, this.localMin, this.localMax);
   }
 
-  private spawnDebrisPieces(damagePieces: Array<{ piece: VoxelPiece; damage: VoxelDamageEntry }>,
-    allVisible=false,physicalLimit:number=shooterDebrisConfig.maxBodiesPerImpact): void {
-    if (damagePieces.length === 0) {
+  private spawnDebrisPieces(entries: Array<{ piece: VoxelPiece; damage: VoxelDamageEntry }>): void {
+    // Carry the fractional chip between impacts so single-voxel hits also average one in two.
+    const quota = entries.length * shooterDebrisConfig.visibleChipFraction + this.chipRemainder;
+    this.chipRemainder = quota % 1;
+    const visible = Math.min(Math.floor(quota), shooterDebrisConfig.maxLooseChipsPerImpact);
+    const physical = Math.min(visible, shooterDebrisConfig.physicalChipsPerImpact, this.debrisController.freePhysicsSlots);
+    for (let i = 0; i < visible; ++i) {
+      const { piece, damage } = entries[Math.floor((i + 0.5) * entries.length / visible)];
+      const body = Math.floor((i + 1) * physical / visible) > Math.floor(i * physical / visible);
+      this.spawnLooseCube(piece, damage.linearVelocity, damage.angularVelocity, body);
+    }
+  }
+
+  private spawnLooseCube(piece: VoxelPiece, velocity: Vector3, spin: Vector3, physical: boolean): void {
+    const position = this.getWorldPosition(piece.localPosition);
+    const color = this.palette[piece.colorIndex] ?? Color3.White();
+    if (!physical && this.scene.getEngine().getCaps().instancedArrays) {
+      const cube = DebrisCubeBatch.forScene(this.scene).add(position,this.voxelSize,color);
+      this.fragments.register(cube,'chip',0,velocity,spin);
       return;
     }
-
-    const count=Math.min(damagePieces.length,physicalLimit,shooterDebrisConfig.maxBodiesPerImpact);
-    const physicalIndices=new Set(Array.from({length:count},(_,index)=>
-      Math.min(damagePieces.length-1,Math.floor((index+0.5)*damagePieces.length/count))));
-    const visible=allVisible ? damagePieces : [...physicalIndices].map(index=>damagePieces[index]);
-    for (const entry of visible) {
-      const {piece,damage}=entry;
-      const index=damagePieces.indexOf(entry);
-      const physical=physicalIndices.has(index);
-      const worldPosition = this.getWorldPosition(piece.localPosition);
-      if(!physical) {
-        const color=this.palette[piece.colorIndex] ?? Color3.White();
-        const cube=DebrisCubeBatch.forScene(this.scene).add(worldPosition,this.voxelSize,color);
-        this.fragments.register(cube,0,damage.linearVelocity,damage.angularVelocity);
-        continue;
-      }
-      const cube = MeshBuilder.CreateBox('voxel-debris', { size: this.voxelSize }, this.scene);
-
-      cube.position.copyFrom(worldPosition);
-      cube.material = this.getMaterial(piece.colorIndex, this.palette);
-      cube.checkCollisions = false;
-
-      this.fragments.register(cube, 0.01, damage.linearVelocity, damage.angularVelocity,
-        () => new PhysicsAggregate(cube, PhysicsShapeType.BOX, {
-        mass: 0.01,
-        friction: 0.45,
-        restitution: 0,
-        extents: new Vector3(this.voxelSize, this.voxelSize, this.voxelSize)
-      }, this.scene), this.palette[piece.colorIndex] ?? Color3.White());
-    }
+    const cube = MeshBuilder.CreateBox('voxel-debris', {size:this.voxelSize}, this.scene);
+    cube.position.copyFrom(position);
+    cube.material = this.getMaterial(piece.colorIndex,this.palette);
+    const mass = 0.01;
+    this.fragments.register(cube,'chip',mass,velocity,spin,physical
+      ? () => new PhysicsAggregate(cube,PhysicsShapeType.BOX,{mass,friction:0.45,restitution:0},this.scene)
+      : undefined,color);
   }
 
   private groupOrigin(pieces: readonly VoxelPiece[]): Vector3 {
@@ -761,7 +732,7 @@ export class VoxelModel {
     ).scaleInPlace(shooterDebrisConfig.detachedSplitSpeed);
     velocity.y=shooterDebrisConfig.detachedLiftSpeed;
     const spin=new Vector3(0,side*shooterDebrisConfig.detachedSpinSpeed,side*0.35);
-    this.fragments.register(mesh, pieces.length * 0.01, velocity, spin,
+    this.fragments.register(mesh, 'section', pieces.length * 0.01, velocity, spin,
       physical ? () => createVoxelSolidBody(mesh, pieces, this.voxelSize, origin, pieces.length * 0.01) : undefined);
   }
 
@@ -770,9 +741,6 @@ export class VoxelModel {
     const count=Math.min(pieces.length,shooterDebrisConfig.detachedFractureDebrisCount);
     for (let index=0;index<count;++index) {
       const piece=pieces[Math.min(pieces.length-1,Math.floor((index+0.5)*pieces.length/count))];
-      const cube=MeshBuilder.CreateBox('fracture-debris',{size:this.voxelSize},this.scene);
-      cube.position.copyFrom(this.getWorldPosition(piece.localPosition));
-      cube.material=this.getMaterial(piece.colorIndex,this.palette);
       const localDirection=piece.localPosition.subtract(center);
       if (localDirection.lengthSquared()<0.0001) localDirection.set(Math.random()-0.5,0,Math.random()-0.5);
       localDirection.y=0;
@@ -786,10 +754,7 @@ export class VoxelModel {
       velocity.y=shooterDebrisConfig.detachedLiftSpeed;
       const spin=new Vector3(Math.random()-0.5,Math.random()-0.5,Math.random()-0.5)
         .scaleInPlace(shooterDebrisConfig.detachedFractureSpin);
-      this.fragments.register(cube,0.01,velocity,spin,()=>new PhysicsAggregate(cube,PhysicsShapeType.BOX,{
-        mass:0.01,friction:0.45,restitution:0,
-        extents:new Vector3(this.voxelSize,this.voxelSize,this.voxelSize)
-      },this.scene),this.palette[piece.colorIndex] ?? Color3.White());
+      this.spawnLooseCube(piece,velocity,spin,this.debrisController.freePhysicsSlots > 0);
     }
   }
 

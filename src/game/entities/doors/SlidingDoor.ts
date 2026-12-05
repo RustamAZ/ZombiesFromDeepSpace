@@ -4,6 +4,7 @@ import type { VoxelDebrisController } from '../../systems/destruction/VoxelDebri
 import { SlidingDoorVisual } from './SlidingDoorVisual';
 import { slidingDoorConfig } from './config';
 import type { SlidingDoorConfig } from './config';
+import type { DoorPassage } from './services/DoorPassage';
 
 export type SlidingDoorState = 'closed' | 'opening' | 'open' | 'closing';
 
@@ -21,8 +22,9 @@ export class SlidingDoor {
     private readonly center: Vector3,
     readonly yaw: number,
     readonly width: number,
-    private readonly onClosed: (target: VoxelDamageTarget, initial: boolean) => void,
-    private readonly onOpened: (target: VoxelDamageTarget) => void,
+    readonly passage: DoorPassage,
+    private readonly onClosed: (door: SlidingDoor) => void,
+    private readonly onOpened: (door: SlidingDoor) => void,
     readonly config:SlidingDoorConfig = slidingDoorConfig
   ) {
     this.visual = new SlidingDoorVisual(scene, debris, center, yaw, width, config.panelHeight, config.voxelLayers, config.voxelSize);
@@ -31,7 +33,6 @@ export class SlidingDoor {
       new VoxelDamageTarget(this.visual.right, 'soft', 0)
     ];
     this.initialCells=this.targets.reduce((total,target)=>total+target.model.remainingCells,0);
-    for (const target of this.targets) this.onClosed(target, true);
   }
 
   get state(): SlidingDoorState { return this.stateValue; }
@@ -82,7 +83,7 @@ export class SlidingDoor {
       this.slideProgress = Math.max(0, this.slideProgress - dt / this.config.slideDurationSeconds);
       this.visual.setOffset(this.slideProgress * this.config.slideDistance);
       if (this.slideProgress === 0) {
-        for (const target of this.targets) this.onClosed(target, false);
+        this.onClosed(this);
         this.stateValue = 'closed';
       }
     }
@@ -94,7 +95,7 @@ export class SlidingDoor {
       this.closeIn = this.config.autoCloseSeconds;
       return;
     }
-    for (const target of this.targets) this.onOpened(target);
+    if (this.stateValue === 'closed') this.onOpened(this);
     this.stateValue = 'opening';
   }
 

@@ -11,7 +11,7 @@ export const zombieImportedVisualConfig = {
   walkClip:'Run', sourceHeight:19, coreColorIndices:[9,10] as readonly number[],
   glbFacingYaw:0, voxFacingYaw:Math.PI,
   deathFragmentSpeed:1.35, deathFragmentLift:0.8,
-  hitPatchSize:5, hitDepthLayers:1, physicalDebrisPerHit:10
+  hitPatchSize:5, hitDepthLayers:1
 } as const;
 
 export type VoxelZombieConfig = Readonly<EnemyConfig & {width:number; depth:number; height:number; cell:number;

@@ -10,25 +10,21 @@ interface BlastActor {
 
 export class WorldDamageTargets {
   private readonly targets = new Set<VoxelDamageTarget>();
-  private readonly changed = new Map<VoxelDamageTarget, () => void>();
   private readonly enemies = new Set<BlastActor>();
   private readonly enemyTargets = new Set<VoxelDamageTarget>();
   private readonly enemyMeshOwners = new WeakMap<AbstractMesh, VoxelDamageTarget>();
 
-  registerDoor(target: VoxelDamageTarget, onDamage: () => void): void {
+  registerDoor(target: VoxelDamageTarget): void {
     this.targets.add(target);
-    this.changed.set(target, onDamage);
   }
 
   removeDoor(target: VoxelDamageTarget): void {
     this.targets.delete(target);
-    this.changed.delete(target);
   }
 
-  registerActor(actor: BlastActor, meshes: readonly AbstractMesh[], stationary: boolean): void {
+  registerActor(actor: BlastActor, meshes: readonly AbstractMesh[]): void {
     this.targets.add(actor.target);
     for (const mesh of meshes) this.enemyMeshOwners.set(mesh, actor.target);
-    if (stationary) return;
     this.enemies.add(actor);
     this.enemyTargets.add(actor.target);
   }
@@ -63,7 +59,6 @@ export class WorldDamageTargets {
       if (!confirmed && !target.mayIntersectSphere(point, impact.impactRadius)) continue;
       if (!(confirmed ? target.hitConfirmed(point, normal, impact) : target.hit(point, normal, impact))) continue;
       affected = true;
-      this.changed.get(target)?.();
     }
     return affected;
   }
@@ -74,8 +69,12 @@ export class WorldDamageTargets {
     const aim = Vector3.Zero();
     for (const enemy of this.enemies) {
       if (enemy.state === 'dead') continue;
+      if (enemy.target === directTarget) {
+        targets.push({ hit: impact => enemy.target.hitConfirmed(contact.point, contact.normal, impact) });
+        continue;
+      }
       enemy.aimPointToRef(aim);
-      if (enemy.target !== directTarget && Vector3.DistanceSquared(aim, contact.point) > radius * radius) continue;
+      if (Vector3.DistanceSquared(aim, contact.point) > radius * radius) continue;
       const normal = contact.point.subtract(aim);
       if (normal.lengthSquared() < 0.000001) normal.copyFrom(contact.normal);
       else normal.normalize();

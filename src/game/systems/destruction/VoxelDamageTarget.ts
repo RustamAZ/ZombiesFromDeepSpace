@@ -10,8 +10,6 @@ import { VoxelLayerResolver } from './VoxelLayerResolver';
 type ImpactReaction = (point: Vector3, normal: Vector3, impact: Impact) => void;
 
 export interface VoxelHitSelector {
-  readonly allDebrisVisible?:boolean;
-  readonly physicalDebrisLimit?:number;
   readonly confirmedHitSearchRadius?:number;
   select(candidates:readonly VoxelDamageCandidate[],contact:VoxelContactInfo):VoxelDamageCandidate[];
 }
@@ -19,7 +17,7 @@ export interface VoxelHitSelector {
 export class VoxelDamageTarget {
   private readonly layers = new VoxelImpactMaterialController();
   private hitTiming?: (elapsedMilliseconds:number)=>void;
-  private afterDamage?:()=>void;
+  private afterDamage?: (removed: readonly number[], detached: readonly number[][]) => void;
   private beforeDamage?:()=>void;
 
   constructor(model: VoxelModel, private readonly material: VoxelMaterialType, floorY?: number,
@@ -40,7 +38,9 @@ export class VoxelDamageTarget {
   model:VoxelModel;
 
   setHitTiming(record:(elapsedMilliseconds:number)=>void):void { this.hitTiming=record; }
-  setAfterDamage(callback:()=>void):void { this.afterDamage=callback; }
+  setAfterDamage(callback: (removed: readonly number[], detached: readonly number[][]) => void): void {
+    this.afterDamage = callback;
+  }
   setBeforeDamage(callback:()=>void):void { this.beforeDamage=callback; }
 
   setModel(model:VoxelModel,structuralDamage=true,hitSelector?:VoxelHitSelector):void {
@@ -54,17 +54,7 @@ export class VoxelDamageTarget {
   }
 
   hitFromBlast(point: Vector3, normal: Vector3, impact: Impact, radius: number): void {
-    const started=this.hitTiming ? performance.now() : 0;
-    try {
-      this.onImpact?.(point, normal, impact);
-      if(!this.canDestroy())return;
-      this.beforeDamage?.();
-      const before=this.model.remainingCells;
-      this.model.chipBlastShell(point,radius,normal);
-      if(this.model.remainingCells!==before)this.afterDamage?.();
-    } finally {
-      this.hitTiming?.(performance.now()-started);
-    }
+    this.hitConfirmed(point, normal, { ...impact, impactRadius: radius });
   }
 
   hit(point: Vector3, normal: Vector3, impact: Impact): boolean {
@@ -126,12 +116,8 @@ export class VoxelDamageTarget {
         entry.angularVelocity.scaleInPlace(scale);
       }
     }
-    if(this.hitSelector) {
-      plan.allDebrisVisible=this.hitSelector.allDebrisVisible;
-      plan.physicalDebrisLimit=this.hitSelector.physicalDebrisLimit;
-    }
     const applied=this.model.applyDamagePlan(plan, groups, groups.length);
-    if(applied)this.afterDamage?.();
+    if(applied)this.afterDamage?.(plan.removedVoxelIds, groups);
     return applied || confirmed;
   }
 }

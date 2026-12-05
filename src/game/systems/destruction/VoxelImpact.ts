@@ -34,6 +34,4 @@ export type VoxelDamageEntry = {
 export type VoxelDamagePlan = {
   removedVoxelIds: number[];
   debrisEntries: VoxelDamageEntry[];
-  allDebrisVisible?:boolean;
-  physicalDebrisLimit?:number;
 };

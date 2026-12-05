@@ -349,6 +349,7 @@ body {
 }
 .frame-profiler pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; }
 .frame-profiler--collapsed pre { display:none; }
+.frame-profiler, .turret-visibility-hud, .zombie-experiment-hud { display:none; }
 .vacuum-pose-opener {
   position:absolute; left:16px; bottom:76px; z-index:4;
   padding:7px 10px; border:1px solid #9cded088; border-radius:5px;

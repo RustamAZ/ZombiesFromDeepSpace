@@ -1,9 +1,13 @@
 import type { VoxelMaterialType } from './VoxelImpact';
 
 export const shooterDebrisConfig = {
-  maxBodies: 100,
-  maxActivePhysicsBodies: 40,
-  maxBodiesPerImpact: 24,
+  retainedChips: 60,
+  retainedSections: 32,
+  maxActivePhysicsBodies: 20,
+  visibleChipFraction: 0.5,
+  maxLooseChipsPerImpact: 12,
+  physicalChipsPerImpact: 3,
+  settleProbeSeconds: 0.25,
   maxCompoundBoxes: 24,
   fallbackGravity: 12,
   fallbackAirDamping: 0.8,
@@ -11,13 +15,11 @@ export const shooterDebrisConfig = {
   fallbackAngularDamping: 5,
   fallbackSettleSpeed: 0.04,
   looseHitKickSpeed: 1.8,
-  blastChipSpeed: 1.5,
-  blastChipLift: 1.2,
   detachedSplitSpeed: 0.85,
   detachedLiftSpeed: 0.18,
   detachedSpinSpeed: 0.9,
   detachedFractureMinLength: 9,
-  detachedFractureDebrisCount: 5,
+  detachedFractureDebrisCount: 3,
   detachedFractureSpeed: 1.15,
   detachedFractureSpin: 2.2
 } as const;

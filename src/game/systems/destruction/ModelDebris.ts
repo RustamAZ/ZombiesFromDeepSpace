@@ -15,6 +15,7 @@ type Debris = {
 
 export class ModelDebris {
   private readonly physicalDebris = new Set<Debris>();
+  private readonly probeVelocity = Vector3.Zero();
   floorY = 0;
 
   constructor(private readonly scene: Scene, private readonly voxelSize: number,
@@ -36,7 +37,7 @@ export class ModelDebris {
     return affected;
   }
 
-  register(mesh: Debris['mesh'], mass: number, velocity: Vector3, spin: Vector3,
+  register(mesh: Debris['mesh'], kind: 'chip'|'section', mass: number, velocity: Vector3, spin: Vector3,
     createBody?: () => Debris['aggregate'], cubeColor?: Color3): void {
     mesh.computeWorldMatrix(true);
     const item: Debris = { mesh, mass, aggregate: createBody?.() };
@@ -54,15 +55,18 @@ export class ModelDebris {
       item.fallbackVelocity = velocity.clone();
       item.fallbackAngularVelocity = spin.clone();
     } else this.physicalDebris.add(item);
+    let restingProbes = 0;
     this.debrisController.register(() => {
       this.physicalDebris.delete(item);
       item.aggregate?.dispose();
       item.aggregate = undefined;
       item.mesh.dispose();
-    }, () => {
+    }, settled => {
       this.physicalDebris.delete(item);
-      item.fallbackVelocity = item.aggregate?.body.getLinearVelocity().clone() ?? Vector3.Zero();
-      item.fallbackAngularVelocity = item.aggregate?.body.getAngularVelocity().clone() ?? Vector3.Zero();
+      if (!settled) {
+        item.fallbackVelocity = item.aggregate?.body.getLinearVelocity() ?? Vector3.Zero();
+        item.fallbackAngularVelocity = item.aggregate?.body.getAngularVelocity() ?? Vector3.Zero();
+      }
       item.aggregate?.dispose();
       item.aggregate = undefined;
       const oldMesh = item.mesh;
@@ -113,6 +117,18 @@ export class ModelDebris {
       mesh.position.copyFrom(point);
       mesh.scaling.setAll(Math.max(0.001, scale));
       if (mesh instanceof BatchedDebrisCube) mesh.computeWorldMatrix();
-    }, this.owner, () => item.mesh instanceof BatchedDebrisCube);
+    }, this.owner, () => item.mesh instanceof BatchedDebrisCube, {section:kind === 'section', isSettled:cubeColor && item.aggregate ? () => {
+      // Keep stacked or airborne chips dynamic so they can fall if their support moves.
+      const body = item.aggregate!.body, velocity = this.probeVelocity;
+      body.getLinearVelocityToRef(velocity);
+      let still = velocity.lengthSquared() < shooterDebrisConfig.fallbackSettleSpeed ** 2;
+      if (still) {
+        body.getAngularVelocityToRef(velocity);
+        still = velocity.lengthSquared() < shooterDebrisConfig.fallbackSettleSpeed ** 2 &&
+          item.mesh.getBoundingInfo().boundingBox.minimumWorld.y <= this.floorY + 0.02;
+      }
+      restingProbes = still ? restingProbes + 1 : 0;
+      return restingProbes >= 2;
+    } : undefined});
   }
 }

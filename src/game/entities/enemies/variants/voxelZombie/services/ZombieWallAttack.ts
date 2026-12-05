@@ -14,6 +14,7 @@ export class ZombieWallAttack {
   private wallAttackTime = 0;
   private readonly wallAttackDirection = Vector3.Forward();
   private attackCell?: NavigationCell;
+  private attackRevision?: number;
 
   constructor(private readonly grid: NavigationGrid, private readonly obstacleBreaker: ZombieObstacleBreaker, private readonly config: VoxelZombieConfig) { }
 
@@ -33,9 +34,11 @@ export class ZombieWallAttack {
       return;
     }
     if (this.phase === 'idle') {
-      if (!cell || !this.grid.canStrikeCell(ai.position, cell, this.config.wallBreakReach)) return;
-      this.attackCell = cell;
-      const center = cell.min.add(cell.max).scaleInPlace(0.5);
+      if (!cell) return;
+      this.attackCell = this.strikeTarget(ai.position, cell);
+      if (!this.attackCell) return;
+      this.attackRevision = this.attackCell.door?.revision;
+      const center = this.attackCell.min.add(this.attackCell.max).scaleInPlace(0.5);
       const direction = center.subtract(ai.position);
       direction.y = 0;
       this.wallAttackDirection.copyFrom(direction.normalize());
@@ -48,9 +51,9 @@ export class ZombieWallAttack {
     if (this.wallAttackTime > 0) return;
     // Other attackers may have cleared the original voxel during our swing.
     const feet = ai.position;
-    const hit = this.attackCell && this.grid.canStrikeCell(feet, this.attackCell, this.config.wallBreakReach)
-      ? this.attackCell : this.grid.breakableAhead(feet, feet.add(this.wallAttackDirection), this.config.wallBreakReach);
-    if (hit && this.grid.canStrikeCell(feet, hit, this.config.wallBreakReach)) this.obstacleBreaker.break(hit, this.wallAttackDirection, {
+    const hit = this.attackCell && this.attackRevision === this.attackCell.door?.revision
+      ? this.strikeTarget(feet, this.attackCell) : undefined;
+    if (hit) this.obstacleBreaker.break(hit, this.wallAttackDirection, {
       damage: this.config.wallBreakDamage, penetration: this.config.wallBreakPenetration,
       impactRadius: this.config.wallBreakRadius, forceDestruction: true,
       debrisVelocityScale: this.config.wallBreakDebrisVelocityScale
@@ -58,5 +61,12 @@ export class ZombieWallAttack {
     this.attackCell = undefined;
     this.phase = 'recovery';
     this.wallAttackTime = this.config.wallBreakRecovery;
+  }
+
+  private strikeTarget(feet: Vector3, cell: NavigationCell): NavigationCell | undefined {
+    const reach = this.config.wallBreakReach;
+    if (this.grid.canStrikeCell(feet, cell, reach)) return cell;
+    const toward = cell.min.add(cell.max).scaleInPlace(0.5);
+    return this.grid.breakableWithinReach(feet, toward, reach, cell.door);
   }
 }

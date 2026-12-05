@@ -55,7 +55,7 @@ export class Workshop {
   readonly collector: DebrisCollector;
   readonly layout: RoomLayout;
   private readonly debris = new VoxelDebrisController(
-    shooterDebrisConfig.maxBodies, shooterDebrisConfig.maxActivePhysicsBodies);
+    shooterDebrisConfig.retainedChips, shooterDebrisConfig.maxActivePhysicsBodies, shooterDebrisConfig.retainedSections);
   private readonly map: WorkshopGeometry;
   private readonly doors: WorkshopDoors;
   private readonly shop: ConstructionShop;
@@ -187,6 +187,7 @@ export class Workshop {
     this.zombies.dispose();
     this.defenses.dispose();
     this.doors.dispose();
+    this.debris.clear();
     this.trashAirlock?.dispose();
     this.coins.dispose();
     this.carry.release();

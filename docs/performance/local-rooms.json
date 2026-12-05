@@ -1,0 +1,157 @@
+{
+  "capturedAt": "2026-12-05T13:10:51.547Z",
+  "protocol": 2,
+  "seed": 427,
+  "scenarioHash": "dd51cc91cea9d0ee8f515fc24db40b6ed9a7fc9bd272dd184f1dc3db97d7328b",
+  "revision": "2ff53b734508c7fd8d6f1790dbee3e7b0ad720b8",
+  "gameFilesChanged": true,
+  "builtGameHash": "8b790b803c00f08ecb5ded6454bc71d6c7002a785597946f6eb8f1500e35171b",
+  "environment": {
+    "browser": [
+      {
+        "brand": "Chromium",
+        "version": "158.0.8127.89"
+      },
+      {
+        "brand": "Microsoft Edge",
+        "version": "158.0.4370.45"
+      }
+    ],
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "width": 616,
+    "height": 347,
+    "cpu": "AMD Ryzen 7 7700 8-Core Processor              ",
+    "platform": "win32",
+    "arch": "x64",
+    "osRelease": "10.0.26300",
+    "node": "v24.7.0"
+  },
+  "runs": [
+    {
+      "metrics": {
+        "emptyP50": 7.654999997466803,
+        "emptyP95": 8.265000000596046,
+        "combatP50": 11.160000000149012,
+        "combatP95": 13.929999999701977,
+        "renderP50": 9.394999999552965,
+        "navigationP95": 2.380000002682209,
+        "navigationMax": 12.135000001639128,
+        "doorP95": 13.990000002086163,
+        "spawnP50": 13.009999997913837,
+        "uiP50": 0.5600000023841858,
+        "debrisP50": 0.10999999940395355,
+        "hitP50": 1.9649999998509884,
+        "cullChecks": 300,
+        "blockedRays": 300
+      },
+      "load": {
+        "frames": 293,
+        "emptyFrames": 60,
+        "combatFrames": 65,
+        "spawns": 9,
+        "navigationCalls": 58,
+        "doorImpactFrames": 9,
+        "debrisMin": 100,
+        "debrisMax": 112
+      },
+      "checks": {
+        "thirdLevelTurrets": 12,
+        "hitTrials": 18,
+        "intactCellsBeforeHit": 601,
+        "intactCellsAfterHit": 576,
+        "doorPassage": [
+          "blocked",
+          "open",
+          "blocked"
+        ],
+        "visibleDebrisRetained": 100,
+        "collectedReachableFragments": 1,
+        "returnedToMenu": true
+      }
+    },
+    {
+      "metrics": {
+        "emptyP50": 7.810000002384186,
+        "emptyP95": 8.365000002086163,
+        "combatP50": 11.059999998658895,
+        "combatP95": 12.174999997019768,
+        "renderP50": 9.309999998658895,
+        "navigationP95": 2.264999996870756,
+        "navigationMax": 11.404999997466803,
+        "doorP95": 13.495000001043081,
+        "spawnP50": 12.740000002086163,
+        "uiP50": 0.5499999970197678,
+        "debrisP50": 0.11499999836087227,
+        "hitP50": 2.1600000001490116,
+        "cullChecks": 300,
+        "blockedRays": 300
+      },
+      "load": {
+        "frames": 293,
+        "emptyFrames": 60,
+        "combatFrames": 65,
+        "spawns": 9,
+        "navigationCalls": 58,
+        "doorImpactFrames": 9,
+        "debrisMin": 100,
+        "debrisMax": 112
+      },
+      "checks": {
+        "thirdLevelTurrets": 12,
+        "hitTrials": 18,
+        "intactCellsBeforeHit": 601,
+        "intactCellsAfterHit": 576,
+        "doorPassage": [
+          "blocked",
+          "open",
+          "blocked"
+        ],
+        "visibleDebrisRetained": 100,
+        "collectedReachableFragments": 1,
+        "returnedToMenu": true
+      }
+    },
+    {
+      "metrics": {
+        "emptyP50": 7.810000002384186,
+        "emptyP95": 8.330000001937151,
+        "combatP50": 11.315000001341105,
+        "combatP95": 14.325000002980232,
+        "renderP50": 9.525000002235174,
+        "navigationP95": 2.3599999994039536,
+        "navigationMax": 14.885000001639128,
+        "doorP95": 15.625,
+        "spawnP50": 12.79500000178814,
+        "uiP50": 0.5549999959766865,
+        "debrisP50": 0.11499999836087227,
+        "hitP50": 1.9299999997019768,
+        "cullChecks": 300,
+        "blockedRays": 300
+      },
+      "load": {
+        "frames": 293,
+        "emptyFrames": 60,
+        "combatFrames": 65,
+        "spawns": 9,
+        "navigationCalls": 58,
+        "doorImpactFrames": 9,
+        "debrisMin": 100,
+        "debrisMax": 112
+      },
+      "checks": {
+        "thirdLevelTurrets": 12,
+        "hitTrials": 18,
+        "intactCellsBeforeHit": 601,
+        "intactCellsAfterHit": 576,
+        "doorPassage": [
+          "blocked",
+          "open",
+          "blocked"
+        ],
+        "visibleDebrisRetained": 100,
+        "collectedReachableFragments": 1,
+        "returnedToMenu": true
+      }
+    }
+  ]
+}

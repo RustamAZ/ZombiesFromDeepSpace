@@ -1,5 +1,4 @@
 import { Scene, Vector3 } from '@babylonjs/core';
-import type { RoomTurret } from '../../entities/enemies/variants/voxelZombie/services/ZombieTargetPriority';
 import type { Enemy, EnemyTarget } from '../../entities/enemies/Enemy';
 import type { ProjectileSystem } from '../../systems/projectiles/ProjectileSystem';
 import { CubeTurret } from '../../entities/turrets/variants/cubeTurret/CubeTurret';
@@ -22,13 +21,14 @@ export class TurretDeployment {
   private readonly turretVisualVisibility = new TurretVisualVisibility();
   private readonly turretSightBudget = new TurretSightBudget(cubeTurretConfig.sightChecksPerFrame);
   private turretUpdateCursor = 0;
-  private readonly roomTurrets = new Map<string, RoomTurret[]>();
+  private readonly roomTurrets = new Map<string, Set<EnemyTarget>>();
   get visualCounts() { return this.turretVisualVisibility.counts; }
 
   constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
     private readonly projectiles: ProjectileSystem, private readonly turretAsset: ImportedTurretAsset,
     private readonly enemies: readonly Enemy[], private readonly onShot: () => void,
     placementGrid: PlacementGrid, private readonly profiler?: FrameMetrics) {
+    for (const [id] of layout.entries) this.roomTurrets.set(id, new Set());
     for (const placement of layout.level.turrets) {
       const turret = this.add(placement.position[0], placement.position[2]);
       this.starting.set(placement.id, turret);
@@ -44,7 +44,9 @@ export class TurretDeployment {
   }
 
   startingTurret(id: string): Turret | undefined { return this.starting.get(id); }
-  inRoom(id: string): readonly RoomTurret[] { return this.roomTurrets.get(id) ?? []; }
+  inRoom(id: string): ReadonlySet<EnemyTarget> {
+    return this.roomTurrets.get(id)!;
+  }
 
   install(position: Vector3): void {
     const turret = this.add(position.x, position.z, true);
@@ -54,19 +56,19 @@ export class TurretDeployment {
   private add(x: number, z: number, respawn = false): CubeTurret {
     const visual = new CubeTurretVisual(this.scene, new Vector3(x, 0, z), 0,
       this.turretAsset, this.turretAsset.instantiate());
+    const roomId = this.layout.nearestRoomId(x, z);
+    const targets = this.roomTurrets.get(roomId)!;
     const turret = new CubeTurret(this.scene, visual, this.projectiles,
-      this.enemies, cubeTurretConfig, this.onShot, this.turretSightBudget, this.profiler, respawn);
+      this.enemies, cubeTurretConfig, this.onShot, this.turretSightBudget, this.profiler, respawn,
+      alive => { if (alive) targets.add(source); else targets.delete(source); });
     const source: EnemyTarget = {
-      get feet() { return turret.position.clone(); },
+      get feet() { return turret.position; },
       get eyes() { return turret.position.add(new Vector3(0, 0.75, 0)); },
       get isAlive() { return !turret.isDestroyed; }, visibilityHeight: 1, visibilityRadius: 0.6,
       takeDamage: amount => turret.takeDamage(amount)
     };
     turret.setDamageSource(source);
-    const roomId = this.layout.nearestRoomId(x, z);
-    let local = this.roomTurrets.get(roomId);
-    if (!local) this.roomTurrets.set(roomId, local = []);
-    local.push({ target: source, position: turret.position, get armed() { return turret.isArmed; } });
+    targets.add(source);
     this.turrets.push(turret);
     this.ammoZones.push(new TurretAmmoZoneVisual(this.scene, turret.position, ammoCrateConfig.feedRadius));
     return turret;

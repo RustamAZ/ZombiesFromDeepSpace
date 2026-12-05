@@ -1,7 +1,6 @@
 import { createSurvivalScenario } from '../scenarios/SurvivalScenario';
 import { cellSpacing, type Room } from '../layout/workshopLayout';
 import type { LevelDefinition } from '../LevelDefinition';
-import { defenseWaves } from '../waves/defenseWaves';
 
 const rooms = {
   core: {cell:[0,0], accent:'mint'},
@@ -10,13 +9,9 @@ const rooms = {
   spawn: {cell:[0,3], accent:'coral'}
 } as const satisfies Record<string,Room>;
 
-function turretsIn(roomId:keyof typeof rooms):LevelDefinition['turrets'] {
-  const [cx,cz]=rooms[roomId].cell;
-  return [-4,4].flatMap(z=>[-4,4].map(x=>({
-    id:`${roomId}:${x}:${z}`, position:[cx*cellSpacing+x,0,cz*cellSpacing+z] as const,
-    level:2, fullyLoaded:true
-  })));
-}
+const defendedRooms = ['core', 'defense1', 'defense2'] as const;
+const turretOffsets = [[-4, -4], [4, -4], [-4, 4], [4, 4]] as const;
+const enemiesPerWave = [15, 20, 25, 40, 50, 50, 50] as const;
 
 export const thirdLevel:LevelDefinition = {
   playerSpawn: [0, 0.01, -3], requiresTutorial: true, createScenario: createSurvivalScenario,
@@ -31,16 +26,21 @@ export const thirdLevel:LevelDefinition = {
     ['spawn','defense2'],['defense2','defense1'],['defense1','core']
   ],
   turretLimits:{core:6},
-  turrets:[
-    ...turretsIn('core'),...turretsIn('defense1'),
-    ...turretsIn('defense2')
-  ],
-  waves:defenseWaves.map(wave=>({
-    ...wave,
-    enemyCount:wave.enemyCount*3,
-    spawnBatchSize:1,
-    maxSpawnsPerFrame:1,
-    spawnIntervalSeconds:0.6,
-    maxAlive:Math.min(16,wave.enemyCount*3)
+  turrets: defendedRooms.flatMap(roomId => {
+    const [x, z] = rooms[roomId].cell;
+    return turretOffsets.map(([dx, dz]) => ({
+      id: `${roomId}:${dx}:${dz}`,
+      position: [x * cellSpacing + dx, 0, z * cellSpacing + dz] as const,
+      level: 1, fullyLoaded: true
+    }));
+  }),
+  waves: enemiesPerWave.map((enemyCount, index) => ({
+    enemyCount,
+    spawnBatchSize: 1,
+    maxSpawnsPerFrame: 1,
+    spawnIntervalSeconds: 0.6,
+    maxAlive: Math.min(16, enemyCount),
+    preparationSeconds: index === 0 ? 15 : 0,
+    intermissionSeconds: 20
   }))
 };

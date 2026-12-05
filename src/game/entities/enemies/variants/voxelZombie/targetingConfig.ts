@@ -1,1 +1,6 @@
-export const targetingConfig={armed:{player:0.3,turret:0.4},empty:{player:0.45,turret:0.1},none:{player:0.5,turret:0},blockedReleaseRange:1.5} as const;
+export const targetingConfig = {
+  playerChance: 0.30,
+  turretChance: 0.30,
+  aggroReleaseRange: 1.5, // metres
+  waypointReach: 1.25 // metres
+} as const;

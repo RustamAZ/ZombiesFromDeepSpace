@@ -13,7 +13,6 @@ export abstract class Turret {
   abstract readonly ammo: number;
   abstract readonly maxAmmo: number;
   abstract readonly isDestroyed: boolean;
-  abstract readonly isArmed: boolean;
   abstract readonly position: Readonly<Vector3>;
   abstract update(dt: number, timeSeconds: number): void;
   abstract tryFire(timeSeconds: number): boolean;

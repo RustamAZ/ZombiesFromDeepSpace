@@ -6,17 +6,17 @@ export class ZombieSight {
   headYaw = 0;
   private desiredHeadYaw = 0;
   private lastAimYaw = NaN;
-  private lastAimTarget?: EnemyTarget;
+  private lastAimTarget?: EnemyTarget|Vector3;
   private lastAimingAttack = false;
 
   constructor(private readonly scene: Scene, private readonly ownMeshes: ReadonlySet<AbstractMesh>,
     private readonly config: VoxelZombieConfig) { }
 
-  turn(dt: number, feet: Vector3, yaw: number, target: EnemyTarget, attacking: boolean): void {
+  turn(dt: number, feet: Vector3, yaw: number, target: EnemyTarget|Vector3, attacking: boolean): void {
     // Compare with the last aim event, so small incremental steering eventually triggers a turn.
     if (target !== this.lastAimTarget || (attacking && !this.lastAimingAttack) ||
       (yaw !== this.lastAimYaw && Math.abs(this.normalizeAngle(yaw - this.lastAimYaw)) >= this.config.headRetargetAngle)) {
-      const p = target.eyes;
+      const p = target instanceof Vector3 ? target : target.eyes;
       this.desiredHeadYaw = this.clampAngle(this.normalizeAngle(Math.atan2(p.x - feet.x, p.z - feet.z) - yaw), this.config.headTurnLimit);
       this.lastAimYaw = yaw;
       this.lastAimTarget = target;

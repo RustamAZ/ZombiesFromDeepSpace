@@ -1,4 +1,4 @@
-/** Shared by movement planners and target reachability checks. Permits expire each frame. */
+/** Shared by movement and door assault planners. Permits expire each frame. */
 export class PathBuildQueue {
   private readonly waiting=new Set<object>();
   private readonly reserved=new Set<object>();

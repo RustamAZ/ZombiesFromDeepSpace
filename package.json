@@ -7,7 +7,12 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "check:architecture": "node scripts/check-architecture.mjs"
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "check:navigation": "node scripts/check-navigation.mjs",
+    "check:zombies": "node scripts/check-zombie-rooms.mjs",
+    "check:destruction": "node scripts/check-destruction.mjs",
+    "perf:measure": "npm run build && node scripts/performance/measure.mjs",
+    "perf:compare": "node scripts/performance/compare.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "latest",

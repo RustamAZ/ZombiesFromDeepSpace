@@ -1,8 +1,11 @@
 import { Vector3 } from '@babylonjs/core';
 import createGraph from 'ngraph.graph';
-import { NavigationRoutes } from './NavigationRoutes';
+import { NavigationRoutes, type NavigationEdge, type NavigationScope } from './NavigationRoutes';
+import { NavigationArea, NavigationChanges } from './NavigationChanges';
+import type { Breach } from './DoorCrossing';
 
-export type NavigationCell = { min: Vector3; max: Vector3 };
+export type NavigationDoor = { revision: number; blocksCrossing?(from: Vector3, to: Vector3): boolean };
+export type NavigationCell = { min: Vector3; max: Vector3; door?: NavigationDoor };
 type Bounds = NavigationCell;
 type Footprint = { x:number; z:number; sin:number; cos:number; halfWidth:number; halfDepth:number };
 type Solid = Bounds & { floor?: boolean; slope?: number; breakable?: boolean; footprint?:Footprint; octagonRadius?:number };
@@ -23,32 +26,102 @@ const key = (x: number, z: number) => x + ':' + z;
 export type NavigationPath = {
   points: Vector3[];
   breakTarget?: NavigationCell;
+  blockedBy?: NavigationCell;
+  searchArea?: NavigationArea;
 };
 
 // One-unit columns can contain several walkable heights (e.g. below and above a balcony).
 export class NavigationGrid {
   private readonly columns = new Map<string, Set<Solid>>();
-  private readonly graph = createGraph<Vector3, boolean>();
+  private readonly graph = createGraph<Vector3, NavigationEdge>();
   private readonly nodes = new Map<string, string[]>();
-  private readonly routes = new NavigationRoutes(this.graph, (from, to, canBreak) =>
+  readonly changes = new NavigationChanges();
+  private readonly graphChanges = new NavigationChanges();
+  private readonly doorsWithGeometryEdits = new Set<Bounds>();
+  private readonly breaches = new Map<string, Set<Breach>>();
+  // Geometry is updated immediately. Several hits may dirty the same graph column before the next search.
+  private readonly dirtyColumns = new Map<string, boolean>();
+  private readonly routes = new NavigationRoutes(this.graph, this.graphChanges, (from, to, canBreak) =>
     this.segmentPassable(from, to, canBreak));
-  revision = 0;
+  get revision(): number { return this.changes.revision; }
 
   constructor(readonly radius: number, readonly height: number) {}
 
   add(s: Solid): void { this.index(s, true); }
+  remove(s: Solid): void { this.index(s, false); }
 
-  replace(old: Bounds[], current: Bounds[], area: Bounds): void {
-    for (const s of old) this.index(s, false);
-    for (const s of current) this.index(s, true);
-    // Only cached links within one step of this obstacle can have changed.
-    this.eachColumn(area, this.radius + 2, k => {
-      for (const id of this.nodes.get(k) ?? []) this.graph.forEachLinkedNode(id, (_, link) => {
-        this.routes.invalidateEdge(link.id);
-      });
+  doorGeometryChanged(area: Bounds): void { this.doorsWithGeometryEdits.add(area); }
+
+  trackBreach(door: Breach, enabled: boolean): void {
+    this.eachColumn(door.bounds, this.radius * 4, column => {
+      let local = this.breaches.get(column);
+      if (enabled) {
+        if (!local) this.breaches.set(column, local = new Set());
+        local.add(door);
+      } else if (local?.delete(door) && !local.size) this.breaches.delete(column);
     });
-    this.routes.clearPaths();
-    ++this.revision;
+  }
+
+  breachAhead(position: Vector3, goal: Vector3, scope: NavigationScope): Breach | undefined {
+    if (!this.breaches.size) return undefined;
+    const local = this.breaches.get(key(Math.floor(position.x), Math.floor(position.z)));
+    if (!local) return undefined;
+    let nearest: Breach | undefined, best = Infinity;
+    for (const door of local) {
+      if (!scope.contains(door.center)) continue;
+      const distance = door.signedDistance(position);
+      if (distance * door.signedDistance(goal) < 0 && Math.abs(distance) < best) {
+        best = Math.abs(distance);
+        nearest = door;
+      }
+    }
+    return nearest;
+  }
+
+  doorPassageChanged(door: NavigationDoor, area: Bounds): void {
+    this.changes.record(area.min, area.max, this.radius + 2);
+    door.revision = this.revision;
+  }
+
+  replace(old: Solid[], current: Solid[], area: Bounds): void {
+    if (!old.length && !current.length) return;
+    for (const cell of old) this.index(cell, false);
+    for (const cell of current) this.index(cell, true);
+    const changesStaticGeometry = old.some(cell => !cell.breakable || cell.floor) ||
+      current.some(cell => !cell.breakable || cell.floor);
+    const padding = this.radius + 2; // Includes links across both ends of a doorway.
+    this.changes.record(area.min, area.max, padding);
+    for (const cell of old) if (cell.door) cell.door.revision = this.revision;
+    for (const cell of current) if (cell.door) cell.door.revision = this.revision;
+    this.dirtyGraphArea(area, changesStaticGeometry);
+  }
+
+  private dirtyGraphArea(area: Bounds, changesStaticGeometry: boolean): void {
+    const padding = this.radius + 2;
+    this.graphChanges.record(area.min, area.max, padding);
+    this.eachColumn(area, padding, key => {
+      if (changesStaticGeometry || !this.dirtyColumns.has(key)) this.dirtyColumns.set(key, changesStaticGeometry);
+    });
+  }
+
+  pathUnchanged(revision:number, area?:NavigationArea, blocker?:NavigationCell): boolean {
+    if (revision === this.revision) return true;
+    if (blocker?.door) return blocker.door.revision <= revision;
+    return this.changes.unchanged(revision, blocker ? NavigationArea.segment(blocker.min,blocker.max) : area);
+  }
+
+  private refreshChangedEdges(): void {
+    for (const area of this.doorsWithGeometryEdits) this.dirtyGraphArea(area, false);
+    this.doorsWithGeometryEdits.clear();
+    for (const [column, changesStaticGeometry] of this.dirtyColumns) {
+      for (const id of this.nodes.get(column) ?? []) {
+        this.graph.forEachLinkedNode(id, (_, link) => {
+          link.data.blocked = undefined;
+          if (changesStaticGeometry) link.data.blockedIgnoringDoors = undefined;
+        });
+      }
+    }
+    this.dirtyColumns.clear();
   }
 
   private eachColumn(b: Bounds, pad: number, visit: (k: string) => void): void {
@@ -91,14 +164,49 @@ export class NavigationGrid {
     this.graph.forEachNode(n => {
       for (const [dx,dz] of [[1,0],[0,1],[1,1],[-1,1]]) {
         for (const id of this.nodes.get(key(n.data.x+dx,n.data.z+dz)) ?? []) {
-          if (Math.abs(this.graph.getNode(id)!.data.y-n.data.y) <= 0.55) this.graph.addLink(n.id,id,true);
+          if (Math.abs(this.graph.getNode(id)!.data.y-n.data.y) <= 0.55) this.routes.connect(n.id, id);
         }
       }
     });
   }
 
-  passable(a: Vector3, b: Vector3): boolean {
-    return this.segmentPassable(a,b,false);
+  passable(a: Vector3, b: Vector3, allowBreakable = false): boolean {
+    return this.segmentPassable(a,b,allowBreakable);
+  }
+
+  /** Flood only the doorway and its two approaches. Read live collisions even before graph caches refresh. */
+  hasDoorCrossing(center: Vector3, yaw: number, width: number, thickness: number): boolean {
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const face = thickness / 2 + this.radius;
+    const depth = face + Math.SQRT2;
+    const halfWidth = width / 2 - this.radius;
+    const along = (p: Vector3) => (p.x - center.x) * sin + (p.z - center.z) * cos;
+    const inside = (p: Vector3) => Math.abs(p.y - center.y) < 0.14 && Math.abs(along(p)) <= depth &&
+      Math.abs((p.x - center.x) * cos - (p.z - center.z) * sin) <= halfWidth;
+    const queue: string[] = [];
+    const visited = new Set<string>();
+    const extent = Math.ceil(Math.hypot(depth, halfWidth));
+    for (let x = Math.floor(center.x) - extent; x <= Math.ceil(center.x) + extent; ++x) {
+      for (let z = Math.floor(center.z) - extent; z <= Math.ceil(center.z) + extent; ++z) {
+        for (const id of this.nodes.get(key(x, z)) ?? []) {
+          const p = this.graph.getNode(id)!.data;
+          if (along(p) > -face || !inside(p) || !this.isPointPassable(p)) continue;
+          visited.add(id);
+          queue.push(id);
+        }
+      }
+    }
+    for (let i = 0; i < queue.length; ++i) {
+      const from = this.graph.getNode(queue[i])!.data;
+      if (along(from) >= face) return true;
+      this.graph.forEachLinkedNode(queue[i], next => {
+        const id = next.id as string;
+        if (visited.has(id) || !inside(next.data) || !this.passable(from, next.data)) return;
+        visited.add(id);
+        queue.push(id);
+      });
+    }
+    return false;
   }
 
   breakableAt(p:Vector3): NavigationCell | undefined {
@@ -128,7 +236,7 @@ export class NavigationGrid {
     return undefined;
   }
 
-  breakableWithinReach(from:Vector3,toward:Vector3,reach:number): NavigationCell | undefined {
+  breakableWithinReach(from:Vector3,toward:Vector3,reach:number,door?:NavigationDoor): NavigationCell | undefined {
     const direction=toward.subtract(from); direction.y=0;
     if (direction.lengthSquared()<0.0001) return undefined;
     direction.normalize();
@@ -140,7 +248,7 @@ export class NavigationGrid {
         for (const cell of this.columns.get(key(x,z)) ?? []) {
           if (seen.has(cell)) continue;
           seen.add(cell);
-          if (!cell.breakable || cell.max.y<=from.y || cell.min.y>=from.y+this.height) continue;
+          if (!cell.breakable || (door && cell.door!==door) || cell.max.y<=from.y || cell.min.y>=from.y+this.height) continue;
           const dist2=footprintDistanceSquared(from,cell);
           if (dist2>reach*reach) continue;
           const center=cell.min.add(cell.max).scaleInPlace(0.5);
@@ -202,7 +310,7 @@ export class NavigationGrid {
             if (((gx-x)*sin+(gz-z)*cos)*side<0.5 || (gx-p.x)**2+(gz-p.z)**2>2.25) continue;
             const k=key(gx,gz);
             for (const n of this.nodes.get(k) ?? []) {
-              if (!n.startsWith('door:') && this.graph.getNode(n)!.data.y===0) this.graph.addLink(n,id,true);
+              if (!n.startsWith('door:') && this.graph.getNode(n)!.data.y===0) this.routes.connect(n, id);
             }
           }
         }
@@ -211,7 +319,7 @@ export class NavigationGrid {
         if (bucket) bucket.push(id); else this.nodes.set(k,[id]);
         return id;
       });
-      this.graph.addLink(ends[0],ends[1],true);
+      this.routes.connect(ends[0], ends[1]);
     }
   }
 
@@ -273,7 +381,7 @@ export class NavigationGrid {
     return support ? null : undefined;
   }
 
-  private nearest(p: Vector3, approach=false) {
+  private nearest(p: Vector3, scope?:NavigationScope, approach=false) {
     let best: string | undefined, distance = Infinity;
     // A large obstacle can cover every node in the immediate 3x3 neighborhood
     // even though the agent still has a clear connection to the graph around it.
@@ -282,33 +390,48 @@ export class NavigationGrid {
       for (let z=Math.round(p.z)-searchRadius; z<=Math.round(p.z)+searchRadius; ++z)
         for (const id of this.nodes.get(key(x,z)) ?? []) {
           const pos = this.graph.getNode(id)!.data, d = Vector3.DistanceSquared(pos,p);
-          if (d < distance && (this.passable(p,pos) ||
+          if (d < distance && (!scope || scope.contains(pos)) && (this.passable(p,pos) ||
             (approach && Math.abs(pos.y-p.y)<0.3 && this.passable(pos,pos)))) { best=id; distance=d; }
         }
     return best;
   }
 
-  path(from: Vector3, to: Vector3, canBreach=true): NavigationPath {
-    if (this.passable(from,to)) return {points:[to.clone()]};
-    const start=this.nearest(from);
-    const end=this.nearest(to) ?? this.nearest(to,true);
-    if (!start || !end) return {points:[]};
-    const walk=this.routes.findGraphPath(start,end,false);
-    if (walk.length && this.passable(walk[walk.length-1],to)) return {points:[...walk,to.clone()]};
+  path(from: Vector3, to: Vector3, canBreach=true, scope?:NavigationScope): NavigationPath {
+    if (scope && !scope.contains(to)) return {points:[], searchArea:NavigationArea.segment(from,from)};
+    if (this.passable(from,to)) return {points:[to.clone()], searchArea:NavigationArea.segment(from,to)};
+    // A sealed doorway spans its tunnel. A newcomer with a clear approach can join the assault directly.
+    if (canBreach && scope?.tunnel) {
+      const approach = this.approachFirstDoor([from,to]);
+      if (approach?.breakTarget?.door?.blocksCrossing?.(from,to)) return approach;
+    }
+    const start=this.nearest(from,scope);
+    const end=this.nearest(to,scope) ?? this.nearest(to,scope,true);
+    if (!start || !end) return {points:[], searchArea:NavigationArea.segment(from,to)};
+    this.refreshChangedEdges();
+    const walk=this.routes.findGraphPath(start,end,false,scope);
+    if (walk.points.length && this.passable(walk.points[walk.points.length-1],to)) {
+      const area = NavigationArea.segment(from,to);
+      for (const point of walk.points) area.include(point);
+      return {points:[...walk.points,to.clone()], searchArea:area};
+    }
     if (canBreach) {
-      const viaDoor=walk.length ? walk : this.routes.findGraphPath(start,end,true);
+      const viaDoor = walk.points.length ? walk.points : this.routes.findGraphPath(start,end,true,scope).points;
       if (viaDoor.length) {
-        if (this.segmentPassable(viaDoor[viaDoor.length-1],to,true)) viaDoor.push(to.clone());
-        const plan=this.approachFirstDoor(viaDoor);
+        const reachesGoal = this.segmentPassable(viaDoor[viaDoor.length-1],to,true);
+        const plan = this.approachFirstDoor(reachesGoal ? [...viaDoor,to] : viaDoor);
         if (plan) return plan;
       }
     }
-    const partial=walk.length ? walk : this.routes.closestReachablePath(start,to,false);
+    const partial=walk.points.length ? [...walk.points] : this.routes.closestReachablePath(start,to,false,scope);
     if (partial.length) partial.push(this.approachPoint(partial[partial.length-1],to));
-    return {points:partial};
+    const frontier = partial[partial.length-1] ?? from;
+    const blockedBy = this.breakableAhead(frontier,to,this.radius+0.5);
+    const area = NavigationArea.segment(from,frontier);
+    for (const point of partial) area.include(point);
+    return {points:partial, blockedBy, searchArea:area};
   }
 
-  private approachFirstDoor(path: Vector3[]): NavigationPath | undefined {
+  private approachFirstDoor(path: readonly Vector3[]): NavigationPath | undefined {
     for (let i=1;i<path.length;++i) {
       const a=path[i-1], b=path[i];
       const steps=Math.max(1,Math.ceil(Vector3.Distance(a,b)/0.12));

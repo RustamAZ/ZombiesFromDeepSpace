@@ -28,7 +28,8 @@ export class CubeTurret extends Turret {
     private readonly projectiles: ProjectileSystem, enemies: readonly Enemy[],
     readonly config=cubeTurretConfig, private readonly onShot:()=>void = () => {},
     sightBudget?:TurretSightBudget,
-    private readonly profiler?:FrameMetrics, assembling = false) {
+    private readonly profiler?:FrameMetrics, assembling = false,
+    private readonly onAliveChanged?: (alive: boolean) => void) {
     super(); this.currentHealth=config.maxHealth; this.currentAmmo=config.startingAmmo;
     this.idleBaseYaw=visual.getYaw();
     this.idleTargetYaw=this.idleBaseYaw;
@@ -44,7 +45,6 @@ export class CubeTurret extends Turret {
   get ammo(): number { return this.currentAmmo; }
   get maxAmmo(): number { return this.config.maxAmmo; }
   get isDestroyed(): boolean { return this.destroyed; }
-  get isArmed(): boolean { return !this.destroyed && this.assemblyElapsed === undefined && this.currentAmmo>0 && this.config.autoFire; }
   emptyAmmo():void { this.currentAmmo=0; this.targeting.clear(); }
   get position(): Readonly<Vector3> { return this.visual.root.position; }
   setDamageSource(source: EnemyTarget): void { this.damageSource=source; }
@@ -101,6 +101,7 @@ export class CubeTurret extends Turret {
   die(): void {
     if(this.destroyed)return;
     this.destroyed=true;
+    this.onAliveChanged?.(false);
     this.assemblyElapsed = undefined;
     this.targeting.clear();
     for(let i=0;i<this.config.deathDetachedParts;++i)this.visual.detachRandomPart();
@@ -112,6 +113,7 @@ export class CubeTurret extends Turret {
     this.currentHealth+=restored;
     const wasDestroyed=this.destroyed;
     if(this.currentHealth>0)this.destroyed=false;
+    if (wasDestroyed && !this.destroyed) this.onAliveChanged?.(true);
     if(this.currentHealth===this.maxHealth && restored>0) {
       this.damageStage=0;
     }
@@ -124,9 +126,11 @@ export class CubeTurret extends Turret {
   }
   reload(amount: number): number { if (amount<=0) return 0; const loaded=Math.min(amount,this.maxAmmo-this.currentAmmo); this.currentAmmo+=loaded; return loaded; }
   rebuildEmpty():void {
+    const wasDestroyed = this.destroyed;
     this.currentHealth=this.maxHealth;
     this.currentAmmo=0;
     this.destroyed=false;
+    if (wasDestroyed) this.onAliveChanged?.(true);
     this.damageStage=0;
     this.targeting.clear();
     this.visual.restore();

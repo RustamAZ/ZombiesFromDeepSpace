@@ -4,9 +4,11 @@ import type { LevelDefinition } from '../LevelDefinition';
 
 export class RoomLayout {
   readonly entries: readonly [string, Room][];
+  private readonly roomByCell = new Map<string,string>();
 
   constructor(readonly level: LevelDefinition) {
     this.entries = Object.entries(level.rooms);
+    for (const [id,room] of this.entries) this.roomByCell.set(room.cell.join(':'),id);
   }
 
   nearestRoomId(x:number,z:number):string {
@@ -24,10 +26,10 @@ export class RoomLayout {
   }
 
   containingRoom(position: Vector3): string | undefined {
-    return this.entries.find(([,room])=>{
-      const dx=Math.abs(position.x-room.cell[0]*cellSpacing),dz=Math.abs(position.z-room.cell[1]*cellSpacing);
-      const extent=halfRoom-0.2;
-      return dx<extent && dz<extent && (this.level.roomShape!=='octagon' || dx+dz<extent*Math.SQRT2);
-    })?.[0];
+    const x=Math.round(position.x/cellSpacing), z=Math.round(position.z/cellSpacing);
+    const dx=Math.abs(position.x-x*cellSpacing), dz=Math.abs(position.z-z*cellSpacing);
+    const extent=halfRoom-0.2;
+    if (dx>=extent || dz>=extent || (this.level.roomShape==='octagon' && dx+dz>=extent*Math.SQRT2)) return undefined;
+    return this.roomByCell.get(x+':'+z);
   }
 }
