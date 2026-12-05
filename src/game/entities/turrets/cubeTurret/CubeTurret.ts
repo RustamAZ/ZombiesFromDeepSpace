@@ -6,6 +6,7 @@ import { CubeTurretVisual } from './CubeTurretVisual';
 import { cubeTurretConfig } from './config';
 import type { EnemyTarget } from '../../enemies/Enemy';
 import type { TurretSightBudget } from './TurretSightBudget';
+import type { FrameProfiler } from '../../../debug/FrameProfiler';
 
 export class CubeTurret extends Turret {
   private currentHealth: number;
@@ -27,7 +28,8 @@ export class CubeTurret extends Turret {
   constructor(private readonly scene: Scene, readonly visual: CubeTurretVisual,
     private readonly projectiles: ProjectileSystem, private readonly enemies: () => readonly Enemy[],
     readonly config=cubeTurretConfig, private readonly onShot:()=>void = () => {},
-    private readonly sightBudget?:TurretSightBudget) {
+    private readonly sightBudget?:TurretSightBudget,
+    private readonly profiler?:FrameProfiler) {
     super(); this.currentHealth=config.maxHealth; this.currentAmmo=config.startingAmmo;
     this.idleBaseYaw=visual.getYaw();
     this.idleTargetYaw=this.idleBaseYaw;
@@ -46,7 +48,9 @@ export class CubeTurret extends Turret {
   get position(): Readonly<Vector3> { return this.visual.root.position; }
   setDamageSource(source: EnemyTarget): void { this.damageSource=source; }
   update(dt: number, timeSeconds: number): void {
+    const started=this.profiler?.stamp() ?? 0;
     this.visual.update(dt);
+    if(this.profiler)this.profiler.add('turretVisual',this.profiler.stamp()-started);
     if(timeSeconds>=this.boostedUntil) this.boostMultiplier=1;
     if (this.destroyed || this.visual.isRespawning) return;
     if(this.currentAmmo===0) { this.turnWhileIdle(dt,timeSeconds); return; }

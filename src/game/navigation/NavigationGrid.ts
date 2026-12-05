@@ -41,6 +41,8 @@ export class NavigationGrid {
   private readonly graph = createGraph<Vector3, boolean>();
   private readonly nodes = new Map<string, string[]>();
   private readonly edgeCache = new Map<string, boolean>();
+  private readonly routeCache = new Map<string, Vector3[]>();
+  private static readonly routeCacheLimit = 256;
   revision = 0;
 
   constructor(readonly radius: number, readonly height: number) {}
@@ -57,6 +59,7 @@ export class NavigationGrid {
         this.edgeCache.delete('breakable:' + String(link.id));
       });
     });
+    this.routeCache.clear();
     ++this.revision;
   }
 
@@ -86,6 +89,7 @@ export class NavigationGrid {
   }
 
   build(): void {
+    this.routeCache.clear();
     for (const [k, solids] of this.columns) {
       const [x,z] = k.split(':').map(Number);
       const ids: string[] = [];
@@ -195,6 +199,7 @@ export class NavigationGrid {
 
   // A usable gap in a voxel doorway may lie entirely between two metre-grid lanes.
   addDoorLanes(x: number, z: number, yaw: number, width: number, cellSize: number): void {
+    this.routeCache.clear();
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     const lanes=Math.round(width/cellSize)*2;
     for (let i=1;i<lanes;++i) {
@@ -224,9 +229,12 @@ export class NavigationGrid {
 
   private segmentPassable(a: Vector3, b: Vector3, allowBreakable: boolean): boolean {
     const steps = Math.max(1, Math.ceil(Vector3.Distance(a,b)/0.12));
+    const sample=Vector3.Zero();
+    const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
     for (let i=0; i<=steps; ++i) {
-      const p = Vector3.Lerp(a,b,i/steps);
-      if (!this.isPointPassable(p,allowBreakable)) return false;
+      const t=i/steps;
+      sample.set(a.x+dx*t,a.y+dy*t,a.z+dz*t);
+      if (!this.isPointPassable(sample,allowBreakable)) return false;
     }
     return true;
   }
@@ -391,6 +399,9 @@ export class NavigationGrid {
 
   private findGraphPath(start: string, end: string, allowBreakable: boolean): Vector3[] {
     if (start===end) return [this.graph.getNode(start)!.data];
+    const cacheKey=(allowBreakable?'breakable:':'strict:')+start+'|'+end;
+    const cached=this.routeCache.get(cacheKey);
+    if(cached)return cached.slice();
     const finder = nba(this.graph,{
       distance: (a,b,link) => Vector3.Distance(a.data,b.data)+
         (allowBreakable && this.isBlocked(a.data,b.data,link,false) ? 4 : 0),
@@ -398,8 +409,12 @@ export class NavigationGrid {
       blocked: (a,b,link) => this.isBlocked(a.data,b.data,link,allowBreakable)
     });
     const result=finder.find(start,end);
-    if (result[0]?.id!==end || result[result.length-1]?.id!==start) return [];
-    return result.slice().reverse().map(node=>node.data);
+    const route=result[0]?.id===end && result[result.length-1]?.id===start
+      ? result.slice().reverse().map(node=>node.data) : [];
+    if(this.routeCache.size>=NavigationGrid.routeCacheLimit)
+      this.routeCache.delete(this.routeCache.keys().next().value!);
+    this.routeCache.set(cacheKey,route);
+    return route.slice();
   }
 
   private isBlocked(from: Vector3, to: Vector3, link: Link<boolean>, allowBreakable: boolean): boolean {

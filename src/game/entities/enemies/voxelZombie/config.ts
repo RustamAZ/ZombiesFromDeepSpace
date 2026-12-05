@@ -20,7 +20,7 @@ export const zombieConfig = {
   hitKnockbackSpeed:0.7, hitSlowSeconds:0.15, hitSlowFactor:0.25,
   retaliationChance:0.2, retaliationSeconds:8, attackLean:Math.PI/7,
   proximityAggroRadius:2.5, proximityAggroChance:0.4,
-  deathFallSeconds:0.3, deathFallLean:-Math.PI*0.42,
+  deathFallSeconds:0.34, deathFallLean:-Math.PI*0.42,
   personalSpaceRadius:0.55, collisionPadding:0.06,
   patrolRadius:2.8, patrolSpeed:1.1, chaseSpeed:playerConfig.runSpeed*0.7,
   patrolDesiredDistanceRatio:0.68, patrolDistanceWeight:1,

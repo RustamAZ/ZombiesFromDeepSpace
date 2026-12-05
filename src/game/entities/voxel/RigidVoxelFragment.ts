@@ -7,6 +7,8 @@ interface Cell {
 interface PosedCell {
   colorIndex:number;
   localPosition:Vector3;
+  localPitch:number;
+  localYaw:number;
 }
 
 const cube=VertexData.CreateBox({size:1});
@@ -63,23 +65,33 @@ export function buildRigidVoxelFragment(scene:Scene,cells:readonly Cell[],size:n
   return mesh;
 }
 
-// Animated body segments are no longer aligned to the source grid. Build one
-// combined mesh for the complete limb while preserving every surviving cell's
-// current local position. Cubes are rotationally symmetric, so their positions
-// are sufficient to preserve the rigid pose without one mesh per voxel.
+// Animated body segments are no longer aligned to the source grid. Keep each
+// surviving cell's position and orientation when baking the rigid fragment.
 export function buildPosedVoxelFragment(scene:Scene,cells:readonly PosedCell[],size:number,
-  palette:readonly Color3[],origin:Vector3,name='fallen-limb'):Mesh {
+  palette:readonly Color3[],origin:Vector3,name='fallen-limb',mirrorX=false):Mesh {
   const pos:number[]=[],normals:number[]=[],colors:number[]=[],indices:number[]=[];
   const verts=cube.positions!,norm=cube.normals!,idx=cube.indices!;
   for(const cell of cells) {
     const offset=cell.localPosition.subtract(origin),first=pos.length/3;
     const color=palette[cell.colorIndex] ?? palette[0];
+    const pitchSin=Math.sin(cell.localPitch),pitchCos=Math.cos(cell.localPitch);
+    const yawSin=Math.sin(cell.localYaw),yawCos=Math.cos(cell.localYaw);
     for(let i=0;i<verts.length;i+=3) {
-      pos.push(offset.x+verts[i]*size,offset.y+verts[i+1]*size,offset.z+verts[i+2]*size);
-      normals.push(norm[i],norm[i+1],norm[i+2]);
+      const pitchedY=verts[i+1]*pitchCos-verts[i+2]*pitchSin;
+      const pitchedZ=verts[i+1]*pitchSin+verts[i+2]*pitchCos;
+      pos.push((mirrorX ? -1:1)*(offset.x+(verts[i]*yawCos+pitchedZ*yawSin)*size),
+        offset.y+pitchedY*size,
+        offset.z+(-verts[i]*yawSin+pitchedZ*yawCos)*size);
+      const normalY=norm[i+1]*pitchCos-norm[i+2]*pitchSin;
+      const normalZ=norm[i+1]*pitchSin+norm[i+2]*pitchCos;
+      normals.push((mirrorX ? -1:1)*(norm[i]*yawCos+normalZ*yawSin),normalY,
+        -norm[i]*yawSin+normalZ*yawCos);
       colors.push(color?.r??1,color?.g??1,color?.b??1,1);
     }
-    for(const index of idx)indices.push(first+index);
+    for(let i=0;i<idx.length;i+=3) {
+      if(mirrorX)indices.push(first+idx[i],first+idx[i+2],first+idx[i+1]);
+      else indices.push(first+idx[i],first+idx[i+1],first+idx[i+2]);
+    }
   }
   const data=new VertexData();
   data.positions=pos; data.normals=normals; data.colors=colors; data.indices=indices;

@@ -28,10 +28,10 @@ export class EnemyController {
 
   constructor(home: Vector3, private readonly grid: NavigationGrid, private readonly cfg: EnemyConfig,
     private readonly crowd:CrowdIndex,
-    builds?:PathBuildQueue) {
+    builds?:PathBuildQueue,onPathBuild?:(milliseconds:number)=>void) {
     this.position=home.clone();
-    this.agent=new NavigationAgent(grid,builds);
-    this.assaultAgent=new NavigationAgent(grid,builds);
+    this.agent=new NavigationAgent(grid,builds,onPathBuild);
+    this.assaultAgent=new NavigationAgent(grid,builds,onPathBuild);
     this.flow=new LocalCrowdFlow(grid,crowd,cfg.personalSpaceRadius*2-0.02);
   }
 
@@ -96,14 +96,15 @@ export class EnemyController {
       this.assaultAgent.invalidate();
     }
     this.stuckDoor=this.grid.breakableAt(this.position);
-    if (this.stuckDoor) {
-      this.stalledFor=0;
-      return;
-    }
     if (inReach(target)) {
       this.assault=undefined;
+      this.stuckDoor=undefined;
       this.state='windup'; this.timer=this.cfg.windup; this.attackTarget=target;
       this.yaw=Math.atan2(target.feet.x-this.position.x,target.feet.z-this.position.z);
+      return;
+    }
+    if (this.stuckDoor) {
+      this.stalledFor=0;
       return;
     }
     const before=this.position.clone();

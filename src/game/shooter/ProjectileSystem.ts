@@ -1,4 +1,4 @@
-import { Color3, Mesh, MeshBuilder, Ray, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
+import { AbstractMesh, Color3, Mesh, MeshBuilder, Ray, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import type { Projectile, ProjectileImpactContext } from '../entities/projectiles/Projectile';
 import { ProjectileEffects } from '../entities/projectiles/ProjectileEffects';
 
@@ -15,7 +15,8 @@ export class ProjectileSystem {
   private readonly impactContext: ProjectileImpactContext;
 
   constructor(private readonly scene: Scene, world: Omit<ProjectileImpactContext,'burst'>,
-    private readonly onImpact:()=>void = () => {}) {
+    private readonly onImpact:()=>void = () => {},
+    private readonly isEnemyHitMesh:(mesh:AbstractMesh)=>boolean = () => false) {
     this.material = new StandardMaterial('charge', scene);
     this.material.emissiveColor = Color3.FromHexString('#FFDB47');
     this.effects = new ProjectileEffects(scene, this.material);
@@ -23,7 +24,8 @@ export class ProjectileSystem {
   }
 
   firstHit(ray: Ray) {
-    const hit = this.scene.pickWithRay(ray, mesh => mesh.isPickable && mesh.checkCollisions && mesh.isEnabled());
+    const hit = this.scene.pickWithRay(ray, mesh => mesh.isPickable && mesh.isEnabled() &&
+      (mesh.checkCollisions || this.isEnemyHitMesh(mesh)));
     return hit?.hit && hit.distance <= ray.length ? hit : null;
   }
 

@@ -14,8 +14,9 @@ import { VoxelDamageTarget } from '../../../shooter/VoxelDamageTarget';
 import type { Impact } from '../../projectiles/Projectile';
 import { zombieConfig as cfg, zombieImportedVisualConfig as importedCfg } from './config';
 import { ZombieTargetPriority, type TargetContext } from './ZombieTargetPriority';
-import { type ImportedZombieAsset, type ImportedZombieVisual } from './ImportedZombieAsset';
+import { type ImportedZombieAsset, type ImportedZombieVisual, type ImportedZombieAnimationState } from './ImportedZombieAsset';
 import type { ZombieVisualMode } from './ZombieVisualMode';
+import type { FrameProfiler } from '../../../debug/FrameProfiler';
 import { ZombieShellHitSelector } from './ZombieShellHitSelector';
 
 export interface ZombieObstacleBreaker {
@@ -54,6 +55,7 @@ export class VoxelZombie extends Enemy {
   private wallAttackTime=0;
   private wallAttackDirection=Vector3.Forward();
   private wallAttackLean=0;
+  private previousAttackPhase=false;
   private attackCell?: NavigationCell;
   private readonly ownMeshes: ReadonlySet<AbstractMesh>;
   private readonly proceduralModel:VoxelModel;
@@ -64,8 +66,6 @@ export class VoxelZombie extends Enemy {
   private destructionEnabled:boolean;
   private importedDisposed=false;
   private importedDamaged=false;
-  private runTime=0;
-  private lastRunSwing=NaN;
   get state() { return this.ai.state; }
   get deathComplete(): boolean { return this.deathCollapsed; }
   get position(): Readonly<Vector3> { return this.ai.position; }
@@ -119,7 +119,8 @@ export class VoxelZombie extends Enemy {
     private readonly onDefeated: (position:Vector3)=>void,
     private readonly getTargetContext:(position:Vector3,player:EnemyTarget)=>TargetContext,
     builds?:PathBuildQueue,importedAsset?:ImportedZombieAsset,visualMode:ZombieVisualMode='procedural',
-    destructionEnabled=true,private readonly stationary=false) {
+    destructionEnabled=true,private readonly stationary=false,
+    private readonly profiler?:FrameProfiler) {
     super();
     this.visualMode=visualMode;
     this.destructionEnabled=destructionEnabled;
@@ -133,6 +134,7 @@ export class VoxelZombie extends Enemy {
     const importedCell=cfg.height*cfg.cell/importedCfg.sourceHeight;
     this.importedModel=importedAsset ? VoxelModel.fromData(scene,importedAsset.voxels,spawn.clone(),debris,
       importedCell) : undefined;
+    this.importedModel?.setMirroredX(true);
     this.importedHitSelector=importedAsset ? new ZombieShellHitSelector({
       patchSize:importedCfg.hitPatchSize,depthLayers:importedCfg.hitDepthLayers,
       voxelSize:importedCell,physicalDebris:importedCfg.physicalDebrisPerHit
@@ -143,12 +145,16 @@ export class VoxelZombie extends Enemy {
       if(impact.knockbackSpeed && impact.knockbackSpeed>0)
         this.ai.applyKnockback(normal.negate(),impact.knockbackSpeed);
       this.ai.applyHitSlow(cfg.hitSlowSeconds);
-      if(this.visualMode!=='procedural' && this.destructionEnabled) {
-        this.importedDamaged=true;
-        this.syncVisualSelection();
-      }
       this.takeDamage(impact.damage);
     },()=>this.destructionEnabled);
+    this.target.setAfterDamage(()=>{
+      if(this.target.model!==this.importedModel)return;
+      this.imported?.rebuildDamagedShell(this.importedModel!.getActiveVoxels());
+      this.importedDamaged=true;
+      this.syncVisualSelection();
+    });
+    this.target.setBeforeDamage(()=>this.syncImportedHitPose());
+    if(this.profiler)this.target.setHitTiming(elapsed=>this.profiler!.addZombie('damage',elapsed));
     this.importedModel?.enableExplicitCoreSupport(color=>importedCfg.coreColorIndices.includes(color));
     this.ownMeshes=new Set<AbstractMesh>([
       ...model.getIntactMeshes(),...(this.importedModel?.getIntactMeshes() ?? []),
@@ -181,7 +187,8 @@ export class VoxelZombie extends Enemy {
       eye.material=this.eyePaint; eye.isPickable=false;
       this.eyes.push(eye);
     }
-    this.ai=new EnemyController(spawn.clone(),grid,cfg,crowd,builds);
+    this.ai=new EnemyController(spawn.clone(),grid,cfg,crowd,builds,
+      this.profiler ? elapsed=>this.profiler!.addZombie('pathBuild',elapsed) : undefined);
     this.setVisualMode(visualMode);
     if(!stationary)crowd.sync(this.ai.position);
     this.syncPose();
@@ -191,7 +198,8 @@ export class VoxelZombie extends Enemy {
     this.visualMode=mode!=='procedural' && !this.imported ? 'procedural' : mode;
     this.syncVisualSelection();
     this.target.model.setPose(this.ai.position,this.modelYaw(this.ai.yaw),
-      this.wallAttackLean+this.ai.attackLean*cfg.attackLean);
+      this.visualMode==='procedural'
+        ? this.wallAttackLean+this.ai.attackLean*cfg.attackLean : 0);
   }
 
   setDestructionEnabled(enabled:boolean):void {
@@ -205,17 +213,44 @@ export class VoxelZombie extends Enemy {
     return this.visualMode==='procedural' ? yaw : yaw+importedCfg.voxFacingYaw;
   }
 
+  private syncImportedHitPose():void {
+    if(this.visualMode==='procedural' || !this.importedModel || !this.imported)return;
+    const p=this.visualMode==='imported-animated' ? this.imported.getSegmentPitches()
+      : {body:0,head:0,armL:0,armR:0,legL:0,legR:0};
+    const size=cfg.height*cfg.cell/importedCfg.sourceHeight;
+    const bodyPivot=new Vector3(0,6*size,0);
+    // The hidden VOX model faces the other depth direction, so pitch is inverted.
+    // This CPU update happens on impact only; the visible shell stays GPU skinned.
+    this.importedModel.setRegionPitches([
+      {select:(_x,y)=>y>=12,pivot:new Vector3(0,12*size,0),pitch:-p.head,
+        parentPivot:bodyPivot,parentPitch:-p.body},
+      {select:(x,y)=>y>=6 && y<=11 && x>=11,
+        pivot:new Vector3(0,10.5*size,0),pitch:-p.armL,
+        parentPivot:bodyPivot,parentPitch:-p.body},
+      {select:(x,y)=>y>=6 && y<=11 && x<=3,
+        pivot:new Vector3(0,10.5*size,0),pitch:-p.armR,
+        parentPivot:bodyPivot,parentPitch:-p.body},
+      {select:(_x,y)=>y>=6 && y<=11,
+        pivot:bodyPivot,pitch:-p.body},
+      {select:(x,y)=>y<=5 && x>=8,
+        pivot:bodyPivot,pitch:-(p.body+p.legL)},
+      {select:(_x,y)=>y<=5,
+        pivot:bodyPivot,pitch:-(p.body+p.legR)}
+    ]);
+  }
+
   private syncVisualSelection():void {
     const procedural=this.visualMode==='procedural' || !this.importedModel;
-    const voxelImported=!procedural && (this.destructionEnabled || this.importedDamaged);
+    const voxelImported=!procedural && this.importedDamaged && !this.imported?.supportsSkinnedDamage;
     this.target.setModel(procedural ? this.proceduralModel : this.importedModel!,procedural,
       procedural ? undefined : this.importedHitSelector);
     this.proceduralModel.setIntactEnabled(procedural);
     this.proceduralModel.setIntactVisibility(procedural ? 1 : 0);
-    this.importedModel?.setIntactEnabled(!procedural);
+    this.importedModel?.setIntactEnabled(voxelImported);
     this.importedModel?.setIntactVisibility(voxelImported ? 1 : 0);
     this.face.setEnabled(procedural && !this.poseSkipped);
     this.imported?.setEnabled(!procedural && !voxelImported);
+    this.imported?.setDamaged(!procedural && this.importedDamaged);
     if(this.visualMode==='imported-static')this.imported?.showStaticPose();
   }
 
@@ -239,10 +274,12 @@ export class VoxelZombie extends Enemy {
     const coneCos=Math.cos(cfg.sightAngle*Math.PI/360);
     // Attack sight must use the current eyes even when the camera stopped animating them.
     if(this.poseSkipped)this.syncFace(true,true,true,true);
-    const eyeOrigins=this.eyes.map(eye=>{
+    // Imported zombies do not update the old procedural face mesh. Use their
+    // current world position for sight rays instead of stale eye transforms.
+    const eyeOrigins=this.visualMode==='procedural' ? this.eyes.map(eye=>{
       eye.computeWorldMatrix(true);
       return eye.getAbsolutePosition();
-    });
+    }) : [sightOrigin];
 
     return samples.some(sample=>{
       const sightDelta=sample.subtract(sightOrigin);
@@ -271,47 +308,65 @@ export class VoxelZombie extends Enemy {
       return;
     }
     if (this.state==='dead') {
+      const started=this.profiler?.stamp() ?? 0;
       this.updateDeath(dt,animate);
+      if(this.profiler) {
+        const elapsed=this.profiler.stamp()-started;
+        this.profiler.add('zombieVisual',elapsed);
+        this.profiler.addZombie('death',elapsed);
+      }
       return;
     }
+    const profiler=this.profiler;
+    let started=profiler?.stamp() ?? 0;
     this.priority.update(this.getTargetContext(this.ai.position,player));
     const target=this.priority.resolve(Vector3.DistanceSquared(this.ai.position,player.feet));
-    this.ai.update(dt,target,player,()=>this.canSee(this.scene,this.ownMeshes,player));
+    if(profiler)profiler.addZombie('target',profiler.stamp()-started);
+    const sightBefore=profiler?.zombieValue('sight') ?? 0;
+    const pathBefore=profiler?.zombieValue('pathBuild') ?? 0;
+    started=profiler?.stamp() ?? 0;
+    this.ai.update(dt,target,player,()=>{
+      const sightStarted=profiler?.stamp() ?? 0;
+      const visible=this.canSee(this.scene,this.ownMeshes,player);
+      if(profiler)profiler.addZombie('sight',profiler.stamp()-sightStarted);
+      return visible;
+    });
+    if(profiler)profiler.addZombie('controller',Math.max(0,
+      profiler.stamp()-started-(profiler.zombieValue('sight')-sightBefore)-
+      (profiler.zombieValue('pathBuild')-pathBefore)));
+    started=profiler?.stamp() ?? 0;
     this.crowd.sync(this.ai.position,this.ai.assaultPosition);
+    if(profiler)profiler.addZombie('crowd',profiler.stamp()-started);
+    started=profiler?.stamp() ?? 0;
     if (this.ai.playerBlocked && target!==player) this.priority.blockedBy(player);
     this.updateWallAttack(dt);
     this.updateHeadTurn(dt,target);
-    this.updateImportedVoxelAnimation(dt,animate);
-    this.syncPose(animate);
+    if(profiler)profiler.addZombie('combat',profiler.stamp()-started);
+    this.updateVisual(animate);
   }
 
   private updateStationary(dt:number,animate:boolean):void {
     if(this.state==='dead') {
+      const started=this.profiler?.stamp() ?? 0;
       this.updateDeath(dt,animate);
+      if(this.profiler) {
+        const elapsed=this.profiler.stamp()-started;
+        this.profiler.add('zombieVisual',elapsed);
+        this.profiler.addZombie('death',elapsed);
+      }
       return;
     }
+    const started=this.profiler?.stamp() ?? 0;
     this.ai.updateExternalMotion(dt);
-    this.updateImportedVoxelAnimation(dt,animate);
-    this.syncPose(animate);
+    if(this.profiler)this.profiler.addZombie('controller',this.profiler.stamp()-started);
+    this.updateVisual(animate);
   }
 
-  private updateImportedVoxelAnimation(dt:number,animate:boolean):void {
-    if(!animate || !this.importedModel || this.visualMode==='procedural' ||
-      (!this.destructionEnabled && !this.importedDamaged))return;
-    const walking=this.visualMode==='imported-animated' &&
-      (this.state==='chase' || this.state==='investigate');
-    if(walking)this.runTime=(this.runTime+dt)%importedCfg.runSeconds;
-    const swing=walking ? Math.sin(this.runTime/importedCfg.runSeconds*Math.PI*2) : 0;
-    if(Math.abs(swing-this.lastRunSwing)<0.001)return;
-    this.lastRunSwing=swing;
-    const cell=cfg.height*cfg.cell/importedCfg.sourceHeight;
-    const pivot=(x:number,y:number,z:number)=>new Vector3((x-7.5)*cell,y*cell,(z-2.5)*cell);
-    this.importedModel.setRegionPitches([
-      {select:(x,y)=>x>=11 && y>=6 && y<=11,pivot:pivot(11,10.5,2.5),pitch:swing*importedCfg.armSwing},
-      {select:(x,y)=>x<=3 && y>=6 && y<=11,pivot:pivot(4,10.5,2.5),pitch:-swing*importedCfg.armSwing},
-      {select:(x,y)=>x>=8 && y<=5,pivot:pivot(9.5,6,2.5),pitch:-swing*importedCfg.legSwing},
-      {select:(x,y)=>x<=6 && y<=5,pivot:pivot(5.5,6,2.5),pitch:swing*importedCfg.legSwing}
-    ]);
+  private updateVisual(animate:boolean):void {
+    const started=this.profiler?.stamp() ?? 0;
+    this.syncPose(animate);
+    if(this.profiler)this.profiler.addZombie('bodyPose',this.profiler.stamp()-started);
+    if(this.profiler)this.profiler.add('zombieVisual',this.profiler.stamp()-started);
   }
 
   private updateHeadTurn(dt:number,target:EnemyTarget):void {
@@ -352,6 +407,11 @@ export class VoxelZombie extends Enemy {
     if(animate || this.deathTime<=0)this.syncPose();
     else this.skipVisualPose();
     if (this.deathTime>0) return;
+    if(this.visualMode==='imported-animated' && this.imported && this.importedModel) {
+      this.imported.finishDeathPose();
+      this.importedModel.setPose(this.ai.position,this.modelYaw(this.ai.yaw),0);
+      this.syncImportedHitPose();
+    }
     this.face.dispose();
     this.eyePaint.dispose();
     if(!this.importedDisposed) {
@@ -393,7 +453,7 @@ export class VoxelZombie extends Enemy {
   private syncPose(animate=true): void {
     const feet=this.ai.position, yaw=this.ai.yaw;
     if(this.state!=='dead') {
-      const voxelVisible=this.visualMode==='procedural' || this.destructionEnabled || this.importedDamaged;
+      const voxelVisible=this.visualMode==='procedural' || this.importedDamaged;
       const colliderYaw=voxelVisible ? this.modelYaw(yaw) : yaw+importedCfg.glbFacingYaw;
       const centeringCell=voxelVisible && this.visualMode!=='procedural'
         ? cfg.height*cfg.cell/importedCfg.sourceHeight : cfg.cell;
@@ -410,12 +470,20 @@ export class VoxelZombie extends Enemy {
           Quaternion.FromEulerAngles(0,colliderYaw,0));
       }
     }
-    const lean=this.wallAttackLean+this.ai.attackLean*cfg.attackLean;
+    const lean=this.visualMode==='procedural'
+      ? this.wallAttackLean+this.ai.attackLean*cfg.attackLean : 0;
+    const clip:ImportedZombieAnimationState=this.state==='dead' ? 'death'
+      : this.state==='windup' || this.state==='recovery' || this.wallAttackPhase!=='idle' ? 'attack'
+      : !this.stationary && (this.state==='chase' || this.state==='investigate') ? 'run' : 'idle';
+    const attackWindup=this.state==='windup' || this.wallAttackPhase==='windup';
+    const newAttackWindup=attackWindup && !this.previousAttackPhase;
+    this.previousAttackPhase=attackWindup;
+    const playClip=this.visualMode==='imported-animated';
     if(!animate) {
       this.skipVisualPose();
       // The intact mesh handles projectile picking; the physics box blocks the player.
       this.target.model.setPose(feet,this.modelYaw(yaw),lean);
-      this.imported?.setPose(feet,yaw,lean,false);
+      this.imported?.setPose(feet,yaw,0,clip,false,this.visualMode==='imported-static');
       return;
     }
     const resume=this.poseSkipped;
@@ -424,21 +492,25 @@ export class VoxelZombie extends Enemy {
       this.face.setEnabled(this.visualMode==='procedural');
     }
     const turning=resume || yaw!==this.lastBodyYaw, tilting=resume || lean!==this.lastLean;
-    const moved=resume || !this.lastFeet.equals(feet), headTurn=this.headYaw!==this.appliedHeadYaw;
+    const moved=resume || !this.lastFeet.equals(feet);
+    const headTurn=(this.visualMode==='procedural' ||
+      (this.importedDamaged && !this.imported?.supportsSkinnedDamage)) &&
+      this.headYaw!==this.appliedHeadYaw;
     const windup=this.state==='windup';
     if(windup!==this.windupEyes) {
       this.eyePaint.emissiveColor.set(1,windup?0.12:0.83,0.28);
       this.windupEyes=windup;
     }
-    const walking=this.visualMode==='imported-animated' && (this.state==='chase' || this.state==='investigate');
-    this.imported?.setPose(feet,yaw,lean,walking);
+    this.imported?.setPose(feet,yaw,0,clip,playClip,this.visualMode==='imported-static');
+    if(playClip && newAttackWindup)this.imported?.restartAttack();
     if(!moved && !turning && !tilting && !headTurn)return;
     if(moved || turning || tilting)this.target.model.setPose(feet,this.modelYaw(yaw),lean);
-    if(headTurn) {
+    if(headTurn && (this.visualMode==='procedural' ||
+      (this.importedDamaged && !this.imported?.supportsSkinnedDamage))) {
       this.target.model.setRegionYaw((_,gridY)=>gridY>=cfg.headStartRow,this.headPivot,this.headYaw);
       this.appliedHeadYaw=this.headYaw;
     }
-    this.syncFace(moved,turning,tilting,headTurn);
+    if(this.visualMode==='procedural')this.syncFace(moved,turning,tilting,headTurn);
     if(moved)this.lastFeet.copyFrom(feet);
     this.lastBodyYaw=yaw;
     this.lastLean=lean;

@@ -13,7 +13,8 @@ export class NavigationAgent {
   private lastZ=NaN;
   private shortcutIn=0;
 
-  constructor(private readonly grid: NavigationGrid, private readonly builds?:PathBuildQueue) {}
+  constructor(private readonly grid: NavigationGrid, private readonly builds?:PathBuildQueue,
+    private readonly onPathBuild?:(milliseconds:number)=>void) {}
 
   get waypoints(): readonly Vector3[] { return this.route; }
   get plannedBreakTarget(): NavigationCell | undefined {
@@ -32,7 +33,9 @@ export class NavigationAgent {
     const queued=needsPlan && this.builds!==undefined && !this.builds.tryAcquire(this);
     if (!needsPlan)this.builds?.cancel(this);
     if (needsPlan && !queued) {
+      const pathStarted=this.onPathBuild ? performance.now() : 0;
       const plan=this.grid.path(pos,goal,canBreach);
+      this.onPathBuild?.(performance.now()-pathStarted);
       this.goal=goal.clone();
       this.canBreach=canBreach;
       this.revision=this.grid.revision;

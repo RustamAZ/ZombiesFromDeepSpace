@@ -12,8 +12,7 @@ type VacuumData = {
 export type DebrisArea = {min:Vector3;max:Vector3;contains?:(point:Vector3)=>boolean};
 const inArea=(p:Vector3,b:DebrisArea)=>p.x>=b.min.x && p.x<=b.max.x && p.z>=b.min.z && p.z<=b.max.z && (!b.contains || b.contains(p));
 
-export class VoxelDebrisController {
-  private readonly queue: Array<{
+type DebrisEntry = {
     evict:()=>void;
     deactivatePhysics:()=>void;
     updateFallback:(dt:number)=>void;
@@ -23,14 +22,29 @@ export class VoxelDebrisController {
     move?:(point:Vector3, scale:number)=>void;
     vacuum?:VacuumData;
     owner?:object;
-  }> = [];
+    isBatched?:()=>boolean;
+  };
 
-  constructor(private readonly capacity: number) {}
+export type DebrisStats = {
+  total:number;
+  physical:number;
+  batched:number;
+  standalone:number;
+  pulling:number;
+  visible:number;
+};
+
+export class VoxelDebrisController {
+  private readonly queue:DebrisEntry[]=[];
+
+  constructor(private readonly capacity: number,
+    private readonly physicalCapacity = capacity) {}
 
   register(evict: () => void, deactivatePhysics: () => void,
     updateFallback: (dt: number) => void, isVisible: () => boolean, physical = true,
-    position?:()=>Vector3, move?:(point:Vector3, scale:number)=>void, owner?:object): void {
-    this.queue.push({evict,deactivatePhysics,updateFallback,isVisible,physical,position,move,owner});
+    position?:()=>Vector3, move?:(point:Vector3, scale:number)=>void, owner?:object,
+    isBatched?:()=>boolean): void {
+    this.queue.push({evict,deactivatePhysics,updateFallback,isVisible,physical,position,move,owner,isBatched});
     // Cosmetic chips use no body slot. Cull overflow once in update, not per blast victim.
     if (!physical) return;
     this.trimPhysicsOverflow();
@@ -58,6 +72,19 @@ export class VoxelDebrisController {
   }
 
   get count():number { return this.queue.length; }
+
+  // Read only for the debug HUD. Sample sparingly: frustum checks cost more than the counters.
+  getStats():DebrisStats {
+    const stats:DebrisStats={total:this.queue.length,physical:0,batched:0,standalone:0,pulling:0,visible:0};
+    for(const entry of this.queue) {
+      if(entry.physical)stats.physical++;
+      if(entry.vacuum)stats.pulling++;
+      if(entry.isBatched?.())stats.batched++;
+      else stats.standalone++;
+      if(entry.isVisible())stats.visible++;
+    }
+    return stats;
+  }
 
   update(dt: number): void {
     for (let i=this.queue.length-1;i>=0;--i) {
@@ -90,28 +117,42 @@ export class VoxelDebrisController {
     return count;
   }
 
-  pullNearest(origin:Vector3,direction:Vector3,destination:Vector3,range:number,
-    halfAngleRadians:number,pullSpeed:number,collector:object,isBlocked:(from:Vector3,to:Vector3)=>boolean,
-    collected:()=>void,cancelled:()=>void):boolean {
+  pullNearestBatch(origin:Vector3,direction:Vector3,destination:Vector3,range:number,
+    halfAngleRadians:number,pullSpeed:number,collector:object,limit:number,
+    isBlocked:(from:Vector3,to:Vector3)=>boolean,collected:()=>void,cancelled:()=>void,
+    onConversion?:(milliseconds:number)=>void):number {
     const minimumDot=Math.cos(halfAngleRadians);
-    let candidate:typeof this.queue[number]|undefined;
-    let candidateDistance=Infinity;
+    const candidates:Array<{entry:DebrisEntry;point:Vector3;distanceSquared:number}>=[];
+    const rangeSquared=range*range;
     for(const entry of this.queue) {
       const point=entry.position?.();
       if(!point || entry.vacuum) continue;
-      const offset=point.subtract(origin),distance=offset.length();
-      if(distance<=0.001 || distance>range || Vector3.Dot(offset.scale(1/distance),direction)<minimumDot) continue;
-      if(isBlocked(origin,point) || distance>=candidateDistance) continue;
-      candidate=entry; candidateDistance=distance;
+      const x=point.x-origin.x,y=point.y-origin.y,z=point.z-origin.z;
+      const distanceSquared=x*x+y*y+z*z;
+      if(distanceSquared<=0.001*0.001 || distanceSquared>rangeSquared)continue;
+      const forward=x*direction.x+y*direction.y+z*direction.z;
+      if(forward<=0 || forward*forward<distanceSquared*minimumDot*minimumDot)continue;
+      candidates.push({entry,point,distanceSquared});
     }
-    if(!candidate) return false;
-    const point=candidate.position!();
-    if(candidate.physical) { candidate.deactivatePhysics(); candidate.physical=false; }
-    candidate.vacuum={
-      start:point,destination:destination.clone(),elapsed:0,
-      duration:Math.max(0.08,candidateDistance/Math.max(0.01,pullSpeed)),collector,collected,cancelled
-    };
-    return true;
+    candidates.sort((a,b)=>a.distanceSquared-b.distanceSquared);
+    let started=0;
+    for(const {entry,point,distanceSquared} of candidates) {
+      if(started>=limit)break;
+      if(isBlocked(origin,point))continue;
+      const start=point.clone();
+      if(entry.physical) {
+        const conversionStarted=onConversion ? performance.now() : 0;
+        entry.deactivatePhysics(); entry.physical=false;
+        onConversion?.(performance.now()-conversionStarted);
+      }
+      entry.vacuum={
+        start,destination:destination.clone(),elapsed:0,
+        duration:Math.max(0.08,Math.sqrt(distanceSquared)/Math.max(0.01,pullSpeed)),
+        collector,collected,cancelled
+      };
+      ++started;
+    }
+    return started;
   }
 
   cancelPulls(collector:object):void {
@@ -131,16 +172,11 @@ export class VoxelDebrisController {
 
   private trimPhysicsOverflow(): void {
     let physicalCount=this.queue.reduce((count,entry)=>count+Number(entry.physical),0);
-    while (physicalCount>this.capacity) {
-      const invisible=this.queue.findIndex(entry=>entry.physical && !entry.isVisible());
-      if (invisible>=0) {
-        this.queue.splice(invisible,1)[0].evict();
-      } else {
-        const oldest=this.queue.find(entry=>entry.physical);
-        if (!oldest) return;
-        oldest.deactivatePhysics();
-        oldest.physical=false;
-      }
+    while (physicalCount>this.physicalCapacity) {
+      const oldest=this.queue.find(entry=>entry.physical && !entry.vacuum);
+      if (!oldest) return;
+      oldest.deactivatePhysics();
+      oldest.physical=false;
       --physicalCount;
     }
   }

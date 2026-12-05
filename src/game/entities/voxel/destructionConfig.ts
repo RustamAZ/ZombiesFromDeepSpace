@@ -2,6 +2,7 @@ import type { VoxelMaterialType } from './VoxelImpact';
 
 export const shooterDebrisConfig = {
   maxBodies: 100,
+  maxActivePhysicsBodies: 40,
   maxBodiesPerImpact: 24,
   maxCompoundBoxes: 24,
   fallbackGravity: 12,

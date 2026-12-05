@@ -26,6 +26,7 @@ import type { Turret } from '../entities/turrets/Turret';
 import { CubeTurretVisual } from '../entities/turrets/cubeTurret/CubeTurretVisual';
 import { TurretVisualVisibility } from '../entities/turrets/cubeTurret/TurretVisualVisibility';
 import { TurretSightBudget } from '../entities/turrets/cubeTurret/TurretSightBudget';
+import type { FrameProfiler } from '../debug/FrameProfiler';
 import type { ImportedTurretAsset } from '../entities/turrets/cubeTurret/ImportedTurretAsset';
 import { Core } from '../entities/core/Core';
 import { CoreVisual } from '../entities/core/CoreVisual';
@@ -141,6 +142,15 @@ export class Workshop {
   get placedDoors(): readonly SlidingDoor[] { return this.slidingDoors; }
   get placedCleanupButtons(): readonly CleanupButton[] { return this.cleanupButtons; }
   get livingEnemyCount():number { return this.enemies.filter(enemy=>enemy.state!=='dead').length; }
+  getDebugEntityCounts() {
+    let alive=0,dying=0,retainedDead=0;
+    for(const enemy of this.enemies) {
+      if(enemy.state!=='dead')alive++;
+      else if(enemy.deathComplete)retainedDead++;
+      else dying++;
+    }
+    return {alive,dying,retainedDead,debris:this.debris.getStats()};
+  }
   enemyBlockers(playerPosition:Vector3): {position:Vector3;radius:number}[] {
     const blockers:{position:Vector3;radius:number}[]=[];
     for(const blocker of this.trashAirlock?.innerDoor.movementBlockers ?? []) {
@@ -148,7 +158,8 @@ export class Workshop {
     }
     return blockers;
   }
-  private readonly debris = new VoxelDebrisController(shooterDebrisConfig.maxBodies);
+  private readonly debris = new VoxelDebrisController(
+    shooterDebrisConfig.maxBodies,shooterDebrisConfig.maxActivePhysicsBodies);
   private vacuum?:Vacuum;
   get canMaintain():boolean {
     return this.waves.status.phase==='objectives' || this.waves.status.phase==='intermission';
@@ -160,7 +171,8 @@ export class Workshop {
     private readonly onSound:(sound:GameSound)=>void = () => {},
     private readonly zombieExperiment?:{
       asset?:ImportedZombieAsset; mode:ZombieVisualMode; destructionEnabled:boolean;
-    },private readonly turretAsset?:ImportedTurretAsset) {
+    },private readonly turretAsset?:ImportedTurretAsset,
+    private readonly profiler?:FrameProfiler) {
     this.zombieVisualMode=zombieExperiment?.mode ?? 'procedural';
     this.zombieDestructionEnabled=zombieExperiment?.destructionEnabled ?? true;
     this.crowd=new CrowdIndex();
@@ -201,7 +213,7 @@ export class Workshop {
       const visual=new CubeTurretVisual(scene,new Vector3(x,0,z),yaw,
         this.turretAsset,this.turretAsset.instantiate(),respawn);
       const turret=new CubeTurret(scene,visual,projectiles,
-        ()=>this.enemies,cubeTurretConfig,()=>this.onSound('turret'),this.turretSightBudget);
+        ()=>this.enemies,cubeTurretConfig,()=>this.onSound('turret'),this.turretSightBudget,this.profiler);
       const source: EnemyTarget={
         get feet() { return turret.position.clone(); },
         get eyes() { return turret.position.add(new Vector3(0,0.75,0)); },
@@ -291,25 +303,39 @@ export class Workshop {
   }
 
   collectDebris(context:HandItemActionContext,destination:Readonly<Vector3>,config:VacuumConfig,collector:object,
-    collected:()=>void,cancelled:()=>void):boolean {
-    if(!this.canUseVacuum) return false;
+    limit:number,collected:()=>void,cancelled:()=>void):number {
+    if(!this.canUseVacuum) return 0;
     const origin=context.aimRay.origin.add(context.aimRay.direction.scale(0.55));
-    return this.debris.pullNearest(origin,context.aimRay.direction,Vector3.FromArray(destination.asArray()),config.suctionRange,
-      config.suctionHalfAngleRadians,config.pullSpeed,collector,(from,to)=>{
+    const profiler=this.profiler;
+    const started=profiler?.stamp() ?? 0;
+    const rayBefore=profiler?.vacuumValue('raycast') ?? 0;
+    const conversionBefore=profiler?.vacuumValue('conversion') ?? 0;
+    const count=this.debris.pullNearestBatch(origin,context.aimRay.direction,
+      Vector3.FromArray(destination.asArray()),config.suctionRange,
+      config.suctionHalfAngleRadians,config.pullSpeed,collector,limit,(from,to)=>{
+        const rayStarted=profiler?.stamp() ?? 0;
         const delta=to.subtract(from),distance=delta.length();
         if(distance<=0.001) return false;
         const obstruction=this.scene.pickWithRay(new Ray(from,delta.scale(1/distance),distance),mesh=>
           mesh.isEnabled() && mesh.isPickable && mesh.checkCollisions && !mesh.metadata?.voxelDebris);
+        if(profiler)profiler.addVacuum('raycast',profiler.stamp()-rayStarted);
         if(!obstruction?.hit) return false;
         // A fragment can settle partly inside a damaged door or wall. If the only obstruction is
         // immediately around the fragment, treat the protruding piece as reachable instead of
         // leaving an impossible cleanup objective that blocks the next wave forever.
         return obstruction.distance<distance-config.embeddedDebrisTolerance;
-      },()=>{ collected(); this.onSound('vacuum'); },cancelled);
+      },()=>{ collected(); this.onSound('vacuum'); },cancelled,
+      profiler ? elapsed=>profiler.addVacuum('conversion',elapsed) : undefined);
+    if(profiler)profiler.addVacuum('search',Math.max(0,profiler.stamp()-started-
+      (profiler.vacuumValue('raycast')-rayBefore)-
+      (profiler.vacuumValue('conversion')-conversionBefore)));
+    return count;
   }
 
   updateDebrisCollection(destination:Readonly<Vector3>,collector:object):void {
+    const started=this.profiler?.stamp() ?? 0;
     this.debris.retargetPulls(collector,Vector3.FromArray(destination.asArray()));
+    if(this.profiler)this.profiler.addVacuum('retarget',this.profiler.stamp()-started);
   }
 
   cancelDebrisCollection(collector:object):void { this.debris.cancelPulls(collector); }
@@ -399,17 +425,24 @@ export class Workshop {
     return nearest;
   }
 
+  isEnemyHitMesh(mesh:AbstractMesh):boolean {
+    return this.enemyMeshOwners.has(mesh);
+  }
+
   hit({mesh,point,direction,normal}: ProjectileContact, impact: Impact, hitEnemies = true): boolean {
     // Resolve hits on existing debris first. Nothing created by this shot can be hit twice.
     let affected = false;
+    const directEnemy=this.enemyMeshOwners.get(mesh);
     if (hitEnemies) {
       for (const target of this.targets) {
         if (target.model.hitLooseDebris(mesh, point, direction, impact.impactRadius)) affected = true;
       }
     }
     for (const target of this.targets) {
-      if (this.enemyTargets.has(target) && (!hitEnemies || this.enemyMeshOwners.get(mesh)!==target)) continue;
-      if (!target.hit(point, normal, impact)) continue;
+      if (this.enemyTargets.has(target) && (!hitEnemies || directEnemy!==target)) continue;
+      const confirmed=directEnemy===target;
+      if (!confirmed && !target.mayIntersectSphere(point,impact.impactRadius)) continue;
+      if (!(confirmed ? target.hitConfirmed(point,normal,impact) : target.hit(point,normal,impact))) continue;
       affected = true;
       this.refreshNavigationObstacle(target);
     }
@@ -463,7 +496,9 @@ export class Workshop {
 
 
   update(dt: number, player: EnemyTarget, timeSeconds: number): void {
+    const debrisStarted=this.profiler?.stamp() ?? 0;
     this.debris.update(dt);
+    if(this.profiler)this.profiler.addVacuum('debrisUpdate',this.profiler.stamp()-debrisStarted);
     this.collectCoins(dt,player.feet);
     this.updateEnemyActors(dt,player,timeSeconds);
     this.updateMannequins(dt);
@@ -471,13 +506,20 @@ export class Workshop {
     this.removeFinishedEnemies();
     this.removeFinishedMannequins();
     for (const button of this.cleanupButtons) button.setActive(this.needsCleaning(button.roomId));
+    let started=this.profiler?.stamp() ?? 0;
     const turretGlow=this.turretVisualVisibility.update(this.scene,this.turrets);
     this.turretAsset?.setGlowEnabled(turretGlow);
+    if(this.profiler)this.profiler.add('turretVisual',this.profiler.stamp()-started);
     this.turretSightBudget.beginFrame();
     if(this.turrets.length) {
       const start=this.turretUpdateCursor++%this.turrets.length;
-      for(let i=0;i<this.turrets.length;i++)
+      for(let i=0;i<this.turrets.length;i++) {
+        const visualBefore=this.profiler?.value('turretVisual') ?? 0;
+        started=this.profiler?.stamp() ?? 0;
         this.turrets[(start+i)%this.turrets.length].update(dt,timeSeconds);
+        if(this.profiler)this.profiler.add('turretLogic',
+          this.profiler.stamp()-started-(this.profiler.value('turretVisual')-visualBefore));
+      }
     }
     this.feedEmptyTurrets();
     for (const door of this.slidingDoors) door.update(dt,point=>Vector3.DistanceSquared(point,player.feet)<1.4);
@@ -496,17 +538,34 @@ export class Workshop {
 
   private updateEnemyActors(dt:number, player:EnemyTarget, timeSeconds:number):void {
     this.pathBuilds?.beginFrame();
+    let started=this.profiler?.stamp() ?? 0;
     this.animationVisibility.update(this.scene,this.enemies,timeSeconds);
+    if(this.profiler) {
+      const elapsed=this.profiler.stamp()-started;
+      this.profiler.add('zombieLogic',elapsed);
+      this.profiler.addZombie('visibility',elapsed);
+    }
     for (const enemy of this.enemies) {
       if(enemy.deathComplete)continue;
       const animate=this.animationVisibility.shouldAnimate(enemy);
+      this.profiler?.noteZombieUpdate(animate);
+      const visualBefore=this.profiler?.value('zombieVisual') ?? 0;
+      started=this.profiler?.stamp() ?? 0;
       enemy.update(dt,player,animate);
+      if(this.profiler)this.profiler.add('zombieLogic',
+        this.profiler.stamp()-started-(this.profiler.value('zombieVisual')-visualBefore));
     }
   }
 
   private updateMannequins(dt:number):void {
-    for(const mannequin of this.mannequins)
-      if(!mannequin.deathComplete)mannequin.update(dt,this.coreTarget,true);
+    for(const mannequin of this.mannequins)if(!mannequin.deathComplete) {
+      this.profiler?.noteZombieUpdate(true);
+      const visualBefore=this.profiler?.value('zombieVisual') ?? 0;
+      const started=this.profiler?.stamp() ?? 0;
+      mannequin.update(dt,this.coreTarget,true);
+      if(this.profiler)this.profiler.add('zombieLogic',
+        this.profiler.stamp()-started-(this.profiler.value('zombieVisual')-visualBefore));
+    }
   }
 
   private removeFinishedEnemies():void {
@@ -1090,13 +1149,15 @@ export class Workshop {
   }
 
   private spawnZombie(obstacleBreaker: { break(cell: VoxelWorldBounds, direction: Vector3, impact: Impact): boolean }): Enemy {
+    const started=this.profiler?.stamp() ?? 0;
     const zombie=new VoxelZombie(this.scene,this.zombieSpawnPosition(),this.grid,this.debris,
       obstacleBreaker,this.crowd,this.coreTarget,
       position=>this.coins.push(new CoinPickup(this.scene,position.add(new Vector3(0,coinConfig.spawnHeight,0)))),
       (position,player)=>this.targetContext(position,player),this.pathBuilds,this.zombieExperiment?.asset,
-      this.zombieVisualMode,this.zombieDestructionEnabled);
+      this.zombieVisualMode,this.zombieDestructionEnabled,false,this.profiler);
     this.enemies.push(zombie); this.targets.push(zombie.target); this.enemyTargets.add(zombie.target);
     for (const mesh of zombie.getDamageMeshes()) this.enemyMeshOwners.set(mesh,zombie.target);
+    if(this.profiler)this.profiler.addZombie('spawn',this.profiler.stamp()-started);
     return zombie;
   }
 
@@ -1105,7 +1166,7 @@ export class Workshop {
     const mannequin=new VoxelZombie(this.scene,position,this.grid,this.debris,
       obstacleBreaker,this.crowd,this.coreTarget,()=>{},
       (current,player)=>this.targetContext(current,player),this.pathBuilds,this.zombieExperiment?.asset,
-      this.zombieVisualMode,this.zombieDestructionEnabled,true);
+      this.zombieVisualMode,this.zombieDestructionEnabled,true,this.profiler);
     this.mannequins.push(mannequin);
     this.targets.push(mannequin.target);
     for(const mesh of mannequin.getDamageMeshes())this.enemyMeshOwners.set(mesh,mannequin.target);
@@ -1120,6 +1181,7 @@ export class Workshop {
     const available=(position:Vector3): boolean =>
       (this.level.roomShape!=='octagon' || Math.abs(position.x-centerX)+Math.abs(position.z-centerZ)<extent*Math.SQRT2) &&
       this.grid.passable(position,position) &&
+      this.turrets.every(turret=>Vector3.DistanceSquared(position,turret.position)>1.6**2) &&
       this.enemies.every(enemy=>enemy.state==='dead' ||
         Vector3.DistanceSquared(position,enemy.position)>=minDistance) &&
       this.cleanupButtons.every(button=>Vector3.DistanceSquared(position,button.position)>minDistance);

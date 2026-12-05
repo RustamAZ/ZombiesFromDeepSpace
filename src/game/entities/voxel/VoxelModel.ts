@@ -25,6 +25,8 @@ type VoxelPiece = {
   id: number;
   localPosition: Vector3;
   restLocalPosition: Vector3;
+  localPitch: number;
+  localYaw: number;
   colorIndex: number;
   particleIndex: number;
   gridX: number;
@@ -59,6 +61,7 @@ const faceOffsets = [
 export class VoxelModel {
   private readonly root: TransformNode;
   private readonly debris: Debris[] = [];
+  private readonly physicalDebris = new Set<Debris>();
   private readonly materials = new Map<number, StandardMaterial>();
   private readonly localMin = new Vector3(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
   private readonly localMax = new Vector3(Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY);
@@ -68,6 +71,7 @@ export class VoxelModel {
   private readonly piecesById = new Map<number, VoxelPiece>();
   private readonly piecesByGridKey = new Map<number, VoxelPiece>();
   private readonly chunks = new Map<string, VoxelChunk>();
+  private readonly dirtyHiddenChunks = new Set<string>();
   private intactMaterial: StandardMaterial | null = null;
   private palette: Color3[] = defaultVoxPalette;
   private nextPieceId = 1;
@@ -80,6 +84,9 @@ export class VoxelModel {
   private blastShell?: VoxelPiece[];
   private solidBody?: ReturnType<typeof createVoxelSolidBody>;
   private hasLocalDeformation = false;
+  private mirroredX = false;
+  private maxLocalCenterDistanceSquared = 0;
+  private worldBoundsCache?: VoxelWorldBounds;
   private debrisFloorY = 0;
 
   private constructor(
@@ -124,10 +131,26 @@ export class VoxelModel {
     return Array.from(this.chunks.values(), chunk => chunk.mesh);
   }
 
+  /** The imported zombie rebuilds its skinned shell only after a voxel is removed. */
+  getActiveVoxels(): {x:number;y:number;z:number;colorIndex:number}[] {
+    return Array.from(this.piecesByGridKey.values(),piece=>({
+      x:piece.gridX,y:piece.gridY,z:piece.gridZ,colorIndex:piece.colorIndex
+    }));
+  }
+
+  /** Froxel faces forward along the opposite depth axis; preserve its X direction. */
+  setMirroredX(mirrored:boolean):void {
+    if(this.mirroredX===mirrored)return;
+    this.mirroredX=mirrored;
+    this.root.scaling.x=mirrored ? -1:1;
+    this.worldBoundsCache=undefined;
+    this.root.computeWorldMatrix(true);
+  }
+
 
   hitLooseDebris(picked: AbstractMesh, point: Vector3, direction: Vector3, radius: number): boolean {
     let affected = false;
-    for (const item of this.debris) {
+    for (const item of this.physicalDebris) {
       if (!item.aggregate) continue;
       const center = item.mesh.position;
       if (picked !== item.mesh && Vector3.DistanceSquared(point, center) > radius * radius) continue;
@@ -209,6 +232,7 @@ export class VoxelModel {
 
   setPose(feet: Vector3, yaw: number, tilt=this.root.rotation.x): void {
     if(this.root.position.equals(feet) && this.rotationY===yaw && this.root.rotation.x===tilt)return;
+    this.worldBoundsCache=undefined;
     if(!this.root.position.equals(feet))this.root.position.copyFrom(feet);
     if(this.rotationY!==yaw)this.root.rotation.y=this.rotationY=yaw;
     if(this.root.rotation.x!==tilt)this.root.rotation.x=tilt;
@@ -221,6 +245,7 @@ export class VoxelModel {
     const cos=Math.cos(yaw);
     const affectedChunks=new Set<string>();
     this.hasLocalDeformation=true;
+    this.worldBoundsCache=undefined;
 
     for (const piece of this.pieces) {
       if (!select(piece.gridX,piece.gridY,piece.gridZ)) continue;
@@ -230,6 +255,9 @@ export class VoxelModel {
         piece.restLocalPosition.y,
         pivot.z-offset.x*sin+offset.z*cos
       );
+      piece.localYaw=yaw;
+      this.maxLocalCenterDistanceSquared=Math.max(this.maxLocalCenterDistanceSquared,
+        piece.localPosition.lengthSquared());
       const chunk=this.chunks.get(piece.chunkKey);
       const particle=chunk?.particles.particles[piece.particleIndex];
       if (particle) {
@@ -247,11 +275,15 @@ export class VoxelModel {
     const sin=Math.sin(pitch),cos=Math.cos(pitch);
     const affectedChunks=new Set<string>();
     this.hasLocalDeformation=true;
+    this.worldBoundsCache=undefined;
     for(const piece of this.pieces) {
       if(!select(piece.gridX,piece.gridY,piece.gridZ))continue;
       const offset=piece.restLocalPosition.subtract(pivot);
       piece.localPosition.set(piece.restLocalPosition.x,
         pivot.y+offset.y*cos-offset.z*sin,pivot.z+offset.y*sin+offset.z*cos);
+      piece.localPitch=pitch;
+      this.maxLocalCenterDistanceSquared=Math.max(this.maxLocalCenterDistanceSquared,
+        piece.localPosition.lengthSquared());
       const chunk=this.chunks.get(piece.chunkKey);
       const particle=chunk?.particles.particles[piece.particleIndex];
       if(particle) {
@@ -264,27 +296,47 @@ export class VoxelModel {
   }
 
   setRegionPitches(regions:readonly {
-    select:(gridX:number,gridY:number,gridZ:number)=>boolean; pivot:Vector3; pitch:number
+    select:(gridX:number,gridY:number,gridZ:number)=>boolean; pivot:Vector3; pitch:number;
+    parentPivot?:Vector3; parentPitch?:number
   }[]):void {
     const affectedChunks=new Set<string>();
+    const rotations=regions.map(region=>({
+      ...region,sin:Math.sin(region.pitch),cos:Math.cos(region.pitch),
+      parentSin:Math.sin(region.parentPitch ?? 0),parentCos:Math.cos(region.parentPitch ?? 0)
+    }));
     this.hasLocalDeformation=true;
+    this.worldBoundsCache=undefined;
     for(const piece of this.pieces) {
-      const region=regions.find(item=>item.select(piece.gridX,piece.gridY,piece.gridZ));
+      if(!piece.isActive)continue;
+      const region=rotations.find(item=>item.select(piece.gridX,piece.gridY,piece.gridZ));
       if(!region)continue;
-      const sin=Math.sin(region.pitch),cos=Math.cos(region.pitch);
-      const offset=piece.restLocalPosition.subtract(region.pivot);
-      piece.localPosition.set(piece.restLocalPosition.x,
-        region.pivot.y+offset.y*cos-offset.z*sin,
-        region.pivot.z+offset.y*sin+offset.z*cos);
+      const offsetY=piece.restLocalPosition.y-region.pivot.y;
+      const offsetZ=piece.restLocalPosition.z-region.pivot.z;
+      let y=region.pivot.y+offsetY*region.cos-offsetZ*region.sin;
+      let z=region.pivot.z+offsetY*region.sin+offsetZ*region.cos;
+      if(region.parentPivot) {
+        const parentY=y-region.parentPivot.y,parentZ=z-region.parentPivot.z;
+        y=region.parentPivot.y+parentY*region.parentCos-parentZ*region.parentSin;
+        z=region.parentPivot.z+parentY*region.parentSin+parentZ*region.parentCos;
+      }
+      piece.localPosition.set(piece.restLocalPosition.x,y,z);
+      piece.localPitch=region.pitch+(region.parentPitch ?? 0);
+      this.maxLocalCenterDistanceSquared=Math.max(this.maxLocalCenterDistanceSquared,
+        piece.localPosition.lengthSquared());
       const chunk=this.chunks.get(piece.chunkKey);
       const particle=chunk?.particles.particles[piece.particleIndex];
       if(particle) {
         particle.position.copyFrom(piece.localPosition);
-        particle.rotation.x=region.pitch;
+        particle.rotation.x=piece.localPitch;
         affectedChunks.add(piece.chunkKey);
       }
     }
-    for(const chunkKey of affectedChunks)this.chunks.get(chunkKey)?.particles.setParticles();
+    for(const chunkKey of affectedChunks) {
+      const chunk=this.chunks.get(chunkKey);
+      if(!chunk)continue;
+      if(chunk.mesh.isEnabled())chunk.particles.setParticles();
+      else this.dirtyHiddenChunks.add(chunkKey);
+    }
   }
 
   setIntactVisibility(visibility:number):void {
@@ -292,7 +344,10 @@ export class VoxelModel {
   }
 
   setIntactEnabled(enabled:boolean):void {
-    for(const chunk of this.chunks.values())chunk.mesh.setEnabled(enabled);
+    for(const [key,chunk] of this.chunks) {
+      if(enabled && this.dirtyHiddenChunks.delete(key))chunk.particles.setParticles();
+      chunk.mesh.setEnabled(enabled);
+    }
   }
 
   get remainingCells(): number { return this.activePieceCount; }
@@ -353,7 +408,7 @@ export class VoxelModel {
       if(!pieces.length)continue;
       const origin=this.groupOrigin(pieces);
       const mesh=buildPosedVoxelFragment(this.scene,pieces,this.voxelSize,this.palette,origin,
-        `fallen-${segment.name}`);
+        `fallen-${segment.name}`,this.mirroredX);
       mesh.position.copyFrom(this.getWorldPosition(origin));
       mesh.rotation.set(this.root.rotation.x,this.rotationY,0);
       mesh.material=this.getMaterial(-1,this.palette);
@@ -386,8 +441,19 @@ export class VoxelModel {
     return this.activePieceCount > 0;
   }
 
+  mayIntersectSphere(point: Vector3, radius: number): boolean {
+    if (!this.activePieceCount) return false;
+    // Rotating the model preserves distance from its root. Limb poses can increase it,
+    // so deformation methods grow this conservative radius as they move voxel centers.
+    const reach=Math.sqrt(this.maxLocalCenterDistanceSquared)+this.voxelSize*Math.sqrt(3)*0.5+radius;
+    return Vector3.DistanceSquared(point,this.root.position)<=reach*reach;
+  }
+
   getWorldBounds(): VoxelWorldBounds {
     if (!this.activePieceCount) return {min:this.root.position.clone(),max:this.root.position.clone()};
+    if (this.worldBoundsCache) return {
+      min:this.worldBoundsCache.min.clone(),max:this.worldBoundsCache.max.clone()
+    };
     const min = new Vector3(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
     const max = new Vector3(Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY);
 
@@ -398,7 +464,8 @@ export class VoxelModel {
         min.minimizeInPlace(worldPosition.subtract(half));
         max.maximizeInPlace(worldPosition.add(half));
       }
-      return {min,max};
+      this.worldBoundsCache={min,max};
+      return {min:min.clone(),max:max.clone()};
     }
 
     for (const x of [this.localMin.x, this.localMax.x]) {
@@ -412,7 +479,8 @@ export class VoxelModel {
       }
     }
 
-    return { min, max };
+    this.worldBoundsCache={min,max};
+    return {min:min.clone(),max:max.clone()};
   }
 
   isIntactVoxel(id:number):boolean {
@@ -532,6 +600,7 @@ export class VoxelModel {
     if (removedPieceCount === 0) {
       return false;
     }
+    this.worldBoundsCache=undefined;
 
     for (const chunkKey of affectedChunks) {
       const chunk = this.chunks.get(chunkKey);
@@ -541,14 +610,17 @@ export class VoxelModel {
       }
 
       if (chunk.activeCount === 0) {
+        this.dirtyHiddenChunks.delete(chunkKey);
         chunk.particles.dispose();
         this.chunks.delete(chunkKey);
       } else {
         const single=!groups.length && damagePlan.removedVoxelIds.length===1
           ? this.piecesById.get(damagePlan.removedVoxelIds[0]) : undefined;
-        if (single) chunk.particles.setParticles(single.particleIndex,single.particleIndex);
-        else chunk.particles.setParticles();
-        if (chunk.mesh.checkCollisions) {
+        if(chunk.mesh.isEnabled()) {
+          if (single) chunk.particles.setParticles(single.particleIndex,single.particleIndex);
+          else chunk.particles.setParticles();
+        } else this.dirtyHiddenChunks.add(chunkKey);
+        if (chunk.mesh.isEnabled() && chunk.mesh.checkCollisions) {
           // The collision coordinator caches transformed triangles for each submesh.
           for (const subMesh of chunk.mesh.subMeshes) subMesh.refreshBoundingInfo();
         }
@@ -655,6 +727,8 @@ export class VoxelModel {
           id: this.nextPieceId,
           localPosition: rawPiece.localPosition,
           restLocalPosition: rawPiece.localPosition.clone(),
+          localPitch: 0,
+          localYaw: 0,
           colorIndex: rawPiece.colorIndex,
           particleIndex,
           gridX: rawPiece.gridX,
@@ -671,6 +745,8 @@ export class VoxelModel {
         this.piecesByGridKey.set(gridKey, piece);
         this.nextPieceId += 1;
         this.activePieceCount += 1;
+        this.maxLocalCenterDistanceSquared=Math.max(this.maxLocalCenterDistanceSquared,
+          rawPiece.localPosition.lengthSquared());
         this.localMin.minimizeInPlace(rawPiece.localPosition.subtract(new Vector3(half, half, half)));
         this.localMax.maximizeInPlace(rawPiece.localPosition.add(new Vector3(half, half, half)));
       }
@@ -804,15 +880,17 @@ export class VoxelModel {
     if (!item.aggregate) {
       item.fallbackVelocity = velocity.clone();
       item.fallbackAngularVelocity = spin.clone();
-    }
+    } else this.physicalDebris.add(item);
     this.debris.push(item);
     this.debrisController.register(() => {
+      this.physicalDebris.delete(item);
       item.aggregate?.dispose();
       item.aggregate=undefined;
       item.mesh.dispose();
       const index=this.debris.indexOf(item);
       if (index>=0) this.debris.splice(index,1);
     },()=>{
+      this.physicalDebris.delete(item);
       item.fallbackVelocity=item.aggregate?.body.getLinearVelocity().clone() ?? Vector3.Zero();
       item.fallbackAngularVelocity=item.aggregate?.body.getAngularVelocity().clone() ?? Vector3.Zero();
       item.aggregate?.dispose();
@@ -865,7 +943,7 @@ export class VoxelModel {
       mesh.position.copyFrom(point);
       mesh.scaling.setAll(Math.max(0.001,scale));
       if (mesh instanceof BatchedDebrisCube) mesh.computeWorldMatrix();
-    },this);
+    },this,()=>item.mesh instanceof BatchedDebrisCube);
   }
 
   private assignLayerDepths(): void {
@@ -1075,7 +1153,7 @@ export class VoxelModel {
     const delta = worldPosition.subtract(this.root.position);
     const sin = Math.sin(this.rotationY);
     const cos = Math.cos(this.rotationY);
-    const localX = delta.x * cos - delta.z * sin;
+    const localX = (delta.x * cos - delta.z * sin)*(this.mirroredX ? -1:1);
     const tiltedZ = delta.x * sin + delta.z * cos;
     const tiltSin = Math.sin(this.root.rotation.x);
     const tiltCos = Math.cos(this.root.rotation.x);
@@ -1114,10 +1192,11 @@ export class VoxelModel {
     const tiltedY = localPosition.y * tiltCos - localPosition.z * tiltSin;
     const tiltedZ = localPosition.y * tiltSin + localPosition.z * tiltCos;
 
+    const localX=localPosition.x*(this.mirroredX ? -1:1);
     return new Vector3(
-      this.root.position.x + localPosition.x * cos + tiltedZ * sin,
+      this.root.position.x + localX * cos + tiltedZ * sin,
       this.root.position.y + tiltedY,
-      this.root.position.z - localPosition.x * sin + tiltedZ * cos
+      this.root.position.z - localX * sin + tiltedZ * cos
     );
   }
 

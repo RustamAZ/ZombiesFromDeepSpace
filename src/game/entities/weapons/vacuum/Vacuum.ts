@@ -6,8 +6,8 @@ import type { VacuumView } from './VacuumView';
 export interface VacuumCollector {
   canCollect():boolean;
   updateDestination(destination:Readonly<Vector3>,collector:object):void;
-  collect(context:HandItemActionContext,destination:Readonly<Vector3>,config:typeof vacuumConfig,collector:object,
-    collected:()=>void,cancelled:()=>void):boolean;
+  collectMany(context:HandItemActionContext,destination:Readonly<Vector3>,config:typeof vacuumConfig,
+    collector:object,limit:number,collected:()=>void,cancelled:()=>void):number;
   cancel(collector:object):void;
 }
 
@@ -45,21 +45,14 @@ export class Vacuum extends HandItem<typeof vacuumConfig> {
     const availableCapacity=this.config.capacity-this.storedDebris-this.reservedDebris;
     const concurrentLimit=Math.max(1,this.config.maxConcurrentPulls ?? 1);
     const availablePulls=Math.min(availableCapacity,concurrentLimit-this.reservedDebris);
-    let startedCount=0;
-    for(let i=0;i<availablePulls;++i) {
-      ++this.reservedDebris;
-      const started=this.collector.collect(context,destination,this.config,this,()=>{
+    const startedCount=availablePulls>0 ? this.collector.collectMany(context,destination,this.config,this,
+      availablePulls,()=>{
         this.reservedDebris=Math.max(0,this.reservedDebris-1);
         this.storedDebris=Math.min(this.config.capacity,this.storedDebris+1);
         this.updateGauge();
-      },()=>{ this.reservedDebris=Math.max(0,this.reservedDebris-1); });
-      if(!started) {
-        --this.reservedDebris;
-        break;
-      }
-      ++startedCount;
-    }
+      },()=>{ this.reservedDebris=Math.max(0,this.reservedDebris-1); }) : 0;
     if(startedCount===0) return false;
+    this.reservedDebris+=startedCount;
     this.nextCollectionTime=context.timeSeconds+this.config.collectionIntervalSeconds;
     return true;
   }

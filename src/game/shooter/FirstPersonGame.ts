@@ -37,6 +37,7 @@ import { ImportedZombieAsset } from '../entities/enemies/voxelZombie/ImportedZom
 import { ImportedTurretAsset } from '../entities/turrets/cubeTurret/ImportedTurretAsset';
 import { ZombieExperimentHud } from '../ui/ZombieExperimentHud';
 import { TurretVisibilityHud } from '../ui/TurretVisibilityHud';
+import { FrameProfiler } from '../debug/FrameProfiler';
 import { VacuumPoseTuner } from '../ui/VacuumPoseTuner';
 import { BlasterPoseTuner } from '../ui/BlasterPoseTuner';
 import { InteractionHandPoseTuner } from '../ui/InteractionHandPoseTuner';
@@ -66,10 +67,10 @@ export class FirstPersonGame {
     const sun = new DirectionalLight('workshop-light', new Vector3(0.52, -0.85, 0.48), scene);
     sun.intensity = 0.65;
     try {
-      const experimentEnabled=new URLSearchParams(location.search).has('zombieExperiment');
+      const experimentEnabled=import.meta.env.DEV || new URLSearchParams(location.search).has('zombieExperiment');
       const [importedTurret,importedZombie,importedVacuum,importedBlaster,importedHammer,importedHand,importedVacuumHand]=await Promise.all([
         ImportedTurretAsset.load(scene),
-        experimentEnabled ? ImportedZombieAsset.load(scene) : Promise.resolve(undefined),
+        ImportedZombieAsset.load(scene),
         ImportedVacuumAsset.load(scene),
         ImportedBlasterAsset.load(scene),
         ImportedHammerAsset.load(scene),
@@ -97,6 +98,7 @@ export class FirstPersonGame {
   private readonly input:InputController;
   private readonly zombieExperimentHud?:ZombieExperimentHud;
   private readonly turretVisibilityHud?:TurretVisibilityHud;
+  private readonly frameProfiler?:FrameProfiler;
   private readonly vacuumPoseTuner?:VacuumPoseTuner;
   private readonly blasterPoseTuner?:BlasterPoseTuner;
   private readonly hammerPoseTuner?:HammerPoseTuner;
@@ -121,15 +123,18 @@ export class FirstPersonGame {
     this.environment = new SpaceEnvironment(scene);
     this.player = new PlayerCharacter(scene, new Vector3(...level.playerSpawn));
     scene.activeCamera = this.player.camera;
+    if(import.meta.env.DEV || new URLSearchParams(location.search).has('perf'))
+      this.frameProfiler=new FrameProfiler(engine);
     this.projectiles = new ProjectileSystem(scene, {
       directHit:(contact,impact)=>this.workshop.hit(contact,impact),
       worldHit:(contact,impact)=>this.workshop.hit(contact,impact,false),
       targetsInBlast:(contact,radius)=>this.workshop.targetsInBlast(contact,radius)
-    },()=>this.audio.play('impact'));
+    },()=>this.audio.play('impact'),mesh=>this.workshop.isEnemyHitMesh(mesh));
     const initialZombieMode:ZombieVisualMode=importedZombie ? 'imported-animated' : 'procedural';
     this.workshop = new Workshop(scene,this.projectiles,this.profile,level,()=>this.lose(),sound=>this.audio.play(sound),
-      experimentEnabled ? {asset:importedZombie,mode:initialZombieMode,destructionEnabled:true} : undefined,
-      importedTurret);
+      {asset:importedZombie,mode:initialZombieMode,destructionEnabled:true},
+      importedTurret,this.frameProfiler);
+    this.frameProfiler?.attach(this.workshop);
     this.hud=new RunHud();
     this.worldLabels=new WorldLabelsOverlay(scene,this.workshop);
     this.input=new InputController(canvas);
@@ -160,8 +165,8 @@ export class FirstPersonGame {
     const vacuum=new Vacuum(vacuumView,{
       canCollect:()=>this.workshop.canUseVacuum,
       updateDestination:(destination,collector)=>this.workshop.updateDebrisCollection(destination,collector),
-      collect:(context,destination,config,collector,collected,cancelled)=>
-        this.workshop.collectDebris(context,destination,config,collector,collected,cancelled),
+      collectMany:(context,destination,config,collector,limit,collected,cancelled)=>
+        this.workshop.collectDebris(context,destination,config,collector,limit,collected,cancelled),
       cancel:collector=>this.workshop.cancelDebrisCollection(collector)
     });
     const slots=[
@@ -413,16 +418,30 @@ export class FirstPersonGame {
 
   start(): void {
     this.engine.runRenderLoop(() => {
+      const profiler=this.frameProfiler;
+      profiler?.beginFrame();
       const dt = Math.min(0.05, this.engine.getDeltaTime() / 1000);
+      let started=profiler?.stamp() ?? 0;
       this.environment.update(dt);
+      if(profiler)profiler.add('world',profiler.stamp()-started);
+      started=profiler?.stamp() ?? 0;
       this.handView?.update(dt);
       this.player.equipment.updateViews(dt,this.engine.getAspectRatio(this.player.camera),
         !this.workshop.carry.item);
+      if(profiler)profiler.add('heldItem',profiler.stamp()-started);
       if (this.playing) {
+        started=profiler?.stamp() ?? 0;
         this.time += dt;
         const look=this.input.consumeLook();
         if (look.x || look.y) this.player.look(look.x,look.y);
-        if (this.input.consume('pause')) { this.openSettings(); this.scene.render(); return; }
+        if (this.input.consume('pause')) {
+          this.openSettings();
+          if(profiler)profiler.add('player',profiler.stamp()-started);
+          started=profiler?.stamp() ?? 0;
+          this.scene.render();
+          if(profiler) { profiler.add('render',profiler.stamp()-started); profiler.endFrame(); }
+          return;
+        }
         this.consumeEquipmentSelection();
         if (this.input.consume('interact')) {
           const aim=this.getAimRay();
@@ -439,28 +458,43 @@ export class FirstPersonGame {
         if (this.input.consume('alternate')) this.workshop.tryAlternate(this.player.feet,this.getAimRay());
         this.player.move(this.input.moveX,this.input.moveZ,dt,
           this.workshop.enemyBlockers(this.player.feet));
+        if(profiler)profiler.add('player',profiler.stamp()-started);
+        started=profiler?.stamp() ?? 0;
         this.heldItemMotion.update(dt,this.player.movementSpeedRatio);
+        if(profiler)profiler.add('heldItem',profiler.stamp()-started);
+        started=profiler?.stamp() ?? 0;
         this.projectiles.update(dt);
+        if(profiler)profiler.add('projectiles',profiler.stamp()-started);
+        started=profiler?.stamp() ?? 0;
         const used=this.player.updatePrimaryAction(this.input.primaryAction,
           !this.workshop.carry.item && !this.handView?.isShowing,this.time,dt,
           this.input.consumePrimaryPresses());
         if (used && this.player.equipment.selectedId==='primary') this.audio.play('shot');
+        if(profiler)profiler.add('heldItem',profiler.stamp()-started);
         const playerHealth=this.player.health;
+        const trackedBefore=profiler?.worldTrackedMs ?? 0;
+        started=profiler?.stamp() ?? 0;
         this.workshop.update(dt,this.player,this.time);
+        if(profiler)profiler.add('world',profiler.stamp()-started-(profiler.worldTrackedMs-trackedBefore));
+        started=profiler?.stamp() ?? 0;
         if (this.player.health<playerHealth) this.audio.play('hurt');
         this.hud.update(this.player,this.workshop.core,this.profile,this.workshop.runProfile,this.workshop.waves,this.workshop.scenario);
         this.enforceEquipmentAvailability();
         this.equipmentHud.update(this.player.equipment,this.workshop.canUseVacuum);
         this.turretStatusHud.update();
         if (this.player.isDead) this.lose();
+        if(profiler)profiler.add('ui',profiler.stamp()-started);
       } else {
         this.player.stopMovement();
         this.heldItemMotion.update(dt,0);
       }
+      started=profiler?.stamp() ?? 0;
       const selectedItem=this.player.equipment.selectedSlot.item;
       this.vacuumHandView?.setHeld(this.playing && selectedItem instanceof Vacuum &&
         selectedItem.view.isSuctionActive && !this.handView?.isShowing);
       this.vacuumHandView?.update(dt);
+      if(profiler)profiler.add('heldItem',profiler.stamp()-started);
+      started=profiler?.stamp() ?? 0;
       const action=this.workshop.updateBuilding(this.playing ? dt : 0,this.player.feet,this.getAimRay(),
         this.player.equipment.selectedSlot.item);
       this.input.setSelectedEquipment(this.player.equipment.selectedId);
@@ -478,7 +512,10 @@ export class FirstPersonGame {
       this.worldLabels.update(this.player.feet,action);
       this.turretVisibilityHud?.update();
       this.zombieExperimentHud?.update(dt);
+      if(profiler)profiler.add('ui',profiler.stamp()-started);
+      started=profiler?.stamp() ?? 0;
       this.scene.render();
+      if(profiler) { profiler.add('render',profiler.stamp()-started); profiler.endFrame(); }
     });
   }
 
@@ -488,6 +525,7 @@ export class FirstPersonGame {
     this.engine.stopRenderLoop();
     this.hud.dispose(); this.equipmentHud.dispose(); this.turretStatusHud.dispose();
     this.turretVisibilityHud?.dispose();
+    this.frameProfiler?.dispose();
     this.zombieExperimentHud?.dispose();
     this.vacuumPoseTuner?.dispose();
     this.blasterPoseTuner?.dispose();
