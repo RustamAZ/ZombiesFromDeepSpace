@@ -14,7 +14,7 @@ const turretOffsets = [[-4, 4], [4, 4]] as const;
 const enemiesPerWave = [15, 20, 25, 40, 50, 50, 50] as const;
 
 export const thirdLevel:LevelDefinition = {
-  playerSpawn: [0, 0.01, 6.4], playerSpawnYaw: Math.PI, requiresTutorial: true, createScenario: createSurvivalScenario,
+  playerSpawn: [0, 0.01, 6.4], playerSpawnYaw: Math.PI, requiresTutorial: false, createScenario: createSurvivalScenario,
   trashAirlock: {roomId: 'core', side: 'reactor-bay'}, startingCoins: 20,
   maxPathBuildsPerFrame: 2, finishAfterLastWave: true,
   id:'thirdLevel',

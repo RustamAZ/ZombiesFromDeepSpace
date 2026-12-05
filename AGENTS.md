@@ -22,6 +22,8 @@
 | Описание карты | [LevelDefinition](src/game/levels/LevelDefinition.ts) задаёт комнаты, тоннели, окна, шлюз, склад, начальные объекты, волны, доступ из меню и фабрику сценария. [RoomLayout](src/game/levels/layout/RoomLayout.ts) ищет комнату по координатам. [WorkshopGeometry](src/game/scenes/workshop/map/WorkshopGeometry.ts) строит стены, окна, тоннели и шлюз. [WorkshopDoors](src/game/scenes/workshop/map/WorkshopDoors.ts) регистрирует двери на навигационной сетке и заменяет повреждённые створки при ремонте. |
 | Волны и цели | [EnemyWaveController](src/game/systems/waves/EnemyWaveController.ts) ведёт очередь появления и фазы волн с [общими ограничениями](src/game/systems/waves/config.ts). [LevelScenario](src/game/levels/scenarios/LevelScenario.ts) получает состояние мира через `ScenarioContext`. Условия объединяет [Requirement](src/game/levels/requirements/Requirement.ts). Сценарий обучения также определяет резерв монет для обязательного обслуживания. |
 
+Обучение и все три уровня доступны из главного меню с первого запуска. Кнопка «Начать играть» запускает обучение для нового профиля и первый уровень после прохождения обучения.
+
 | Уровень | Что загружается |
 |---|---|
 | [Обучение](src/game/levels/tutorial/config.ts) | Две комнаты, одна дверь в тоннеле, повреждённая турель, кнопки уборки. Две конечные волны и финальная бесконечная. Задачи ремонта, перезарядки, уборки и условие зачёта обучения задаёт [TutorialScenario](src/game/levels/tutorial/TutorialScenario.ts). |
