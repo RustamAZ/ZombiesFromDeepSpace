@@ -14,13 +14,15 @@ export class BuildingView {
   private readonly paint:StandardMaterial;
   private readonly panel:WorldInteractionPanel;
   private time=0;
-  constructor(scene:Scene,position:Vector3) {
+  constructor(scene:Scene,position:Vector3,yaw=0) {
     this.station=MeshBuilder.CreateBox('kit-shop',{width:1.8,height:2.5,depth:1},scene);
     this.station.position.copyFrom(position.add(new Vector3(0,1.25,0)));
+    this.station.rotation.y=yaw;
     addStaticBlocker(scene,this.station,'shop-blocker',new Vector3(1.8,2.5,1),0);
     const mat=new StandardMaterial('kit-shop-paint',scene); mat.diffuseColor=Color3.FromHexString('#223D4B');this.station.material=mat;
     this.door=MeshBuilder.CreateBox('kit-shop-lift-door',{width:1.5,height:1.6,depth:0.1},scene);
-    this.door.position.copyFrom(position.add(new Vector3(0,1.1,0.56)));
+    this.door.rotation.y=yaw;
+    this.door.position.copyFrom(position.add(new Vector3(Math.sin(yaw)*0.56,1.1,Math.cos(yaw)*0.56)));
     const gold=new StandardMaterial('kit-gold',scene);gold.diffuseColor=Color3.FromHexString('#FFCB46');this.door.material=gold;
     this.package=MeshBuilder.CreateBox('construction-kit',{size:buildingConfig.kitSize},scene);this.package.material=gold;
     this.held=MeshBuilder.CreateBox('held-kit',{size:0.25},scene);this.held.material=gold;this.held.renderingGroupId=1;

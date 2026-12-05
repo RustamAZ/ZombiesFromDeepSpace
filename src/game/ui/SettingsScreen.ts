@@ -4,6 +4,7 @@ import { inputConfig } from '../systems/input/config';
 import type { LookSensitivity } from '../systems/input/LookSensitivity';
 import { texts } from './texts';
 import { levelTexts } from './levelTexts';
+import { graphicsSettings } from '../data/settings/GraphicsSettings';
 
 function percentSlider(id:string, caption:string, initial:number, range:{min:number;max:number;step:number},
   onInput:(value:number)=>void, onChange?:()=>void):HTMLDivElement {
@@ -24,6 +25,7 @@ function percentSlider(id:string, caption:string, initial:number, range:{min:num
 export class SettingsScreen {
   private readonly root=document.createElement('div');
   private readonly resume=document.createElement('button');
+  private readonly unsubscribeGraphics: () => void;
 
   constructor(audio:GameAudio, sensitivity:LookSensitivity, onContinue:()=>void, onMenu?:()=>void) {
     this.root.className='settings-screen';
@@ -40,6 +42,14 @@ export class SettingsScreen {
     panel.append(percentSlider('look-'+mode,mode==='mobile'?texts.touchSensitivity:texts.mouseSensitivity,
       sensitivity.percent(mode),inputConfig.lookSensitivity.ranges[mode],
       value=>sensitivity.setPercent(mode,value)));
+    const graphicsRow=document.createElement('label');
+    graphicsRow.className='settings-toggle';
+    const toggle=document.createElement('input');
+    toggle.type='checkbox'; toggle.id='simplified-graphics'; toggle.setAttribute('role','switch');
+    this.unsubscribeGraphics=graphicsSettings.subscribe(simplified=>{ toggle.checked=simplified; });
+    toggle.addEventListener('change',()=>graphicsSettings.setSimplified(toggle.checked));
+    graphicsRow.append(texts.simplifiedGraphics,toggle);
+    panel.append(graphicsRow);
     this.resume.type='button'; this.resume.textContent=texts.continue;
     this.resume.addEventListener('click',onContinue);
     panel.append(this.resume);
@@ -58,5 +68,9 @@ export class SettingsScreen {
     this.resume.focus();
   }
   close():void { this.root.hidden=true; document.body.classList.remove('settings-open'); }
-  dispose():void { document.body.classList.remove('settings-open'); this.root.remove(); }
+  dispose():void {
+    this.unsubscribeGraphics();
+    document.body.classList.remove('settings-open');
+    this.root.remove();
+  }
 }

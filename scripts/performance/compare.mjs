@@ -5,7 +5,10 @@ const [afterFile, saveAs, beforeFile] = process.argv.slice(2);
 if (!afterFile) throw new Error('Pass the measured JSON file, optionally followed by a new Markdown output path');
 const load = path => JSON.parse(readFileSync(path, 'utf8'));
 const after = load(afterFile);
-const referenceFile = { 1: 'baseline.json', 2: 'before-local-rooms.json', 3: 'three-turrets.json', 4: 'level-three-wave-15.json' }[after.protocol];
+const referenceFile = {
+  1: 'baseline.json', 2: 'before-local-rooms.json', 3: 'three-turrets.json',
+  4: 'level-three-wave-15.json', 5: 'level-three-six-turrets.json'
+}[after.protocol];
 const before = load(beforeFile ?? new URL('../../docs/performance/' + referenceFile, import.meta.url));
 const combatLoad = before.runs[0].checks.waveSizes?.[0] ?? 9;
 

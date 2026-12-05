@@ -19,6 +19,7 @@ export class ConstructionShop {
   private readonly catalog = new BuildCatalog();
   private groundKit?: { item: CarryItem; position: Vector3; dispensed: boolean };
   private readonly shopPosition: Vector3;
+  private readonly forward: Vector3;
   private readonly buildingView: BuildingView;
   private candidate?: PlacementCell & { valid: boolean };
 
@@ -31,9 +32,12 @@ export class ConstructionShop {
       footprint: cubeTurretConfig.footprint, create: createTurret
     });
     const core = layout.center('core');
-    this.shopPosition = new Vector3(core.x + (layout.level.roomShape === 'octagon' ? 2.8 : 5),
+    const station = layout.reactor?.shop;
+    const yaw = station?.yaw ?? 0;
+    this.forward = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    this.shopPosition = station?.position ?? new Vector3(core.x + (layout.level.roomShape === 'octagon' ? 2.8 : 5),
       0, core.z - halfRoom + 1);
-    this.buildingView = new BuildingView(scene, this.shopPosition);
+    this.buildingView = new BuildingView(scene, this.shopPosition, yaw);
   }
 
   get installPosition(): Vector3 | undefined { return this.candidate?.valid ? this.candidate.position : undefined; }
@@ -44,7 +48,7 @@ export class ConstructionShop {
       this.aiming.at(aim, kit.position, buildingConfig.kitSize * 0.7)) return { e: 'take', ePosition: kit.position };
     if (!this.carry.item && canPurchase &&
       Vector3.Distance(position, this.shopPosition) <= buildingConfig.kitReach &&
-      this.aiming.at(aim, this.shopPosition.add(new Vector3(0, 1, 0.55)), 0.9)) {
+      this.aiming.at(aim, this.shopPosition.add(this.forward.scale(0.55)).addInPlaceFromFloats(0, 1, 0), 0.9)) {
       const shopBlock = this.shopBlock();
       return shopBlock ? { shopBlock } : { e: 'buy', ePosition: this.shopPosition, buyCost: this.catalog.get(shopItemType)!.price };
     }
@@ -59,7 +63,7 @@ export class ConstructionShop {
   dispense(): void {
     this.groundKit = {
       item: this.catalog.kit(shopItemType),
-      position: this.shopPosition.add(new Vector3(0, buildingConfig.kitSize / 2, 1.2)), dispensed: true
+      position: this.shopPosition.add(this.forward.scale(1.2)).addInPlaceFromFloats(0, buildingConfig.kitSize / 2, 0), dispensed: true
     };
   }
 
@@ -96,9 +100,10 @@ export class ConstructionShop {
 
   private cellFits(cell: PlacementCell, footprint: number, blockers: readonly VoxelWorldBounds[]): boolean {
     const p = cell.position, center = this.layout.center(cell.roomId);
-    const edge = halfRoom - buildingConfig.wallMargin, extent = footprint / 2 + buildingConfig.placementPadding;
+    const radius = this.layout.radius(cell.roomId);
+    const edge = radius - buildingConfig.wallMargin, extent = footprint / 2 + buildingConfig.placementPadding;
     return this.placement.isFree(cell) && Math.abs(p.x - center.x) <= edge && Math.abs(p.z - center.z) <= edge &&
-      (this.layout.level.roomShape !== 'octagon' || Math.abs(p.x - center.x) + Math.abs(p.z - center.z) + 2 * extent <= halfRoom * Math.SQRT2) &&
+      (!this.layout.octagonal(cell.roomId) || Math.abs(p.x - center.x) + Math.abs(p.z - center.z) + 2 * extent <= radius * Math.SQRT2) &&
       !blockers.some(({ min, max }) => p.x + extent > min.x && p.x - extent < max.x && p.z + extent > min.z && p.z - extent < max.z);
   }
 
@@ -108,7 +113,7 @@ export class ConstructionShop {
     if (this.groundKit) return 'kitPending';
     const footprint = this.catalog.get(shopItemType)!.footprint, blockers = this.placementBlockers();
     for (const roomId of rooms) {
-      for (const cell of this.placement.cells(roomId, this.layout.center(roomId), halfRoom - buildingConfig.wallMargin))
+      for (const cell of this.placement.cells(roomId, this.layout.center(roomId), this.layout.radius(roomId) - buildingConfig.wallMargin))
         if (this.cellFits(cell, footprint, blockers)) return undefined;
     }
     return 'noSpace';

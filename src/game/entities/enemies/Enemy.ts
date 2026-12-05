@@ -15,6 +15,7 @@ export interface EnemyTarget {
   feet: Vector3; eyes: Vector3;
   visibilityHeight: number; visibilityRadius: number;
   isAlive: boolean;
+  approachPoint?(from: Vector3): Vector3;
   takeDamage(amount: number): void;
 }
 export abstract class Enemy {

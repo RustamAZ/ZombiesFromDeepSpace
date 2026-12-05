@@ -13,12 +13,14 @@ import { TurretAmmoZoneVisual } from '../../entities/ammo/TurretAmmoZoneVisual';
 import { ammoCrateConfig } from '../../entities/ammo/config';
 import { RoomLayout } from '../../levels/layout/RoomLayout';
 import type { FrameMetrics } from '../../systems/diagnostics/FrameMetrics';
+import { SceneGlow } from '../../shared/rendering/SceneGlow';
 
 export class TurretDeployment {
   readonly turrets: CubeTurret[] = [];
   readonly ammoZones: TurretAmmoZoneVisual[] = [];
   private readonly starting = new Map<string, Turret>();
   private readonly turretVisualVisibility = new TurretVisualVisibility();
+  private readonly glow: SceneGlow;
   private readonly turretSightBudget = new TurretSightBudget(cubeTurretConfig.sightChecksPerFrame);
   private turretUpdateCursor = 0;
   private readonly roomTurrets = new Map<string, Set<EnemyTarget>>();
@@ -28,6 +30,7 @@ export class TurretDeployment {
     private readonly projectiles: ProjectileSystem, private readonly turretAsset: ImportedTurretAsset,
     private readonly enemies: readonly Enemy[], private readonly onShot: () => void,
     placementGrid: PlacementGrid, private readonly profiler?: FrameMetrics) {
+    this.glow = SceneGlow.forScene(scene);
     for (const [id] of layout.entries) this.roomTurrets.set(id, new Set());
     for (const placement of layout.level.turrets) {
       const turret = this.add(placement.position[0], placement.position[2]);
@@ -55,7 +58,7 @@ export class TurretDeployment {
 
   private add(x: number, z: number, respawn = false): CubeTurret {
     const visual = new CubeTurretVisual(this.scene, new Vector3(x, 0, z), 0,
-      this.turretAsset, this.turretAsset.instantiate());
+      this.glow, this.turretAsset.instantiate());
     const roomId = this.layout.nearestRoomId(x, z);
     const targets = this.roomTurrets.get(roomId)!;
     const turret = new CubeTurret(this.scene, visual, this.projectiles,
@@ -76,8 +79,7 @@ export class TurretDeployment {
 
   update(dt: number, timeSeconds: number): void {
     let started = this.profiler?.stamp() ?? 0;
-    const turretGlow = this.turretVisualVisibility.update(this.scene, this.turrets);
-    this.turretAsset.setGlowEnabled(turretGlow);
+    this.glow.indicatorsVisible = this.turretVisualVisibility.update(this.scene, this.turrets);
     if (this.profiler) this.profiler.add('turretVisual', this.profiler.stamp() - started);
     this.turretSightBudget.beginFrame();
     if (this.turrets.length) {

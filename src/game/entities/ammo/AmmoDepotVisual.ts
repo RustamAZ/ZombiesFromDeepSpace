@@ -7,9 +7,10 @@ export class AmmoDepotVisual {
   readonly root:TransformNode;
   private readonly panel:WorldInteractionPanel;
 
-  constructor(scene:Scene,position:Vector3) {
+  constructor(scene:Scene,position:Vector3,yaw=0) {
     this.root=new TransformNode('ammo-depot',scene);
     this.root.position.copyFrom(position);
+    this.root.rotation.y=yaw;
     const material=(name:string,color:string)=>{
       const value=new StandardMaterial(name,scene);
       value.diffuseColor=Color3.FromHexString(color);

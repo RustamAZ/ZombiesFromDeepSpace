@@ -1,6 +1,6 @@
 import type { VoxelZombie } from '../../entities/enemies/variants/voxelZombie/VoxelZombie';
 import { SceneStatistics } from '../../systems/diagnostics/SceneStatistics';
-import { Ray, Scene, Vector3 } from '@babylonjs/core';
+import { type AbstractMesh, Ray, Scene, Vector3 } from '@babylonjs/core';
 import { VoxelDebrisController } from '../../systems/destruction/VoxelDebrisController';
 import { shooterDebrisConfig } from '../../systems/destruction/destructionConfig';
 import { NavigationGrid } from '../../systems/navigation/NavigationGrid';
@@ -28,6 +28,7 @@ import type { HandItem } from '../../entities/weapons/HandItem';
 import { WorkshopGeometry } from './map/WorkshopGeometry';
 import { WorkshopDoors } from './map/WorkshopDoors';
 import { RoomLayout } from '../../levels/layout/RoomLayout';
+import { reactorBaseWidth } from '../../entities/core/config';
 import { WorldDamageTargets } from '../../systems/destruction/WorldDamageTargets';
 import { WorldInteractions } from './interactions/WorldInteractions';
 import type { InteractionActions } from '../../systems/interaction/InteractionActions';
@@ -40,6 +41,7 @@ import type { FrameMetrics } from '../../systems/diagnostics/FrameMetrics';
 import { ConstructionShop } from '../../systems/building/ConstructionShop';
 import { AmmoSupply } from '../../entities/ammo/services/AmmoSupply';
 import { CoinPickups } from '../../entities/coins/services/CoinPickups';
+import { SceneGlow } from '../../shared/rendering/SceneGlow';
 
 export class Workshop {
   readonly carry = new CarrySlot();
@@ -71,23 +73,45 @@ export class Workshop {
     const grid = new NavigationGrid(Math.hypot(zombieConfig.width, zombieConfig.depth) * zombieConfig.cell / 2 + 0.03,
       zombieConfig.height * zombieConfig.cell);
     this.doors = new WorkshopDoors(scene, this.debris, grid, damage);
-    this.map = new WorkshopGeometry(scene, level, grid, this.doors);
-    this.doors.finishNavigation();
+    this.map = new WorkshopGeometry(scene, this.layout, grid, this.doors);
 
     const aiming = new Aiming(scene);
     const placement = new PlacementGrid(level.turretLimits);
     this.runProfile.addCoins(level.startingCoins ?? 0);
     this.coins = new CoinPickups(scene, this.runProfile, () => onSound('coin'));
-    this.ammo = new AmmoSupply(scene, level.ammoDepotPosition, this.carry, aiming, this.runProfile);
-    const corePosition = this.layout.center('core').addInPlace(new Vector3(0, 0, 2.5 - halfRoom));
-    this.core = new Core(new CoreVisual(scene, corePosition), undefined, onCoreDestroyed);
+    const reactor = this.layout.reactor, depot = reactor?.ammo;
+    this.ammo = new AmmoSupply(scene, depot?.position ?? (level.ammoDepotPosition && new Vector3(...level.ammoDepotPosition)),
+      this.carry, aiming, this.runProfile, depot?.yaw);
+    const corePosition = reactor?.center ?? this.layout.center('core').addInPlace(new Vector3(0, 0, 2.5 - halfRoom));
+    this.core = new Core(new CoreVisual(scene, corePosition, reactor?.height), undefined, onCoreDestroyed);
     const core = this.core;
+    const halfBase = reactorBaseWidth / 2;
+    if (reactor) grid.add({ min: corePosition.add(new Vector3(-halfBase,0,-halfBase)),
+      max: corePosition.add(new Vector3(halfBase,2.5,halfBase)) });
+    this.doors.finishNavigation();
     const coreTarget: EnemyTarget = {
       get feet() { return core.position; }, get eyes() { return core.position.add(new Vector3(0, 1, 0)); },
       get isAlive() { return !core.isDestroyed; }, visibilityHeight: 1.5, visibilityRadius: 1.3,
+      approachPoint: reactor ? from => {
+        const dx = from.x-corePosition.x, dz = from.z-corePosition.z;
+        const distance = Math.max(Math.abs(dx), Math.abs(dz));
+        const standOff = halfBase + grid.radius + 0.05;
+        return distance ? corePosition.add(new Vector3(dx * standOff / distance, 0, dz * standOff / distance))
+          : corePosition.add(new Vector3(0,0,standOff));
+      } : undefined,
       takeDamage: amount => core.takeDamage(amount)
     };
     const activeEnemies: VoxelZombie[] = [];
+    const hidden = new Set<AbstractMesh>();
+    SceneGlow.forScene(scene).occludedMeshes = eye => {
+      hidden.clear();
+      this.map.doorOcclusion.update(eye);
+      for (const enemy of activeEnemies) {
+        if (enemy.deathComplete || !this.map.doorOcclusion.hides(enemy.position, eye.y, zombieConfig.height*zombieConfig.cell + zombieConfig.cell)) continue;
+        for (const mesh of enemy.getDamageMeshes()) hidden.add(mesh);
+      }
+      return hidden;
+    };
     this.defenses = new TurretDeployment(scene, this.layout, projectiles, turretAsset,
       activeEnemies, () => onSound('turret'), placement, profiler);
     this.zombies = new ZombiePopulation(scene, this.layout, grid, this.debris, this.doors, damage,
@@ -165,6 +189,7 @@ export class Workshop {
     if (this.profiler) this.profiler.addVacuum('debrisUpdate', this.profiler.stamp() - debrisStarted);
     this.coins.update(dt, player.feet);
     this.zombies.update(dt, player, timeSeconds);
+    this.zombies.prepareSpawnModels(this.waves.modelsToPrepare);
     this.waves.update(dt);
     this.zombies.removeFinished();
     for (const button of this.placedCleanupButtons) button.setActive(this.needsCleaning(button.roomId));

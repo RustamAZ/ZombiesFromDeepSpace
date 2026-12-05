@@ -14,11 +14,13 @@ export interface LevelDefinition {
   readonly roomShape?: 'octagon';
   readonly spawnRoomIds?: readonly [string, ...string[]];
   readonly sideWindowRoomIds?: readonly string[];
-  readonly trashAirlock?:{readonly roomId:string;readonly side:'left'|'right';readonly offset:number};
+  readonly trashAirlock?:{readonly roomId:string;readonly side:'left'|'right';readonly offset:number}
+    | {readonly roomId:string;readonly side:'reactor-bay'};
   readonly ammoDepotPosition?:readonly [number,number,number];
   readonly turretLimits?: Readonly<Record<string, number>>;
   readonly tunnels: readonly (readonly [string, string])[];
   readonly playerSpawn: readonly [number, number, number];
+  readonly playerSpawnYaw?: number;
   readonly zombieMannequins?:readonly (readonly [number,number,number])[];
   readonly turrets: readonly { id:string; position:readonly [number,number,number]; destroyed?:boolean; level?:number; fullyLoaded?:boolean }[];
   readonly singleTunnelDoor?: boolean;

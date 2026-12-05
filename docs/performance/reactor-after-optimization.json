@@ -1,0 +1,2633 @@
+{
+  "capturedAt": "2026-12-05T20:57:32.682Z",
+  "protocol": "frame-drops-2",
+  "seed": 427,
+  "scenarioHash": "53ef513a4abc82aeca864c7c78fb33644647061b39ff0330f426cc36218e69f0",
+  "revision": "127502d8bdaa7742cbffabd8d96393b62e61c864",
+  "gameFilesChanged": true,
+  "builtGameHash": "da460407ec7ec7e7210980199465fe8dbd5bf1454df07630633887e708cc39ef",
+  "environment": {
+    "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti SUPER (0x00002705) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "width": 1216,
+    "height": 684,
+    "cpu": "AMD Ryzen 7 7700 8-Core Processor              ",
+    "platform": "win32",
+    "arch": "x64",
+    "osRelease": "10.0.26300",
+    "node": "v24.7.0"
+  },
+  "runs": [
+    {
+      "metrics": {
+        "preparation": {
+          "cpu": {
+            "n": 75,
+            "p50": 5.03,
+            "p95": 12.15,
+            "max": 44.84
+          },
+          "prepare": {
+            "n": 75,
+            "p50": 1.13,
+            "p95": 4.62,
+            "max": 6.25
+          },
+          "interval": {
+            "n": 75,
+            "p50": 6.09,
+            "p95": 12.53,
+            "max": 57.2
+          }
+        },
+        "quiet": {
+          "cpu": {
+            "n": 151,
+            "p50": 5.88,
+            "p95": 7.43,
+            "max": 8.62
+          },
+          "render": {
+            "n": 151,
+            "p50": 4.69,
+            "p95": 5.75,
+            "max": 6.9
+          },
+          "mask": {
+            "n": 151,
+            "p50": 0.64,
+            "p95": 0.94,
+            "max": 1.53
+          },
+          "draws": {
+            "n": 151,
+            "p50": 553,
+            "p95": 563,
+            "max": 567
+          },
+          "maskDraws": {
+            "n": 151,
+            "p50": 175,
+            "p95": 180,
+            "max": 182
+          },
+          "activeMeshes": {
+            "n": 151,
+            "p50": 1.45,
+            "p95": 1.89,
+            "max": 2.24
+          },
+          "physics": {
+            "n": 151,
+            "p50": 0.23,
+            "p95": 0.36,
+            "max": 0.45
+          },
+          "debrisUpdate": {
+            "n": 151,
+            "p50": 0.13,
+            "p95": 0.25,
+            "max": 0.37
+          },
+          "interval": {
+            "n": 151,
+            "p50": 6.19,
+            "p95": 7.77,
+            "max": 8.98
+          }
+        },
+        "spawn": {
+          "cpu": {
+            "n": 15,
+            "p50": 7.81,
+            "p95": 12.49,
+            "max": 12.49
+          },
+          "spawn": {
+            "n": 15,
+            "p50": 0.64,
+            "p95": 2.38,
+            "max": 2.38
+          },
+          "proceduralVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "importedVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "glb": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          }
+        },
+        "door": {
+          "cpu": {
+            "n": 20,
+            "p50": 7.86,
+            "p95": 15.6,
+            "max": 15.7
+          },
+          "door": {
+            "n": 20,
+            "p50": 1.41,
+            "p95": 3.65,
+            "max": 5.71
+          },
+          "support": {
+            "n": 20,
+            "p50": 0.12,
+            "p95": 0.5,
+            "max": 0.86
+          },
+          "voxelDamage": {
+            "n": 20,
+            "p50": 1.09,
+            "p95": 3.2,
+            "max": 3.71
+          },
+          "solidBody": {
+            "n": 20,
+            "p50": 0.32,
+            "p95": 0.71,
+            "max": 1.09
+          },
+          "makeChips": {
+            "n": 20,
+            "p50": 0.48,
+            "p95": 0.83,
+            "max": 1.6
+          },
+          "makeSections": {
+            "n": 20,
+            "p50": 0,
+            "p95": 1.4,
+            "max": 1.87
+          },
+          "updateDoorMesh": {
+            "n": 20,
+            "p50": 0.11,
+            "p95": 0.56,
+            "max": 0.84
+          }
+        },
+        "paths": {
+          "n": 46,
+          "p50": 0.02,
+          "p95": 1.08,
+          "max": 6.27
+        },
+        "panel": {
+          "n": 5,
+          "p50": 0.71,
+          "p95": 1.01,
+          "max": 1.01
+        },
+        "gpu": {
+          "n": 78,
+          "p50": 3.05,
+          "p95": 4.55,
+          "max": 5.8
+        },
+        "worst": [
+          {
+            "debrisUpdate": 0,
+            "support": 0.86,
+            "updateDoorMesh": 0.84,
+            "solidBody": 1.09,
+            "makeChips": 1.6,
+            "voxelDamage": 3.71,
+            "door": 5.71,
+            "prepare": 0,
+            "physics": 1.16,
+            "activeMeshes": 1.41,
+            "draws": 385,
+            "mask": 1.77,
+            "maskDraws": 169,
+            "render": 8.63,
+            "cpu": 15.7,
+            "alive": 2,
+            "debris": 12,
+            "interval": 16.14
+          },
+          {
+            "debrisUpdate": 0.03,
+            "support": 0.36,
+            "updateDoorMesh": 0.24,
+            "solidBody": 0.41,
+            "makeChips": 0.5,
+            "voxelDamage": 1.18,
+            "door": 1.82,
+            "path": 6.27,
+            "prepare": 0,
+            "physics": 0.31,
+            "activeMeshes": 1.59,
+            "draws": 453,
+            "mask": 1.06,
+            "maskDraws": 173,
+            "render": 6.16,
+            "cpu": 15.6,
+            "alive": 7,
+            "debris": 46,
+            "interval": 15.98
+          },
+          {
+            "debrisUpdate": 0,
+            "prepare": 0,
+            "spawn": 2.38,
+            "physics": 0.21,
+            "activeMeshes": 1.77,
+            "draws": 355,
+            "mask": 1.41,
+            "maskDraws": 166,
+            "render": 8.34,
+            "cpu": 12.49,
+            "alive": 1,
+            "debris": 0,
+            "interval": 12.88
+          },
+          {
+            "debrisUpdate": 0.01,
+            "support": 0.5,
+            "updateDoorMesh": 0.28,
+            "solidBody": 0.71,
+            "makeChips": 0.51,
+            "voxelDamage": 1.59,
+            "door": 2.52,
+            "prepare": 0.01,
+            "physics": 0.17,
+            "activeMeshes": 1.77,
+            "draws": 411,
+            "mask": 1.26,
+            "maskDraws": 170,
+            "render": 5.9,
+            "panelUpdate": 0.71,
+            "cpu": 10.39,
+            "alive": 4,
+            "debris": 24,
+            "interval": 11.05
+          },
+          {
+            "debrisUpdate": 0.12,
+            "path": 1.08,
+            "prepare": 0,
+            "spawn": 0.59,
+            "physics": 0.32,
+            "activeMeshes": 1.7,
+            "draws": 527,
+            "mask": 1.63,
+            "maskDraws": 186,
+            "render": 6.73,
+            "cpu": 9.91,
+            "alive": 11,
+            "debris": 121,
+            "interval": 10.23
+          }
+        ]
+      },
+      "load": {
+        "measuredFrames": 426,
+        "cpuOver8_33ms": 16,
+        "cpuOver16_67ms": 0
+      },
+      "checks": {
+        "mode": "normal",
+        "spawnFrames": 15,
+        "doorFrames": 20,
+        "combatFrames": 159,
+        "maxDebris": 214,
+        "turrets": 6,
+        "maskContents": {
+          "total": 179,
+          "luminous": 2,
+          "enemyDraws": 0,
+          "animated": 0
+        },
+        "intactCoreDoor": true
+      }
+    },
+    {
+      "metrics": {
+        "preparation": {
+          "cpu": {
+            "n": 75,
+            "p50": 4.17,
+            "p95": 10.4,
+            "max": 42.23
+          },
+          "prepare": {
+            "n": 75,
+            "p50": 0.94,
+            "p95": 4.49,
+            "max": 5.89
+          },
+          "interval": {
+            "n": 75,
+            "p50": 6.08,
+            "p95": 10.84,
+            "max": 50.94
+          }
+        },
+        "quiet": {
+          "cpu": {
+            "n": 151,
+            "p50": 5.55,
+            "p95": 7.09,
+            "max": 8.58
+          },
+          "render": {
+            "n": 151,
+            "p50": 4.24,
+            "p95": 5.45,
+            "max": 6.81
+          },
+          "mask": {
+            "n": 151,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "draws": {
+            "n": 151,
+            "p50": 377,
+            "p95": 382,
+            "max": 384
+          },
+          "maskDraws": {
+            "n": 151,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "activeMeshes": {
+            "n": 151,
+            "p50": 1.49,
+            "p95": 1.95,
+            "max": 2.34
+          },
+          "physics": {
+            "n": 151,
+            "p50": 0.23,
+            "p95": 0.35,
+            "max": 0.51
+          },
+          "debrisUpdate": {
+            "n": 151,
+            "p50": 0.13,
+            "p95": 0.27,
+            "max": 0.45
+          },
+          "interval": {
+            "n": 151,
+            "p50": 6.05,
+            "p95": 7.52,
+            "max": 16.32
+          }
+        },
+        "spawn": {
+          "cpu": {
+            "n": 15,
+            "p50": 6.51,
+            "p95": 10.59,
+            "max": 10.59
+          },
+          "spawn": {
+            "n": 15,
+            "p50": 0.66,
+            "p95": 2.3,
+            "max": 2.3
+          },
+          "proceduralVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "importedVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "glb": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          }
+        },
+        "door": {
+          "cpu": {
+            "n": 20,
+            "p50": 7.18,
+            "p95": 11.12,
+            "max": 16.05
+          },
+          "door": {
+            "n": 20,
+            "p50": 1.37,
+            "p95": 4.17,
+            "max": 6.36
+          },
+          "support": {
+            "n": 20,
+            "p50": 0.13,
+            "p95": 0.38,
+            "max": 0.88
+          },
+          "voxelDamage": {
+            "n": 20,
+            "p50": 1.11,
+            "p95": 3.69,
+            "max": 4.34
+          },
+          "solidBody": {
+            "n": 20,
+            "p50": 0.35,
+            "p95": 0.63,
+            "max": 1.27
+          },
+          "makeChips": {
+            "n": 20,
+            "p50": 0.48,
+            "p95": 0.76,
+            "max": 2.05
+          },
+          "makeSections": {
+            "n": 20,
+            "p50": 0,
+            "p95": 1.8,
+            "max": 2.18
+          },
+          "updateDoorMesh": {
+            "n": 20,
+            "p50": 0.11,
+            "p95": 0.59,
+            "max": 0.79
+          }
+        },
+        "paths": {
+          "n": 46,
+          "p50": 0.03,
+          "p95": 1.04,
+          "max": 5.27
+        },
+        "panel": {
+          "n": 5,
+          "p50": 0.84,
+          "p95": 1.27,
+          "max": 1.27
+        },
+        "gpu": {
+          "n": 77,
+          "p50": 2.18,
+          "p95": 3.86,
+          "max": 5.47
+        },
+        "worst": [
+          {
+            "debrisUpdate": 0,
+            "support": 0.88,
+            "updateDoorMesh": 0.79,
+            "solidBody": 1.27,
+            "makeChips": 2.05,
+            "voxelDamage": 4.34,
+            "door": 6.36,
+            "prepare": 0,
+            "physics": 1.41,
+            "activeMeshes": 1.52,
+            "draws": 215,
+            "render": 8.25,
+            "cpu": 16.05,
+            "alive": 2,
+            "debris": 12,
+            "interval": 16.6
+          },
+          {
+            "debrisUpdate": 4.39,
+            "prepare": 0,
+            "physics": 0.43,
+            "activeMeshes": 2.17,
+            "draws": 215,
+            "render": 6.04,
+            "cpu": 13.31,
+            "alive": 2,
+            "debris": 12,
+            "interval": 14.02
+          },
+          {
+            "debrisUpdate": 0.02,
+            "support": 0.17,
+            "updateDoorMesh": 0.14,
+            "solidBody": 0.32,
+            "makeChips": 0.54,
+            "voxelDamage": 1.02,
+            "door": 1.38,
+            "path": 5.27,
+            "prepare": 0,
+            "physics": 0.16,
+            "activeMeshes": 1.19,
+            "draws": 279,
+            "render": 3.57,
+            "cpu": 11.12,
+            "alive": 7,
+            "debris": 46,
+            "interval": 11.39
+          },
+          {
+            "debrisUpdate": 0.19,
+            "support": 0.2,
+            "updateDoorMesh": 0.11,
+            "solidBody": 0.63,
+            "makeChips": 0.76,
+            "voxelDamage": 1.55,
+            "door": 1.98,
+            "prepare": 0,
+            "physics": 0.42,
+            "activeMeshes": 2.3,
+            "draws": 381,
+            "render": 7.07,
+            "cpu": 10.81,
+            "alive": 15,
+            "debris": 202,
+            "interval": 11.3
+          },
+          {
+            "debrisUpdate": 0,
+            "prepare": 0,
+            "spawn": 2.3,
+            "physics": 0.23,
+            "activeMeshes": 1.63,
+            "draws": 188,
+            "render": 6.42,
+            "cpu": 10.59,
+            "alive": 1,
+            "debris": 0,
+            "interval": 11.07
+          }
+        ]
+      },
+      "load": {
+        "measuredFrames": 426,
+        "cpuOver8_33ms": 13,
+        "cpuOver16_67ms": 0
+      },
+      "checks": {
+        "mode": "no-glow",
+        "spawnFrames": 15,
+        "doorFrames": 20,
+        "combatFrames": 159,
+        "maxDebris": 214,
+        "turrets": 6,
+        "maskContents": {
+          "total": 0,
+          "luminous": 0,
+          "enemyDraws": 0,
+          "animated": 0
+        },
+        "intactCoreDoor": true
+      }
+    },
+    {
+      "metrics": {
+        "preparation": {
+          "cpu": {
+            "n": 75,
+            "p50": 4.83,
+            "p95": 10.32,
+            "max": 48.76
+          },
+          "prepare": {
+            "n": 75,
+            "p50": 0.97,
+            "p95": 4.39,
+            "max": 5.61
+          },
+          "interval": {
+            "n": 75,
+            "p50": 6.09,
+            "p95": 10.83,
+            "max": 49.48
+          }
+        },
+        "quiet": {
+          "cpu": {
+            "n": 151,
+            "p50": 5.7,
+            "p95": 6.91,
+            "max": 8.78
+          },
+          "render": {
+            "n": 151,
+            "p50": 4.59,
+            "p95": 5.45,
+            "max": 6.42
+          },
+          "mask": {
+            "n": 151,
+            "p50": 0.64,
+            "p95": 0.86,
+            "max": 1.9
+          },
+          "draws": {
+            "n": 151,
+            "p50": 553,
+            "p95": 563,
+            "max": 567
+          },
+          "maskDraws": {
+            "n": 151,
+            "p50": 175,
+            "p95": 180,
+            "max": 182
+          },
+          "activeMeshes": {
+            "n": 151,
+            "p50": 1.44,
+            "p95": 1.79,
+            "max": 2.05
+          },
+          "physics": {
+            "n": 151,
+            "p50": 0.22,
+            "p95": 0.38,
+            "max": 0.51
+          },
+          "debrisUpdate": {
+            "n": 151,
+            "p50": 0.13,
+            "p95": 0.21,
+            "max": 0.46
+          },
+          "interval": {
+            "n": 151,
+            "p50": 6.06,
+            "p95": 7.32,
+            "max": 9.11
+          }
+        },
+        "spawn": {
+          "cpu": {
+            "n": 15,
+            "p50": 7.57,
+            "p95": 13.62,
+            "max": 13.62
+          },
+          "spawn": {
+            "n": 15,
+            "p50": 0.67,
+            "p95": 2.62,
+            "max": 2.62
+          },
+          "proceduralVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "importedVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "glb": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          }
+        },
+        "door": {
+          "cpu": {
+            "n": 20,
+            "p50": 8.36,
+            "p95": 13.95,
+            "max": 17.03
+          },
+          "door": {
+            "n": 20,
+            "p50": 1.42,
+            "p95": 4.5,
+            "max": 5.81
+          },
+          "support": {
+            "n": 20,
+            "p50": 0.13,
+            "p95": 0.39,
+            "max": 0.94
+          },
+          "voxelDamage": {
+            "n": 20,
+            "p50": 1.15,
+            "p95": 3.78,
+            "max": 3.99
+          },
+          "solidBody": {
+            "n": 20,
+            "p50": 0.33,
+            "p95": 0.75,
+            "max": 1.12
+          },
+          "makeChips": {
+            "n": 20,
+            "p50": 0.44,
+            "p95": 0.83,
+            "max": 1.56
+          },
+          "makeSections": {
+            "n": 20,
+            "p50": 0,
+            "p95": 1.48,
+            "max": 2.35
+          },
+          "updateDoorMesh": {
+            "n": 20,
+            "p50": 0.08,
+            "p95": 0.73,
+            "max": 0.88
+          }
+        },
+        "paths": {
+          "n": 46,
+          "p50": 0.02,
+          "p95": 1.02,
+          "max": 6.11
+        },
+        "panel": null,
+        "gpu": {
+          "n": 78,
+          "p50": 3.03,
+          "p95": 5.07,
+          "max": 5.7
+        },
+        "worst": [
+          {
+            "debrisUpdate": 0,
+            "support": 0.94,
+            "updateDoorMesh": 0.88,
+            "solidBody": 1.12,
+            "makeChips": 1.56,
+            "voxelDamage": 3.78,
+            "door": 5.81,
+            "prepare": 0,
+            "physics": 1.64,
+            "activeMeshes": 1.46,
+            "draws": 385,
+            "mask": 1.73,
+            "maskDraws": 169,
+            "render": 9.91,
+            "cpu": 17.03,
+            "alive": 2,
+            "debris": 12,
+            "interval": 17.54
+          },
+          {
+            "debrisUpdate": 0.02,
+            "support": 0.24,
+            "updateDoorMesh": 0.13,
+            "solidBody": 0.44,
+            "makeChips": 0.76,
+            "voxelDamage": 1.35,
+            "door": 1.77,
+            "path": 6.11,
+            "prepare": 0,
+            "physics": 0.19,
+            "activeMeshes": 1.28,
+            "draws": 453,
+            "mask": 1.07,
+            "maskDraws": 173,
+            "render": 5.12,
+            "cpu": 13.95,
+            "alive": 7,
+            "debris": 46,
+            "interval": 14.26
+          },
+          {
+            "debrisUpdate": 0,
+            "prepare": 0,
+            "spawn": 2.62,
+            "physics": 0.23,
+            "activeMeshes": 2.03,
+            "draws": 355,
+            "mask": 1.84,
+            "maskDraws": 166,
+            "render": 9.03,
+            "cpu": 13.62,
+            "alive": 1,
+            "debris": 0,
+            "interval": 14.07
+          },
+          {
+            "debrisUpdate": 0.08,
+            "support": 0.09,
+            "updateDoorMesh": 0.73,
+            "solidBody": 0.23,
+            "makeSections": 2.35,
+            "makeChips": 0.23,
+            "voxelDamage": 3.99,
+            "door": 4.5,
+            "prepare": 0.01,
+            "physics": 0.59,
+            "activeMeshes": 1.49,
+            "draws": 505,
+            "mask": 1.26,
+            "maskDraws": 187,
+            "render": 6.3,
+            "cpu": 11.95,
+            "alive": 9,
+            "debris": 107,
+            "interval": 12.28
+          },
+          {
+            "debrisUpdate": 0.11,
+            "support": 0,
+            "solidBody": 0.05,
+            "makeChips": 0.38,
+            "voxelDamage": 1.28,
+            "door": 1.95,
+            "path": 1.08,
+            "prepare": 0,
+            "physics": 0.25,
+            "activeMeshes": 1.42,
+            "draws": 515,
+            "mask": 0.91,
+            "maskDraws": 186,
+            "render": 6.08,
+            "cpu": 10.47,
+            "alive": 10,
+            "debris": 121,
+            "interval": 10.8
+          }
+        ]
+      },
+      "load": {
+        "measuredFrames": 426,
+        "cpuOver8_33ms": 29,
+        "cpuOver16_67ms": 1
+      },
+      "checks": {
+        "mode": "no-profiler",
+        "spawnFrames": 15,
+        "doorFrames": 20,
+        "combatFrames": 159,
+        "maxDebris": 214,
+        "turrets": 6,
+        "maskContents": {
+          "total": 179,
+          "luminous": 2,
+          "enemyDraws": 0,
+          "animated": 0
+        },
+        "intactCoreDoor": true
+      }
+    },
+    {
+      "metrics": {
+        "preparation": {
+          "cpu": {
+            "n": 75,
+            "p50": 4.98,
+            "p95": 11.01,
+            "max": 43.03
+          },
+          "prepare": {
+            "n": 75,
+            "p50": 0.99,
+            "p95": 4.58,
+            "max": 5.09
+          },
+          "interval": {
+            "n": 75,
+            "p50": 6.11,
+            "p95": 12.42,
+            "max": 43.86
+          }
+        },
+        "quiet": {
+          "cpu": {
+            "n": 151,
+            "p50": 5.85,
+            "p95": 7.13,
+            "max": 7.65
+          },
+          "render": {
+            "n": 151,
+            "p50": 4.67,
+            "p95": 5.85,
+            "max": 6.61
+          },
+          "mask": {
+            "n": 151,
+            "p50": 0.63,
+            "p95": 0.89,
+            "max": 1.05
+          },
+          "draws": {
+            "n": 151,
+            "p50": 553,
+            "p95": 563,
+            "max": 567
+          },
+          "maskDraws": {
+            "n": 151,
+            "p50": 175,
+            "p95": 180,
+            "max": 182
+          },
+          "activeMeshes": {
+            "n": 151,
+            "p50": 1.47,
+            "p95": 2.01,
+            "max": 2.27
+          },
+          "physics": {
+            "n": 151,
+            "p50": 0.23,
+            "p95": 0.36,
+            "max": 0.79
+          },
+          "debrisUpdate": {
+            "n": 151,
+            "p50": 0.13,
+            "p95": 0.28,
+            "max": 0.39
+          },
+          "interval": {
+            "n": 151,
+            "p50": 6.17,
+            "p95": 7.5,
+            "max": 8.55
+          }
+        },
+        "spawn": {
+          "cpu": {
+            "n": 15,
+            "p50": 7.24,
+            "p95": 12.81,
+            "max": 12.81
+          },
+          "spawn": {
+            "n": 15,
+            "p50": 0.61,
+            "p95": 2.59,
+            "max": 2.59
+          },
+          "proceduralVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "importedVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "glb": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          }
+        },
+        "door": {
+          "cpu": {
+            "n": 20,
+            "p50": 8.83,
+            "p95": 12.81,
+            "max": 15.3
+          },
+          "door": {
+            "n": 20,
+            "p50": 1.52,
+            "p95": 3.77,
+            "max": 5.11
+          },
+          "support": {
+            "n": 20,
+            "p50": 0.12,
+            "p95": 0.44,
+            "max": 0.64
+          },
+          "voxelDamage": {
+            "n": 20,
+            "p50": 1.15,
+            "p95": 3.35,
+            "max": 3.57
+          },
+          "solidBody": {
+            "n": 20,
+            "p50": 0.37,
+            "p95": 0.51,
+            "max": 1.3
+          },
+          "makeChips": {
+            "n": 20,
+            "p50": 0.49,
+            "p95": 0.77,
+            "max": 1.37
+          },
+          "makeSections": {
+            "n": 20,
+            "p50": 0,
+            "p95": 1.51,
+            "max": 2.08
+          },
+          "updateDoorMesh": {
+            "n": 20,
+            "p50": 0.09,
+            "p95": 0.55,
+            "max": 0.71
+          }
+        },
+        "paths": {
+          "n": 46,
+          "p50": 0.03,
+          "p95": 1.08,
+          "max": 5.06
+        },
+        "panel": null,
+        "gpu": {
+          "n": 77,
+          "p50": 3.1,
+          "p95": 4.48,
+          "max": 5.11
+        },
+        "worst": [
+          {
+            "debrisUpdate": 0,
+            "support": 0.64,
+            "updateDoorMesh": 0.71,
+            "solidBody": 1.3,
+            "makeChips": 1.37,
+            "voxelDamage": 3.57,
+            "door": 5.11,
+            "prepare": 0.01,
+            "physics": 1.23,
+            "activeMeshes": 1.51,
+            "draws": 385,
+            "mask": 1.96,
+            "maskDraws": 169,
+            "render": 8.82,
+            "cpu": 15.3,
+            "alive": 2,
+            "debris": 12,
+            "interval": 15.77
+          },
+          {
+            "debrisUpdate": 0,
+            "support": 0.17,
+            "updateDoorMesh": 0.38,
+            "solidBody": 0.38,
+            "makeChips": 0.66,
+            "voxelDamage": 1.47,
+            "door": 2.13,
+            "path": 0.02,
+            "prepare": 0,
+            "spawn": 1.05,
+            "physics": 0.2,
+            "activeMeshes": 1.83,
+            "draws": 439,
+            "mask": 1.52,
+            "maskDraws": 172,
+            "render": 7.66,
+            "cpu": 12.81,
+            "alive": 6,
+            "debris": 36,
+            "interval": 13.16
+          },
+          {
+            "debrisUpdate": 0,
+            "prepare": 0.01,
+            "spawn": 2.59,
+            "physics": 0.23,
+            "activeMeshes": 1.72,
+            "draws": 355,
+            "mask": 1.52,
+            "maskDraws": 166,
+            "render": 8.39,
+            "cpu": 12.72,
+            "alive": 1,
+            "debris": 0,
+            "interval": 13.23
+          },
+          {
+            "debrisUpdate": 0.02,
+            "support": 0.16,
+            "updateDoorMesh": 0.13,
+            "solidBody": 0.34,
+            "makeChips": 0.52,
+            "voxelDamage": 1,
+            "door": 1.32,
+            "path": 5.06,
+            "prepare": 0,
+            "physics": 0.16,
+            "activeMeshes": 1.2,
+            "draws": 453,
+            "mask": 0.68,
+            "maskDraws": 173,
+            "render": 4.17,
+            "cpu": 11.33,
+            "alive": 7,
+            "debris": 46,
+            "interval": 11.66
+          },
+          {
+            "debrisUpdate": 0.08,
+            "support": 0,
+            "solidBody": 0.04,
+            "makeChips": 0.34,
+            "voxelDamage": 1.11,
+            "door": 1.75,
+            "path": 1.08,
+            "prepare": 0,
+            "physics": 0.25,
+            "activeMeshes": 1.41,
+            "draws": 515,
+            "mask": 0.88,
+            "maskDraws": 186,
+            "render": 7.03,
+            "cpu": 11.04,
+            "alive": 10,
+            "debris": 121,
+            "interval": 11.48
+          }
+        ]
+      },
+      "load": {
+        "measuredFrames": 426,
+        "cpuOver8_33ms": 18,
+        "cpuOver16_67ms": 0
+      },
+      "checks": {
+        "mode": "no-profiler",
+        "spawnFrames": 15,
+        "doorFrames": 20,
+        "combatFrames": 159,
+        "maxDebris": 214,
+        "turrets": 6,
+        "maskContents": {
+          "total": 179,
+          "luminous": 2,
+          "enemyDraws": 0,
+          "animated": 0
+        },
+        "intactCoreDoor": true
+      }
+    },
+    {
+      "metrics": {
+        "preparation": {
+          "cpu": {
+            "n": 75,
+            "p50": 4.86,
+            "p95": 12.66,
+            "max": 57.24
+          },
+          "prepare": {
+            "n": 75,
+            "p50": 1.06,
+            "p95": 4.76,
+            "max": 5.14
+          },
+          "interval": {
+            "n": 75,
+            "p50": 6.09,
+            "p95": 13.99,
+            "max": 57.7
+          }
+        },
+        "quiet": {
+          "cpu": {
+            "n": 151,
+            "p50": 5.84,
+            "p95": 7.36,
+            "max": 8.25
+          },
+          "render": {
+            "n": 151,
+            "p50": 4.59,
+            "p95": 5.87,
+            "max": 6.81
+          },
+          "mask": {
+            "n": 151,
+            "p50": 0.63,
+            "p95": 0.86,
+            "max": 1.13
+          },
+          "draws": {
+            "n": 151,
+            "p50": 553,
+            "p95": 563,
+            "max": 567
+          },
+          "maskDraws": {
+            "n": 151,
+            "p50": 175,
+            "p95": 180,
+            "max": 182
+          },
+          "activeMeshes": {
+            "n": 151,
+            "p50": 1.48,
+            "p95": 1.98,
+            "max": 2.36
+          },
+          "physics": {
+            "n": 151,
+            "p50": 0.23,
+            "p95": 0.36,
+            "max": 0.44
+          },
+          "debrisUpdate": {
+            "n": 151,
+            "p50": 0.12,
+            "p95": 0.2,
+            "max": 0.34
+          },
+          "interval": {
+            "n": 151,
+            "p50": 6.15,
+            "p95": 7.79,
+            "max": 8.58
+          }
+        },
+        "spawn": {
+          "cpu": {
+            "n": 15,
+            "p50": 7.61,
+            "p95": 12.92,
+            "max": 12.92
+          },
+          "spawn": {
+            "n": 15,
+            "p50": 0.7,
+            "p95": 2.78,
+            "max": 2.78
+          },
+          "proceduralVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "importedVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "glb": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          }
+        },
+        "door": {
+          "cpu": {
+            "n": 20,
+            "p50": 8.25,
+            "p95": 14.24,
+            "max": 19.23
+          },
+          "door": {
+            "n": 20,
+            "p50": 1.43,
+            "p95": 3.98,
+            "max": 6.54
+          },
+          "support": {
+            "n": 20,
+            "p50": 0.11,
+            "p95": 0.6,
+            "max": 0.92
+          },
+          "voxelDamage": {
+            "n": 20,
+            "p50": 1.08,
+            "p95": 3.51,
+            "max": 4.2
+          },
+          "solidBody": {
+            "n": 20,
+            "p50": 0.33,
+            "p95": 0.58,
+            "max": 1.76
+          },
+          "makeChips": {
+            "n": 20,
+            "p50": 0.48,
+            "p95": 0.72,
+            "max": 1.48
+          },
+          "makeSections": {
+            "n": 20,
+            "p50": 0,
+            "p95": 1.97,
+            "max": 2.1
+          },
+          "updateDoorMesh": {
+            "n": 20,
+            "p50": 0.08,
+            "p95": 0.57,
+            "max": 0.75
+          }
+        },
+        "paths": {
+          "n": 46,
+          "p50": 0.02,
+          "p95": 1.25,
+          "max": 5.82
+        },
+        "panel": {
+          "n": 5,
+          "p50": 0.84,
+          "p95": 1,
+          "max": 1
+        },
+        "gpu": {
+          "n": 77,
+          "p50": 3.09,
+          "p95": 4.73,
+          "max": 5.03
+        },
+        "worst": [
+          {
+            "debrisUpdate": 0,
+            "support": 0.92,
+            "updateDoorMesh": 0.75,
+            "solidBody": 1.76,
+            "makeChips": 1.48,
+            "voxelDamage": 4.2,
+            "door": 6.54,
+            "prepare": 0,
+            "physics": 1.18,
+            "activeMeshes": 1.95,
+            "draws": 385,
+            "mask": 1.92,
+            "maskDraws": 169,
+            "render": 10.98,
+            "cpu": 19.23,
+            "alive": 2,
+            "debris": 12,
+            "interval": 19.89
+          },
+          {
+            "debrisUpdate": 0.02,
+            "support": 0.18,
+            "updateDoorMesh": 0.15,
+            "solidBody": 0.35,
+            "makeChips": 0.61,
+            "voxelDamage": 1.14,
+            "door": 1.5,
+            "path": 5.82,
+            "prepare": 0,
+            "physics": 0.19,
+            "activeMeshes": 1.55,
+            "draws": 453,
+            "mask": 1,
+            "maskDraws": 173,
+            "render": 5.86,
+            "cpu": 14.24,
+            "alive": 7,
+            "debris": 46,
+            "interval": 14.62
+          },
+          {
+            "debrisUpdate": 0.09,
+            "support": 0.01,
+            "solidBody": 0.04,
+            "makeChips": 0.48,
+            "voxelDamage": 1.54,
+            "door": 2.5,
+            "path": 1.25,
+            "prepare": 0,
+            "physics": 0.43,
+            "activeMeshes": 1.56,
+            "draws": 515,
+            "mask": 0.95,
+            "maskDraws": 186,
+            "render": 7.88,
+            "cpu": 12.99,
+            "alive": 10,
+            "debris": 121,
+            "interval": 13.42
+          },
+          {
+            "debrisUpdate": 0,
+            "prepare": 0,
+            "spawn": 2.78,
+            "physics": 0.27,
+            "activeMeshes": 1.96,
+            "draws": 355,
+            "mask": 1.45,
+            "maskDraws": 166,
+            "render": 8.14,
+            "cpu": 12.92,
+            "alive": 1,
+            "debris": 0,
+            "interval": 13.51
+          },
+          {
+            "debrisUpdate": 0.12,
+            "support": 0.07,
+            "solidBody": 0.05,
+            "makeSections": 1.97,
+            "makeChips": 0.24,
+            "voxelDamage": 2.87,
+            "door": 3.15,
+            "prepare": 0,
+            "physics": 0.34,
+            "activeMeshes": 1.99,
+            "draws": 563,
+            "mask": 1.02,
+            "maskDraws": 180,
+            "render": 6.35,
+            "cpu": 10.95,
+            "alive": 15,
+            "debris": 154,
+            "interval": 11.3
+          }
+        ]
+      },
+      "load": {
+        "measuredFrames": 426,
+        "cpuOver8_33ms": 17,
+        "cpuOver16_67ms": 1
+      },
+      "checks": {
+        "mode": "normal",
+        "spawnFrames": 15,
+        "doorFrames": 20,
+        "combatFrames": 159,
+        "maxDebris": 214,
+        "turrets": 6,
+        "maskContents": {
+          "total": 179,
+          "luminous": 2,
+          "enemyDraws": 0,
+          "animated": 0
+        },
+        "intactCoreDoor": true
+      }
+    },
+    {
+      "metrics": {
+        "preparation": {
+          "cpu": {
+            "n": 75,
+            "p50": 4.95,
+            "p95": 10.11,
+            "max": 40.75
+          },
+          "prepare": {
+            "n": 75,
+            "p50": 1.22,
+            "p95": 4.38,
+            "max": 6.46
+          },
+          "interval": {
+            "n": 75,
+            "p50": 6.1,
+            "p95": 13.84,
+            "max": 50.28
+          }
+        },
+        "quiet": {
+          "cpu": {
+            "n": 151,
+            "p50": 5.19,
+            "p95": 6.45,
+            "max": 6.95
+          },
+          "render": {
+            "n": 151,
+            "p50": 3.92,
+            "p95": 4.81,
+            "max": 5.76
+          },
+          "mask": {
+            "n": 151,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "draws": {
+            "n": 151,
+            "p50": 377,
+            "p95": 382,
+            "max": 384
+          },
+          "maskDraws": {
+            "n": 151,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "activeMeshes": {
+            "n": 151,
+            "p50": 1.42,
+            "p95": 1.78,
+            "max": 2.26
+          },
+          "physics": {
+            "n": 151,
+            "p50": 0.22,
+            "p95": 0.34,
+            "max": 0.54
+          },
+          "debrisUpdate": {
+            "n": 151,
+            "p50": 0.13,
+            "p95": 0.22,
+            "max": 0.32
+          },
+          "interval": {
+            "n": 151,
+            "p50": 6.04,
+            "p95": 6.88,
+            "max": 7.32
+          }
+        },
+        "spawn": {
+          "cpu": {
+            "n": 15,
+            "p50": 7.3,
+            "p95": 13.46,
+            "max": 13.46
+          },
+          "spawn": {
+            "n": 15,
+            "p50": 0.58,
+            "p95": 3.09,
+            "max": 3.09
+          },
+          "proceduralVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "importedVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "glb": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          }
+        },
+        "door": {
+          "cpu": {
+            "n": 20,
+            "p50": 7.09,
+            "p95": 12.15,
+            "max": 12.3
+          },
+          "door": {
+            "n": 20,
+            "p50": 1.39,
+            "p95": 4.12,
+            "max": 4.75
+          },
+          "support": {
+            "n": 20,
+            "p50": 0.13,
+            "p95": 0.53,
+            "max": 0.62
+          },
+          "voxelDamage": {
+            "n": 20,
+            "p50": 1.12,
+            "p95": 3.14,
+            "max": 3.6
+          },
+          "solidBody": {
+            "n": 20,
+            "p50": 0.35,
+            "p95": 0.61,
+            "max": 0.98
+          },
+          "makeChips": {
+            "n": 20,
+            "p50": 0.47,
+            "p95": 0.66,
+            "max": 1.23
+          },
+          "makeSections": {
+            "n": 20,
+            "p50": 0,
+            "p95": 1.45,
+            "max": 2.08
+          },
+          "updateDoorMesh": {
+            "n": 20,
+            "p50": 0.12,
+            "p95": 0.7,
+            "max": 0.73
+          }
+        },
+        "paths": {
+          "n": 46,
+          "p50": 0.02,
+          "p95": 1.09,
+          "max": 5.78
+        },
+        "panel": {
+          "n": 5,
+          "p50": 0.95,
+          "p95": 1.06,
+          "max": 1.06
+        },
+        "gpu": {
+          "n": 77,
+          "p50": 2.42,
+          "p95": 3.79,
+          "max": 4.41
+        },
+        "worst": [
+          {
+            "debrisUpdate": 0,
+            "prepare": 0,
+            "spawn": 3.09,
+            "physics": 0.23,
+            "activeMeshes": 1.99,
+            "draws": 188,
+            "render": 8.31,
+            "cpu": 13.46,
+            "alive": 1,
+            "debris": 0,
+            "interval": 13.88
+          },
+          {
+            "debrisUpdate": 0.02,
+            "support": 0.24,
+            "updateDoorMesh": 0.17,
+            "solidBody": 0.36,
+            "makeChips": 0.66,
+            "voxelDamage": 1.22,
+            "door": 1.66,
+            "path": 5.78,
+            "prepare": 0,
+            "physics": 0.18,
+            "activeMeshes": 1.3,
+            "draws": 279,
+            "render": 3.89,
+            "cpu": 12.3,
+            "alive": 7,
+            "debris": 46,
+            "interval": 12.6
+          },
+          {
+            "debrisUpdate": 0,
+            "support": 0.62,
+            "updateDoorMesh": 0.73,
+            "solidBody": 0.98,
+            "makeChips": 1.23,
+            "voxelDamage": 3.14,
+            "door": 4.75,
+            "prepare": 0,
+            "physics": 1.31,
+            "activeMeshes": 1.24,
+            "draws": 215,
+            "render": 6.23,
+            "cpu": 12.15,
+            "alive": 2,
+            "debris": 12,
+            "interval": 12.73
+          },
+          {
+            "debrisUpdate": 0.1,
+            "support": 0.01,
+            "solidBody": 0.05,
+            "makeChips": 0.4,
+            "voxelDamage": 1.32,
+            "door": 1.99,
+            "path": 1.09,
+            "prepare": 0,
+            "physics": 0.29,
+            "activeMeshes": 1.45,
+            "draws": 328,
+            "render": 6.08,
+            "cpu": 10.55,
+            "alive": 10,
+            "debris": 121,
+            "interval": 11.01
+          },
+          {
+            "debrisUpdate": 0,
+            "support": 0.53,
+            "updateDoorMesh": 0.45,
+            "solidBody": 0.61,
+            "makeChips": 0.65,
+            "voxelDamage": 1.79,
+            "door": 2.73,
+            "prepare": 0,
+            "physics": 0.27,
+            "activeMeshes": 2.11,
+            "draws": 240,
+            "render": 5.55,
+            "cpu": 10.37,
+            "alive": 4,
+            "debris": 24,
+            "interval": 10.82
+          }
+        ]
+      },
+      "load": {
+        "measuredFrames": 426,
+        "cpuOver8_33ms": 10,
+        "cpuOver16_67ms": 0
+      },
+      "checks": {
+        "mode": "no-glow",
+        "spawnFrames": 15,
+        "doorFrames": 20,
+        "combatFrames": 159,
+        "maxDebris": 214,
+        "turrets": 6,
+        "maskContents": {
+          "total": 0,
+          "luminous": 0,
+          "enemyDraws": 0,
+          "animated": 0
+        },
+        "intactCoreDoor": true
+      }
+    },
+    {
+      "metrics": {
+        "preparation": {
+          "cpu": {
+            "n": 75,
+            "p50": 4.12,
+            "p95": 8.38,
+            "max": 38.95
+          },
+          "prepare": {
+            "n": 75,
+            "p50": 1,
+            "p95": 4.27,
+            "max": 5.27
+          },
+          "interval": {
+            "n": 75,
+            "p50": 6.07,
+            "p95": 8.76,
+            "max": 49.38
+          }
+        },
+        "quiet": {
+          "cpu": {
+            "n": 151,
+            "p50": 5.28,
+            "p95": 6.66,
+            "max": 7.41
+          },
+          "render": {
+            "n": 151,
+            "p50": 3.97,
+            "p95": 5.04,
+            "max": 5.8
+          },
+          "mask": {
+            "n": 151,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "draws": {
+            "n": 151,
+            "p50": 377,
+            "p95": 382,
+            "max": 384
+          },
+          "maskDraws": {
+            "n": 151,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "activeMeshes": {
+            "n": 151,
+            "p50": 1.43,
+            "p95": 1.87,
+            "max": 2.3
+          },
+          "physics": {
+            "n": 151,
+            "p50": 0.23,
+            "p95": 0.36,
+            "max": 0.48
+          },
+          "debrisUpdate": {
+            "n": 151,
+            "p50": 0.13,
+            "p95": 0.25,
+            "max": 0.31
+          },
+          "interval": {
+            "n": 151,
+            "p50": 6.05,
+            "p95": 7.05,
+            "max": 7.74
+          }
+        },
+        "spawn": {
+          "cpu": {
+            "n": 15,
+            "p50": 7.14,
+            "p95": 10.58,
+            "max": 10.58
+          },
+          "spawn": {
+            "n": 15,
+            "p50": 0.65,
+            "p95": 2.53,
+            "max": 2.53
+          },
+          "proceduralVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "importedVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "glb": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          }
+        },
+        "door": {
+          "cpu": {
+            "n": 20,
+            "p50": 7.51,
+            "p95": 11.76,
+            "max": 14.85
+          },
+          "door": {
+            "n": 20,
+            "p50": 1.45,
+            "p95": 3.92,
+            "max": 5.65
+          },
+          "support": {
+            "n": 20,
+            "p50": 0.13,
+            "p95": 0.36,
+            "max": 0.8
+          },
+          "voxelDamage": {
+            "n": 20,
+            "p50": 1.09,
+            "p95": 3.47,
+            "max": 3.88
+          },
+          "solidBody": {
+            "n": 20,
+            "p50": 0.34,
+            "p95": 0.55,
+            "max": 1.09
+          },
+          "makeChips": {
+            "n": 20,
+            "p50": 0.46,
+            "p95": 0.74,
+            "max": 1.8
+          },
+          "makeSections": {
+            "n": 20,
+            "p50": 0,
+            "p95": 1.61,
+            "max": 2.04
+          },
+          "updateDoorMesh": {
+            "n": 20,
+            "p50": 0.13,
+            "p95": 0.61,
+            "max": 0.81
+          }
+        },
+        "paths": {
+          "n": 46,
+          "p50": 0.02,
+          "p95": 1.05,
+          "max": 5.41
+        },
+        "panel": {
+          "n": 5,
+          "p50": 0.71,
+          "p95": 1.25,
+          "max": 1.25
+        },
+        "gpu": {
+          "n": 77,
+          "p50": 2.36,
+          "p95": 3.28,
+          "max": 4.55
+        },
+        "worst": [
+          {
+            "debrisUpdate": 0,
+            "support": 0.8,
+            "updateDoorMesh": 0.81,
+            "solidBody": 1.09,
+            "makeChips": 1.8,
+            "voxelDamage": 3.88,
+            "door": 5.65,
+            "prepare": 0.01,
+            "physics": 1.21,
+            "activeMeshes": 1.5,
+            "draws": 215,
+            "render": 7.92,
+            "cpu": 14.85,
+            "alive": 2,
+            "debris": 12,
+            "interval": 15.36
+          },
+          {
+            "debrisUpdate": 0.02,
+            "support": 0.16,
+            "updateDoorMesh": 0.14,
+            "solidBody": 0.33,
+            "makeChips": 0.6,
+            "voxelDamage": 1.09,
+            "door": 1.43,
+            "path": 5.41,
+            "prepare": 0,
+            "physics": 0.18,
+            "activeMeshes": 1.24,
+            "draws": 279,
+            "render": 3.89,
+            "cpu": 11.76,
+            "alive": 7,
+            "debris": 46,
+            "interval": 12.28
+          },
+          {
+            "debrisUpdate": 0,
+            "prepare": 0,
+            "spawn": 2.53,
+            "physics": 0.22,
+            "activeMeshes": 1.58,
+            "draws": 188,
+            "render": 6.29,
+            "cpu": 10.58,
+            "alive": 1,
+            "debris": 0,
+            "interval": 11.03
+          },
+          {
+            "debrisUpdate": 0.14,
+            "prepare": 0,
+            "physics": 0.21,
+            "activeMeshes": 1.7,
+            "draws": 215,
+            "render": 9.18,
+            "cpu": 10.48,
+            "alive": 2,
+            "debris": 12,
+            "interval": 14.39
+          },
+          {
+            "debrisUpdate": 0.07,
+            "support": 0.09,
+            "updateDoorMesh": 0.61,
+            "solidBody": 0.16,
+            "makeSections": 2.04,
+            "makeChips": 0.2,
+            "voxelDamage": 3.47,
+            "door": 3.92,
+            "prepare": 0,
+            "physics": 0.56,
+            "activeMeshes": 1.29,
+            "draws": 317,
+            "render": 4.7,
+            "cpu": 9.7,
+            "alive": 9,
+            "debris": 107,
+            "interval": 10.1
+          }
+        ]
+      },
+      "load": {
+        "measuredFrames": 426,
+        "cpuOver8_33ms": 10,
+        "cpuOver16_67ms": 0
+      },
+      "checks": {
+        "mode": "no-glow",
+        "spawnFrames": 15,
+        "doorFrames": 20,
+        "combatFrames": 159,
+        "maxDebris": 214,
+        "turrets": 6,
+        "maskContents": {
+          "total": 0,
+          "luminous": 0,
+          "enemyDraws": 0,
+          "animated": 0
+        },
+        "intactCoreDoor": true
+      }
+    },
+    {
+      "metrics": {
+        "preparation": {
+          "cpu": {
+            "n": 75,
+            "p50": 5.51,
+            "p95": 12.36,
+            "max": 57.53
+          },
+          "prepare": {
+            "n": 75,
+            "p50": 1.05,
+            "p95": 5,
+            "max": 6.2
+          },
+          "interval": {
+            "n": 75,
+            "p50": 6.17,
+            "p95": 14.29,
+            "max": 58.48
+          }
+        },
+        "quiet": {
+          "cpu": {
+            "n": 151,
+            "p50": 5.48,
+            "p95": 6.73,
+            "max": 7.79
+          },
+          "render": {
+            "n": 151,
+            "p50": 4.34,
+            "p95": 5.34,
+            "max": 6.46
+          },
+          "mask": {
+            "n": 151,
+            "p50": 0.58,
+            "p95": 0.75,
+            "max": 0.93
+          },
+          "draws": {
+            "n": 151,
+            "p50": 553,
+            "p95": 563,
+            "max": 567
+          },
+          "maskDraws": {
+            "n": 151,
+            "p50": 175,
+            "p95": 180,
+            "max": 182
+          },
+          "activeMeshes": {
+            "n": 151,
+            "p50": 1.36,
+            "p95": 1.73,
+            "max": 2.09
+          },
+          "physics": {
+            "n": 151,
+            "p50": 0.23,
+            "p95": 0.38,
+            "max": 0.48
+          },
+          "debrisUpdate": {
+            "n": 151,
+            "p50": 0.13,
+            "p95": 0.26,
+            "max": 0.55
+          },
+          "interval": {
+            "n": 151,
+            "p50": 6.05,
+            "p95": 7.13,
+            "max": 16.3
+          }
+        },
+        "spawn": {
+          "cpu": {
+            "n": 15,
+            "p50": 7.32,
+            "p95": 17.32,
+            "max": 17.32
+          },
+          "spawn": {
+            "n": 15,
+            "p50": 0.63,
+            "p95": 3.21,
+            "max": 3.21
+          },
+          "proceduralVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "importedVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "glb": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          }
+        },
+        "door": {
+          "cpu": {
+            "n": 20,
+            "p50": 7.92,
+            "p95": 12.12,
+            "max": 19.2
+          },
+          "door": {
+            "n": 20,
+            "p50": 1.45,
+            "p95": 3.84,
+            "max": 6.67
+          },
+          "support": {
+            "n": 20,
+            "p50": 0.12,
+            "p95": 0.55,
+            "max": 0.97
+          },
+          "voxelDamage": {
+            "n": 20,
+            "p50": 1.12,
+            "p95": 3.41,
+            "max": 4.49
+          },
+          "solidBody": {
+            "n": 20,
+            "p50": 0.34,
+            "p95": 0.55,
+            "max": 1.31
+          },
+          "makeChips": {
+            "n": 20,
+            "p50": 0.48,
+            "p95": 0.64,
+            "max": 1.69
+          },
+          "makeSections": {
+            "n": 20,
+            "p50": 0,
+            "p95": 1.66,
+            "max": 2.08
+          },
+          "updateDoorMesh": {
+            "n": 20,
+            "p50": 0.09,
+            "p95": 0.57,
+            "max": 1.05
+          }
+        },
+        "paths": {
+          "n": 46,
+          "p50": 0.02,
+          "p95": 1.04,
+          "max": 5.27
+        },
+        "panel": null,
+        "gpu": {
+          "n": 77,
+          "p50": 3.14,
+          "p95": 4.38,
+          "max": 5.22
+        },
+        "worst": [
+          {
+            "debrisUpdate": 0,
+            "support": 0.97,
+            "updateDoorMesh": 1.05,
+            "solidBody": 1.31,
+            "makeChips": 1.69,
+            "voxelDamage": 4.49,
+            "door": 6.67,
+            "prepare": 0,
+            "physics": 1.28,
+            "activeMeshes": 1.59,
+            "draws": 385,
+            "mask": 2.92,
+            "maskDraws": 169,
+            "render": 11.15,
+            "cpu": 19.2,
+            "alive": 2,
+            "debris": 12,
+            "interval": 19.87
+          },
+          {
+            "debrisUpdate": 0,
+            "prepare": 0,
+            "spawn": 3.21,
+            "physics": 0.3,
+            "activeMeshes": 2.49,
+            "draws": 355,
+            "mask": 2.26,
+            "maskDraws": 166,
+            "render": 12.01,
+            "cpu": 17.32,
+            "alive": 1,
+            "debris": 0,
+            "interval": 17.83
+          },
+          {
+            "debrisUpdate": 0.04,
+            "support": 0.19,
+            "updateDoorMesh": 0.19,
+            "solidBody": 0.36,
+            "makeChips": 0.51,
+            "voxelDamage": 1.08,
+            "door": 1.45,
+            "path": 5.27,
+            "prepare": 0.01,
+            "physics": 0.2,
+            "activeMeshes": 1.39,
+            "draws": 453,
+            "mask": 0.64,
+            "maskDraws": 173,
+            "render": 4.42,
+            "cpu": 12.12,
+            "alive": 7,
+            "debris": 46,
+            "interval": 12.49
+          },
+          {
+            "debrisUpdate": 0.07,
+            "prepare": 0,
+            "physics": 0.16,
+            "activeMeshes": 1.4,
+            "draws": 386,
+            "mask": 1.13,
+            "maskDraws": 170,
+            "render": 10.17,
+            "cpu": 11.59,
+            "alive": 2,
+            "debris": 12,
+            "interval": 12.66
+          },
+          {
+            "debrisUpdate": 0.09,
+            "support": 0,
+            "solidBody": 0.04,
+            "makeChips": 0.39,
+            "voxelDamage": 1.23,
+            "door": 1.94,
+            "path": 1.04,
+            "prepare": 0,
+            "physics": 0.24,
+            "activeMeshes": 1.29,
+            "draws": 515,
+            "mask": 0.91,
+            "maskDraws": 186,
+            "render": 6.13,
+            "cpu": 10.4,
+            "alive": 10,
+            "debris": 121,
+            "interval": 10.77
+          }
+        ]
+      },
+      "load": {
+        "measuredFrames": 426,
+        "cpuOver8_33ms": 14,
+        "cpuOver16_67ms": 2
+      },
+      "checks": {
+        "mode": "no-profiler",
+        "spawnFrames": 15,
+        "doorFrames": 20,
+        "combatFrames": 159,
+        "maxDebris": 214,
+        "turrets": 6,
+        "maskContents": {
+          "total": 179,
+          "luminous": 2,
+          "enemyDraws": 0,
+          "animated": 0
+        },
+        "intactCoreDoor": true
+      }
+    },
+    {
+      "metrics": {
+        "preparation": {
+          "cpu": {
+            "n": 75,
+            "p50": 5.25,
+            "p95": 10.64,
+            "max": 42.61
+          },
+          "prepare": {
+            "n": 75,
+            "p50": 1.05,
+            "p95": 4.73,
+            "max": 5.47
+          },
+          "interval": {
+            "n": 75,
+            "p50": 6.11,
+            "p95": 13.77,
+            "max": 52.88
+          }
+        },
+        "quiet": {
+          "cpu": {
+            "n": 151,
+            "p50": 5.91,
+            "p95": 8.32,
+            "max": 12.44
+          },
+          "render": {
+            "n": 151,
+            "p50": 4.7,
+            "p95": 6.7,
+            "max": 9.45
+          },
+          "mask": {
+            "n": 151,
+            "p50": 0.63,
+            "p95": 1,
+            "max": 1.48
+          },
+          "draws": {
+            "n": 151,
+            "p50": 553,
+            "p95": 563,
+            "max": 567
+          },
+          "maskDraws": {
+            "n": 151,
+            "p50": 175,
+            "p95": 180,
+            "max": 182
+          },
+          "activeMeshes": {
+            "n": 151,
+            "p50": 1.48,
+            "p95": 2.13,
+            "max": 3.09
+          },
+          "physics": {
+            "n": 151,
+            "p50": 0.24,
+            "p95": 0.41,
+            "max": 0.63
+          },
+          "debrisUpdate": {
+            "n": 151,
+            "p50": 0.13,
+            "p95": 0.25,
+            "max": 0.49
+          },
+          "interval": {
+            "n": 151,
+            "p50": 6.2,
+            "p95": 8.68,
+            "max": 17.6
+          }
+        },
+        "spawn": {
+          "cpu": {
+            "n": 15,
+            "p50": 7.88,
+            "p95": 13.59,
+            "max": 13.59
+          },
+          "spawn": {
+            "n": 15,
+            "p50": 0.75,
+            "p95": 2.63,
+            "max": 2.63
+          },
+          "proceduralVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "importedVox": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "glb": {
+            "n": 15,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          }
+        },
+        "door": {
+          "cpu": {
+            "n": 20,
+            "p50": 8.9,
+            "p95": 13.1,
+            "max": 15.1
+          },
+          "door": {
+            "n": 20,
+            "p50": 1.45,
+            "p95": 3.99,
+            "max": 4.65
+          },
+          "support": {
+            "n": 20,
+            "p50": 0.11,
+            "p95": 0.55,
+            "max": 0.6
+          },
+          "voxelDamage": {
+            "n": 20,
+            "p50": 1.09,
+            "p95": 3.2,
+            "max": 3.57
+          },
+          "solidBody": {
+            "n": 20,
+            "p50": 0.33,
+            "p95": 0.55,
+            "max": 1
+          },
+          "makeChips": {
+            "n": 20,
+            "p50": 0.47,
+            "p95": 1,
+            "max": 1.22
+          },
+          "makeSections": {
+            "n": 20,
+            "p50": 0,
+            "p95": 1.58,
+            "max": 1.99
+          },
+          "updateDoorMesh": {
+            "n": 20,
+            "p50": 0.09,
+            "p95": 0.57,
+            "max": 0.76
+          }
+        },
+        "paths": {
+          "n": 46,
+          "p50": 0.02,
+          "p95": 1.06,
+          "max": 5.63
+        },
+        "panel": {
+          "n": 5,
+          "p50": 0.87,
+          "p95": 1.36,
+          "max": 1.36
+        },
+        "gpu": {
+          "n": 77,
+          "p50": 2.99,
+          "p95": 5.02,
+          "max": 21.78
+        },
+        "worst": [
+          {
+            "debrisUpdate": 0,
+            "support": 0.6,
+            "updateDoorMesh": 0.76,
+            "solidBody": 1,
+            "makeChips": 1.22,
+            "voxelDamage": 3.2,
+            "door": 4.65,
+            "prepare": 0,
+            "physics": 1.37,
+            "activeMeshes": 1.37,
+            "draws": 385,
+            "mask": 1.96,
+            "maskDraws": 169,
+            "render": 9.34,
+            "cpu": 15.1,
+            "alive": 2,
+            "debris": 12,
+            "interval": 15.7
+          },
+          {
+            "debrisUpdate": 0.49,
+            "prepare": 0.01,
+            "spawn": 0.79,
+            "physics": 0.37,
+            "activeMeshes": 2.74,
+            "draws": 531,
+            "mask": 1.26,
+            "maskDraws": 176,
+            "render": 10.35,
+            "cpu": 13.59,
+            "alive": 13,
+            "debris": 129,
+            "interval": 14
+          },
+          {
+            "debrisUpdate": 0.02,
+            "support": 0.16,
+            "updateDoorMesh": 0.13,
+            "solidBody": 0.3,
+            "makeChips": 0.53,
+            "voxelDamage": 0.99,
+            "door": 1.31,
+            "path": 5.63,
+            "prepare": 0,
+            "physics": 0.21,
+            "activeMeshes": 1.48,
+            "draws": 453,
+            "mask": 0.88,
+            "maskDraws": 173,
+            "render": 5.1,
+            "cpu": 13.1,
+            "alive": 7,
+            "debris": 46,
+            "interval": 13.44
+          },
+          {
+            "debrisUpdate": 0.18,
+            "path": 0.23,
+            "prepare": 0,
+            "physics": 0.33,
+            "activeMeshes": 2.72,
+            "draws": 549,
+            "mask": 1.34,
+            "maskDraws": 173,
+            "render": 8.61,
+            "panelUpdate": 1.16,
+            "cpu": 12.44,
+            "alive": 15,
+            "debris": 138,
+            "interval": 13.35
+          },
+          {
+            "debrisUpdate": 0.12,
+            "prepare": 0,
+            "spawn": 0.9,
+            "physics": 0.37,
+            "activeMeshes": 2.36,
+            "draws": 525,
+            "mask": 1.46,
+            "maskDraws": 179,
+            "render": 9.37,
+            "cpu": 12.35,
+            "alive": 12,
+            "debris": 121,
+            "interval": 12.86
+          }
+        ]
+      },
+      "load": {
+        "measuredFrames": 426,
+        "cpuOver8_33ms": 54,
+        "cpuOver16_67ms": 0
+      },
+      "checks": {
+        "mode": "normal",
+        "spawnFrames": 15,
+        "doorFrames": 20,
+        "combatFrames": 159,
+        "maxDebris": 214,
+        "turrets": 6,
+        "maskContents": {
+          "total": 179,
+          "luminous": 2,
+          "enemyDraws": 0,
+          "animated": 0
+        },
+        "intactCoreDoor": true
+      }
+    }
+  ]
+}

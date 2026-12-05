@@ -59,7 +59,7 @@ export class ZombieTargetPriority {
     } else this.aggro = false;
 
     if (inside?.id === this.passages.coreRoom && this.core.isAlive)
-      return { target: this.core, destination: this.core.feet, scope: inside.scope };
+      return { target: this.core, destination: this.core.approachPoint?.(position) ?? this.core.feet, scope: inside.scope };
     return this.passageGoal(position, inside);
   }
 

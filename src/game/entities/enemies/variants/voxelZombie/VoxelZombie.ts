@@ -3,12 +3,12 @@ import { ZombieWallAttack, type ZombieObstacleBreaker } from './services/ZombieW
 import { ZombieSight } from './services/ZombieSight';
 import { collapseImportedBody, poseImportedVoxels } from './view/ImportedZombieAnatomy';
 import { ZombieFace } from './view/ZombieFace';
-import { type AbstractMesh, Color3, Ray, Scene, Vector3 } from '@babylonjs/core';
+import { type AbstractMesh, Ray, Scene, Vector3 } from '@babylonjs/core';
 import { Enemy, type EnemyTarget } from '../../Enemy';
 import { EnemyController } from '../../services/EnemyController';
-import { VoxelModel } from '../../../../systems/destruction/VoxelModel';
+import type { VoxelModel } from '../../../../systems/destruction/VoxelModel';
 import type { VoxelDebrisController } from '../../../../systems/destruction/VoxelDebrisController';
-import type { VoxVoxel } from '../../../../systems/destruction/VoxAsset';
+import { ZombieSpawnModels } from './view/ZombieSpawnModels';
 import type { NavigationGrid } from '../../../../systems/navigation/NavigationGrid';
 import type { PathBuildQueue } from '../../../../systems/navigation/PathBuildQueue';
 import type { CrowdIndex } from '../../../../systems/navigation/CrowdIndex';
@@ -61,6 +61,7 @@ export class VoxelZombie extends Enemy {
   private previousAttackPhase = false;
   private deathLean = 0;
   private readonly ownMeshes: ReadonlySet<AbstractMesh>;
+  private readonly damageMeshes: readonly AbstractMesh[];
   private readonly proceduralModel: VoxelModel;
   private readonly importedModel?: VoxelModel;
   private readonly importedHitSelector?: ZombieShellHitSelector;
@@ -82,7 +83,8 @@ export class VoxelZombie extends Enemy {
   /** Stable strike surface even after the visible voxel shell has holes. */
   getMeleeContact(ray: Ray) { return this.body.getMeleeContact(ray); }
   constructor(scene: Scene, spawn: Vector3, private readonly world: ZombieWorld,
-    private readonly options: ZombieSpawnOptions, readonly config: VoxelZombieConfig = zombieConfig) {
+    private readonly options: ZombieSpawnOptions, readonly config: VoxelZombieConfig = zombieConfig,
+    prepared?: ZombieSpawnModels) {
     super();
     const { grid, debris, obstacleBreaker, crowd, core, pathBuilds } = world;
     const { asset: importedAsset, visualMode, destructionEnabled, stationary } = options;
@@ -91,23 +93,16 @@ export class VoxelZombie extends Enemy {
     this.visualMode = visualMode;
     this.destructionEnabled = destructionEnabled;
     this.priority = new ZombieTargetPriority(world.passages,world.turretsIn,core);
-    const voxels: VoxVoxel[] = [];
-    for (let x = 0; x < this.config.width; ++x) for (let y = 0; y < this.config.depth; ++y) for (let z = 0; z < this.config.height; ++z)
-      voxels.push({ x, y, z, colorIndex: z < 3 ? 0 : z < this.config.headStartRow ? 1 : 2 });
-    const model = VoxelModel.fromData(scene, {
-      size: new Vector3(this.config.width, this.config.depth, this.config.height), voxels,
-      palette: ['#374A64', '#625585', '#83BD78'].map(hex => Color3.FromHexString(hex))
-    }, spawn.clone(), debris, this.config.cell);
+    const { procedural: model, importedModel, visual } =
+      (prepared ?? new ZombieSpawnModels(scene, config, debris, importedAsset)).finish();
     this.proceduralModel = model;
     const importedCell = this.config.height * this.config.cell / importedCfg.sourceHeight;
-    this.importedModel = importedAsset ? VoxelModel.fromData(scene, importedAsset.voxels, spawn.clone(), debris,
-      importedCell) : undefined;
-    this.importedModel?.setMirroredX(true);
+    this.importedModel = importedModel;
     this.importedHitSelector = importedAsset ? new ZombieShellHitSelector({
       patchSize: importedCfg.hitPatchSize, depthLayers: importedCfg.hitDepthLayers,
       voxelSize: importedCell
     }) : undefined;
-    this.imported = importedAsset?.instantiate(scene, config);
+    this.imported = visual;
     this.target = new VoxelDamageTarget(model, this.config.material, undefined, (_, normal, impact) => {
       // Knockback is opt-in: hammer impacts provide it, projectiles do not.
       if (impact.knockbackSpeed && impact.knockbackSpeed > 0)
@@ -124,10 +119,11 @@ export class VoxelZombie extends Enemy {
     this.target.setBeforeDamage(() => this.syncImportedHitPose());
     if (this.world.profiler) this.target.setHitTiming(elapsed => this.world.profiler!.addZombie('damage', elapsed));
     this.importedModel?.enableExplicitCoreSupport(color => importedCfg.coreColorIndices.includes(color));
-    this.ownMeshes = new Set<AbstractMesh>([
+    this.damageMeshes = [
       ...model.getIntactMeshes(), ...(this.importedModel?.getIntactMeshes() ?? []),
       ...(this.imported?.getHitMeshes() ?? [])
-    ]);
+    ];
+    this.ownMeshes = new Set(this.damageMeshes);
     for (const m of model.getIntactMeshes()) m.isPickable = m.checkCollisions = true;
     for (const m of this.importedModel?.getIntactMeshes() ?? []) m.isPickable = m.checkCollisions = true;
     for (const m of this.imported?.getHitMeshes() ?? []) { m.isPickable = true; m.checkCollisions = false; }
@@ -157,7 +153,7 @@ export class VoxelZombie extends Enemy {
     this.syncVisualSelection();
   }
 
-  getDamageMeshes(): readonly AbstractMesh[] { return [...this.ownMeshes]; }
+  getDamageMeshes(): readonly AbstractMesh[] { return this.damageMeshes; }
 
   dispose(): void {
     if (this.disposed) return;

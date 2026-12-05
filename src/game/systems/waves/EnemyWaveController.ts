@@ -33,6 +33,13 @@ export class EnemyWaveController {
     this.phaseIn=this.current.preparationSeconds;
   }
   get canPurchase():boolean { return ['preparation','objectives','intermission'].includes(this.phaseValue); }
+  get modelsToPrepare():number {
+    if (!this.waves.length || this.phaseValue === 'clearing' || this.phaseValue === 'complete') return 0;
+    const wave = this.current;
+    const remaining = this.phaseValue === 'spawning' ? this.queued : wave.enemyCount;
+    const limit = this.phaseValue === 'spawning' ? wave.spawnBatchSize : wave.maxAlive;
+    return Math.min(limit, maxAliveEnemiesOnMap, wave.endless ? limit : remaining);
+  }
   get totalWaves():number|undefined {
     return this.waves.length ? (this.finishAfterLastWave ? this.waves.length : undefined) : 0;
   }

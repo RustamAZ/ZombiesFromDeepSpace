@@ -79,9 +79,11 @@ export class EnemyController {
     this.updateExternalMotion(dt);
     this.applyPersonalSpace(dt);
     this.applyPlayerSpace(player);
-    const inReach=(candidate: EnemyTarget) => candidate.isAlive &&
-      Vector3.Distance(this.position,candidate.feet)<=this.cfg.attackRange &&
-      (candidate===player ? canAttackPlayer() : this.grid.passable(this.position,candidate.feet));
+    const inReach=(candidate: EnemyTarget) => {
+      const point = candidate.approachPoint?.(this.position) ?? candidate.feet;
+      return candidate.isAlive && Vector3.Distance(this.position,point)<=this.cfg.attackRange &&
+        (candidate===player ? canAttackPlayer() : this.grid.passable(this.position,point));
+    };
     if (this.state==='windup') {
       this.timer-=dt;
       if (this.timer<=0) {

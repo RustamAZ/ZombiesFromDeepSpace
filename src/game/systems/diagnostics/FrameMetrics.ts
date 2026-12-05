@@ -1,7 +1,7 @@
 export type FramePart = 'player' | 'heldItem' | 'projectiles' | 'zombieLogic' | 'zombieVisual' |
   'turretLogic' | 'turretVisual' | 'world' | 'ui' | 'render';
 export type ZombiePart = 'visibility' | 'target' | 'controller' | 'pathBuild' | 'sight' | 'crowd' | 'combat' |
-  'limbPose' | 'bodyPose' | 'death' | 'damage' | 'spawn';
+  'limbPose' | 'bodyPose' | 'death' | 'damage' | 'prepare' | 'spawn';
 export type VacuumPart = 'search' | 'raycast' | 'conversion' | 'retarget' | 'debrisUpdate';
 
 export interface FrameMetrics {

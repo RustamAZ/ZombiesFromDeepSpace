@@ -20,6 +20,7 @@ import { ProjectileSystem } from '../../systems/projectiles/ProjectileSystem';
 import { ProjectileSpawner } from '../../systems/projectiles/ProjectileSpawner';
 import { Workshop } from './Workshop';
 import { PlayerProfile } from '../../data/profile/PlayerProfile';
+import { graphicsSettings } from '../../data/settings/GraphicsSettings';
 import { RunHud } from '../../ui/RunHud';
 import { LevelResultScreen } from '../../ui/LevelResultScreen';
 import type { LevelDefinition } from '../../levels/LevelDefinition';
@@ -63,6 +64,7 @@ export class FirstPersonGame {
     sky.groundColor = new Color3(0.36, 0.43, 0.45);
     const sun = new DirectionalLight('workshop-light', new Vector3(0.52, -0.85, 0.48), scene);
     sun.intensity = 0.65;
+    sun.onDisposeObservable.addOnce(graphicsSettings.subscribe(simplified => sun.setEnabled(!simplified)));
     let game: FirstPersonGame | undefined;
     try {
       const experimentEnabled = import.meta.env.DEV || new URLSearchParams(location.search).has('zombieExperiment');
@@ -105,9 +107,10 @@ export class FirstPersonGame {
     private readonly assets: WorkshopAssets, experimentEnabled: boolean) {
     this.environment = new SpaceEnvironment(scene);
     this.player = new PlayerCharacter(scene, new Vector3(...level.playerSpawn));
+    this.player.camera.rotation.y = level.playerSpawnYaw ?? 0;
     scene.activeCamera = this.player.camera;
-    if (import.meta.env.DEV || new URLSearchParams(location.search).has('perf'))
-      this.frameProfiler = new FrameProfiler(engine);
+    const perf = new URLSearchParams(location.search).get('perf');
+    if (perf !== 'off') this.frameProfiler = new FrameProfiler(engine, perf !== 'hidden');
     const damage = new WorldDamageTargets();
     this.projectiles = new ProjectileSystem(scene, {
       directHit: (contact, impact) => damage.hit(contact, impact),

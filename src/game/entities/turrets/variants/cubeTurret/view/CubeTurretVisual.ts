@@ -7,7 +7,8 @@ import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
 import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import { addStaticBlocker } from '../../../../staticBlocker';
 import { cubeTurretConfig } from '../config';
-import type { ImportedTurretAsset, ImportedTurretInstance } from './ImportedTurretAsset';
+import type { ImportedTurretInstance } from './ImportedTurretAsset';
+import type { SceneGlow } from '../../../../../shared/rendering/SceneGlow';
 
 type Clip='Turret_Idle'|'Turret_Antenna_Blink'|'Turret_Attack'|'Turret_Boost'|'Turret_Death'|'Turret_Respawn';
 type Part={
@@ -77,7 +78,7 @@ export class CubeTurretVisual {
   private attackActive=false;
 
   constructor(private readonly scene:Scene,position:Vector3,yaw:number,
-    private readonly asset:ImportedTurretAsset,private readonly instance:ImportedTurretInstance) {
+    glow:SceneGlow,private readonly instance:ImportedTurretInstance) {
     this.root=new TransformNode('automatic-turret',scene);
     this.root.position.copyFrom(position);
     const content=new TransformNode('automatic-turret-content',scene);
@@ -128,7 +129,6 @@ export class CubeTurretVisual {
     for(const mesh of this.meshes) {
       mesh.isPickable=false;
       mesh.checkCollisions=false;
-      asset.includeInGlow(mesh);
       if(mesh.material)mesh.material=copyMaterial(mesh.material);
       const material=mesh.material;
       for(const part of material instanceof MultiMaterial ? material.subMaterials : [material])
@@ -142,7 +142,10 @@ export class CubeTurretVisual {
         material.albedoColor.copyFrom(color);
         material.directIntensity=0.72;
       } else if(material instanceof StandardMaterial)material.diffuseColor.copyFrom(color);
-      if(material.name.includes('Emissive Orange #F99C0C'))this.indicatorMaterials.push(material);
+      if(material.name.includes('Emissive Orange #F99C0C')) {
+        this.indicatorMaterials.push(material);
+        glow.addIndicator(material);
+      }
     }
     if(!this.indicatorMaterials.length)throw new Error('Turret GLB has no indicator material');
     this.blocker=addStaticBlocker(scene,this.root,'turret-blocker',
@@ -296,7 +299,6 @@ export class CubeTurretVisual {
   dispose():void {
     this.stopAll();
     this.restoreDetachedParts();
-    for(const mesh of this.meshes)this.asset.removeFromGlow(mesh);
     for(const group of this.instance.animations)group.dispose();
     for(const skeleton of this.instance.skeletons)skeleton.dispose();
     this.blocker.dispose();

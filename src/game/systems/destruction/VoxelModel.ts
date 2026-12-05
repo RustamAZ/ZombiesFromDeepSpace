@@ -471,7 +471,7 @@ export class VoxelModel {
       const pieces=group.map(id=>this.piecesById.get(id)!).filter(Boolean);
       return fractureConnectedGroup(pieces,shooterDebrisConfig.detachedFractureMinLength);
     });
-    const affectedChunks = new Set<string>();
+    const removedParticles = new Map<string, number[]>();
     let removedPieceCount = 0;
 
     for (const voxelId of damagePlan.removedVoxelIds.concat(...groups)) {
@@ -485,7 +485,9 @@ export class VoxelModel {
       piece.isActive = false;
       this.activePieceCount -= 1;
       this.piecesByGridKey.delete(piece.gridKey);
-      affectedChunks.add(piece.chunkKey);
+      let indices = removedParticles.get(piece.chunkKey);
+      if (!indices) removedParticles.set(piece.chunkKey, indices = []);
+      indices.push(piece.particleIndex);
 
       const chunk = this.chunks.get(piece.chunkKey);
       const particle = chunk?.particles.particles[piece.particleIndex];
@@ -511,7 +513,7 @@ export class VoxelModel {
     }
     this.worldBoundsCache=undefined;
 
-    for (const chunkKey of affectedChunks) {
+    for (const [chunkKey, indices] of removedParticles) {
       const chunk = this.chunks.get(chunkKey);
 
       if (!chunk) {
@@ -523,11 +525,16 @@ export class VoxelModel {
         chunk.particles.dispose();
         this.chunks.delete(chunkKey);
       } else {
-        const single=!groups.length && damagePlan.removedVoxelIds.length===1
-          ? this.piecesById.get(damagePlan.removedVoxelIds[0]) : undefined;
         if(chunk.mesh.isEnabled()) {
-          if (single) chunk.particles.setParticles(single.particleIndex,single.particleIndex);
-          else chunk.particles.setParticles();
+          // SPS updates its CPU arrays per range. Upload once after the last run.
+          indices.sort((a, b) => a - b);
+          let first = indices[0];
+          for (let i = 0; i < indices.length; i++) {
+            const last = indices[i];
+            if (indices[i + 1] === last + 1) continue;
+            chunk.particles.setParticles(first, last, i === indices.length - 1);
+            first = indices[i + 1];
+          }
         } else this.dirtyHiddenChunks.add(chunkKey);
         if (chunk.mesh.isEnabled() && chunk.mesh.checkCollisions) {
           // The collision coordinator caches transformed triangles for each submesh.

@@ -12,9 +12,9 @@ export class AmmoSupply {
   readonly depot?: AmmoDepot;
   private readonly ammoCrates: AmmoCrate[] = [];
 
-  constructor(private readonly scene: Scene, depotPosition: readonly [number, number, number] | undefined,
-    private readonly carry: CarrySlot, private readonly aiming: Aiming, private readonly runProfile: RunProfile) {
-    if (depotPosition) this.depot = new AmmoDepot(scene, new Vector3(...depotPosition));
+  constructor(private readonly scene: Scene, depotPosition: Vector3 | undefined,
+    private readonly carry: CarrySlot, private readonly aiming: Aiming, private readonly runProfile: RunProfile, yaw = 0) {
+    if (depotPosition) this.depot = new AmmoDepot(scene, depotPosition, undefined, yaw);
   }
 
   interaction(position: Vector3, aim: Ray): InteractionActions | undefined {

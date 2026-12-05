@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { NullEngine, Scene, HavokPlugin, Vector3, Color3 } from '@babylonjs/core';
+import { NullEngine, Scene, HavokPlugin, Vector3, Color3, Ray } from '@babylonjs/core';
 import HavokPhysics from '@babylonjs/havok';
 import { createServer } from 'vite';
 
@@ -49,6 +49,31 @@ try {
   tower.model.disposeAll();
   assert.equal(debris.count,0);
 
+  // Sparse hits in one chunk must remove every selected cube from render and picking.
+  const sparse = fixture(12,1).model;
+  const chunk = sparse.chunks.values().next().value;
+  chunk.mesh.isPickable = chunk.mesh.checkCollisions = true;
+  const beforeVertices = chunk.mesh.getVerticesData('position').slice();
+  const cubeHit = i => chunk.mesh.intersects(new Ray(new Vector3((i-6)*.25,.125,-1),Vector3.Forward())).hit;
+  assert(cubeHit(1));
+  const removed = [2,7,8,12];
+  const ranges = [];
+  const setParticles = chunk.particles.setParticles.bind(chunk.particles);
+  chunk.particles.setParticles = (start,end,upload) => {
+    ranges.push([start,end,upload]);
+    return setParticles(start,end,upload);
+  };
+  sparse.applyDamagePlan({removedVoxelIds:removed,debrisEntries:[]});
+  assert.deepEqual(ranges,[[1,1,false],[6,7,false],[11,11,true]]);
+  const positions = chunk.mesh.getVerticesData('position'), stride=positions.length/12;
+  for (let i=0;i<12;i++) {
+    const coords=positions.slice(i*stride,(i+1)*stride);
+    if (removed.includes(i+1)) assert(coords.every(v=>v===0));
+    else assert.deepEqual(coords,beforeVertices.slice(i*stride,(i+1)*stride));
+    assert.equal(cubeHit(i),!removed.includes(i+1));
+  }
+  sparse.disposeAll();
+
   // Keep the first door under assault while destroying ten other, registered workshop doors.
   const mod = file=>server.ssrLoadModule('/src/game/'+file+'.ts');
   const [{WorkshopDoors},{WorldDamageTargets},{NavigationGrid},{EnemyController},{CrowdIndex},{zombieConfig}] =
@@ -96,6 +121,17 @@ try {
   workshopDoors.add(Vector3.Zero(),0);
   workshopDoors.finishNavigation();
   let gate = workshopDoors.items[0];
+  const {ClosedDoorOcclusion} = await mod('scenes/workshop/map/ClosedDoorOcclusion');
+  const screens = new ClosedDoorOcclusion(workshopDoors.items);
+  screens.add(0,Vector3.Zero(),0,gate.width/2);
+  const eye = new Vector3(0,1.6,-2), behind = new Vector3(0,0,8);
+  function isHidden(point=behind) {
+    screens.update(eye);
+    return screens.hides(point,eye.y,1);
+  }
+  assert(isHidden(),'An opaque door covers the entire distant enemy');
+  assert(!isHidden(new Vector3(0,0,-5)),'Same side as camera');
+  assert(!isHidden(new Vector3(12,0,8)),'Visible around edge of door');
   let plans = 0;
   const from = new Vector3(0,0,-3), to = new Vector3(0,0,3);
   const tunnel = {id:'fixture-tunnel',tunnel:true,contains:p=>Math.abs(p.x)<=2.1 && Math.abs(p.z)<=6};
@@ -124,6 +160,7 @@ try {
   };
   const opening = cells.filter(c => c.point.x>=-.501 && c.point.x<=1.001);
   for (const cell of opening.filter(c => c.point.y > height || c.point.z < 0)) fire(cell);
+  assert(!isHidden(),'The first damage releases the visual mask before a walking passage opens');
   assert.equal(doorway.revision,revision,'A window or a hole in the front layers is not a passage');
   for (const cell of opening.filter(c => c.point.z>0 && Math.abs(c.point.x-.25)<.51)) fire(cell);
   assert.equal(doorway.revision,revision,'Five open columns are narrower than a zombie');
@@ -205,6 +242,7 @@ try {
   const booked = approaching.map(a=>a.ai.assaultPosition);
   assert(booked.every(Boolean));
   gate = workshopDoors.repair(gate);
+  assert(isHidden(),'The replacement door covers the enemy again');
   advance(approaching);
   assert(approaching.every(a=>!booked.includes(a.ai.assaultPosition)),'Repair must release stale crossing reservations');
   for (const actor of approaching) crowd.remove(actor.ai.position);
@@ -213,6 +251,7 @@ try {
   assert(!gate.passage.passable && !doorway.path(from,to,false).points.at(-1)?.equals(to));
   assert.equal(plans,initialPlans+4,'Repair invalidates both previously clear routes');
   gate.open();
+  assert(!isHidden(),'A moving door releases the mask immediately');
   assert(gate.passage.passable && doorway.passable(from,to));
   gate.update(1,()=>false);
   gate.close();

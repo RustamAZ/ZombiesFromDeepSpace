@@ -32,9 +32,11 @@ const entry = readFileSync(path.join('dist', entryFile), 'utf8');
 const gameChunk = entry.match(/FirstPersonGame-[\w-]+\.js/)?.[0];
 if (!gameChunk) throw new Error('Cannot locate FirstPersonGame in the production build');
 const destruction = process.argv[3] === 'destruction';
-const scenario = readFileSync(new URL(destruction ? './destruction.mjs' : './scenario.mjs', import.meta.url), 'utf8');
+const frameDrops = process.argv[3] === 'frame-drops';
+const scenario = readFileSync(new URL(frameDrops ? './frame-drops.mjs' : destruction ? './destruction.mjs' : './scenario.mjs', import.meta.url), 'utf8');
 const seed = 427;
-const steps = 3;
+const cases = ['normal', 'no-glow', 'no-profiler', 'no-profiler', 'normal', 'no-glow', 'no-glow', 'no-profiler', 'normal'];
+const steps = frameDrops ? cases.length : 3;
 const init = `<script>
 localStorage.setItem('kubotseh-profile-v1', JSON.stringify({version:1,tutorialCompleted:true}));
 let perfSeed=${seed};Math.random=()=>{perfSeed=(Math.imul(perfSeed,1664525)+1013904223)>>>0;return perfSeed/4294967296};
@@ -86,14 +88,19 @@ const server = await preview({
   }]
 });
 
-async function run() {
+async function run(index) {
   const profileDir = await mkdtemp(path.join(os.tmpdir(), 'kubotseh-perf-'));
   const token = randomUUID();
   const sample = new Promise((resolve, reject) => { activeRun = {token, resolve, reject}; });
-  const url = `http://127.0.0.1:${server.httpServer.address().port}/?perf&sample=${token}`;
+  const query = new URLSearchParams({ sample: token });
+  if (frameDrops) {
+    query.set('case', cases[index]);
+    if (cases[index] === 'no-profiler') query.set('perf', 'off');
+  } else query.set('perf', 'hidden');
+  const url = `http://127.0.0.1:${server.httpServer.address().port}/?${query}`;
   const child = spawn(browser, ['--headless=new', '--no-first-run', '--disable-extensions',
-    '--disable-background-networking', '--disable-sync', '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader', '--force-device-scale-factor=1', '--window-size=640,480',
+    '--disable-background-networking', '--disable-sync', '--force-device-scale-factor=1',
+    ...(frameDrops ? ['--window-size=1240,820'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--window-size=640,480']),
     '--user-data-dir='+profileDir, url], { windowsHide: true, stdio: 'ignore' });
   const exited = once(child, 'exit');
   const timeout = setTimeout(() => activeRun?.reject(new Error('Timed out while measuring the level')), 150_000);
@@ -114,13 +121,13 @@ try {
   let browserEnvironment;
   for (let i = 0; i < steps; i++) {
     console.log(`Measuring run ${i+1}/${steps}`);
-    const { environment, metrics, load, checks } = await run();
+    const { environment, metrics, load, checks } = await run(i);
     browserEnvironment = environment;
     runs.push({ metrics, load, checks });
   }
   const git = (...args) => execFileSync('git', args, {encoding:'utf8'}).trim();
   const report = {
-    capturedAt: new Date().toISOString(), protocol: destruction ? 1 : 4, seed, scenarioHash: createHash('sha256').update(scenario).digest('hex'),
+    capturedAt: new Date().toISOString(), protocol: frameDrops ? 'frame-drops-2' : destruction ? 2 : 5, seed, scenarioHash: createHash('sha256').update(scenario).digest('hex'),
     revision: archived?.revision ?? git('rev-parse', 'HEAD'),
     gameFilesChanged: archived?.gameFilesChanged ?? Boolean(git('status', '--porcelain', '--', 'src', 'public', 'vite.config.ts', 'package-lock.json')),
     builtGameHash: buildHash(gameChunk),

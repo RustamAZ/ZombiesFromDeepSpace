@@ -77,9 +77,26 @@ export async function runScenario(gameModule) {
   frames('rest',45);
 
   const spawn = vector(2,0,2), direction = vector(0,0,1);
-  const zombie = workshop.zombies.create(spawn,false);
-  const neighbor = workshop.zombies.create(spawn.add(vector(1.25,0,0)),false);
-  const distant = workshop.zombies.create(spawn.add(vector(4,0,0)),false);
+  const population = workshop.zombies;
+  const actorsBefore = population.enemies.length;
+  const bodiesBefore = workshop.statistics.getDebugEntityCounts().physicsBodies;
+  for (let i=0; i<9; i++) population.prepareSpawnModels(3);
+  const prepared = population.prepared.slice(0,3);
+  if (prepared.length !== 3 || prepared.some(model => !model.ready ||
+    [...model.procedural.getIntactMeshes(), ...model.importedModel.getIntactMeshes(),
+      ...model.visual.getHitMeshes()].some(mesh => mesh.isEnabled())) ||
+    population.enemies.length !== actorsBefore || workshop.statistics.getDebugEntityCounts().physicsBodies !== bodiesBefore)
+    throw new Error('Prepared zombies must remain hidden and have no actor or Havok body');
+  const positions = [spawn,spawn.add(vector(1.25,0,0)),spawn.add(vector(4,0,0))];
+  const spawnPosition = population.zombieSpawnPosition;
+  let actors;
+  try {
+    population.zombieSpawnPosition = () => positions.shift();
+    actors = prepared.map(() => population.spawn());
+  } finally { population.zombieSpawnPosition = spawnPosition; }
+  checks.preparedSpawns = actors.filter((actor,i) => actor.imported === prepared[i].visual).length;
+  if (checks.preparedSpawns !== 3) throw new Error('Spawn did not consume the prepared models');
+  const [zombie,neighbor,distant] = actors;
   scene.render();
   const first = zombie.target.model.remainingCells;
   for (const [index,key] of [[0,'standard'],[1,'explosive']]) {
@@ -111,6 +128,10 @@ export async function runScenario(gameModule) {
   workshop.doors.repair(oldDoor);
   checks.lostOnRepair=countBeforeRepair-debris.count;
   checks.nineCollapsed=victims.every(v=>v.deathComplete);
+  if (!checks.standard.removed || !checks.standard.hp || !checks.standard.inScene ||
+    !checks.explosive.removed || !checks.explosive.hp || !checks.explosive.nearbyRemoved ||
+    !checks.explosive.inScene || !checks.distantIntact || checks.lostOnRepair || !checks.nineCollapsed)
+    throw new Error('Damage or repair check failed: '+JSON.stringify(checks));
   return { metrics,load,checks,environment:{
     renderer:engine.getGlInfo().renderer,width:engine.getRenderWidth(),height:engine.getRenderHeight()
   }};

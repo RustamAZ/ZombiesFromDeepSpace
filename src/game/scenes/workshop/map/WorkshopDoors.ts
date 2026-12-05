@@ -21,8 +21,8 @@ export class WorkshopDoors {
   constructor(private readonly scene: Scene, private readonly debris: VoxelDebrisController,
     private readonly grid: NavigationGrid, private readonly damage: WorldDamageTargets) { }
 
-  add(position: Vector3, yaw: number): void {
-    this.items.push(this.makeDoor(position, yaw));
+  add(position: Vector3, yaw: number): number {
+    return this.items.push(this.makeDoor(position, yaw)) - 1;
   }
 
   finishNavigation(): void {

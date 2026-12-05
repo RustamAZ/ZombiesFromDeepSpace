@@ -116,7 +116,7 @@ export class WorldLabelsOverlay {
         door && eAction ? [eAction] : []);
     }
     this.place(this.coreLabel,this.workshop.core.isDestroyed ? undefined : texts.defendMe,
-      this.workshop.core.position.add(new Vector3(0,2.15,0)),projection);
+      this.workshop.core.visual.labelPosition,projection);
     const doorActions=canPurchase && (interaction.e==='open' || interaction.e==='close') && eAction ? [eAction] : [];
     const doorAnchor=interaction.e==='open' || interaction.e==='close' ? interaction.ePosition : undefined;
     this.workshop.placedDoors.forEach((door,i)=>{

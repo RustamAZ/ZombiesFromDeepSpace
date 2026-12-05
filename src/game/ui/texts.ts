@@ -8,6 +8,7 @@ export const texts={
   continue:'Продолжить',
   useItem:'Использовать предмет',
   settings:'Настройки',
+  simplifiedGraphics:'Упрощённая графика',
   volume:'Громкость',
   mouseSensitivity:'Чувствительность мыши',
   touchSensitivity:'Чувствительность касания',

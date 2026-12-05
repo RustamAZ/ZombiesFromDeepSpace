@@ -8,8 +8,8 @@ import { ZombieAnimationVisibility } from '../../entities/enemies/variants/voxel
 import { zombieConfig } from '../../entities/enemies/variants/voxelZombie/config';
 import type { ImportedZombieAsset } from '../../entities/enemies/variants/voxelZombie/view/ImportedZombieAsset';
 import type { ZombieVisualMode } from '../../entities/enemies/variants/voxelZombie/view/ZombieVisualMode';
+import { ZombieSpawnModels } from '../../entities/enemies/variants/voxelZombie/view/ZombieSpawnModels';
 import type { Enemy, EnemyTarget } from '../../entities/enemies/Enemy';
-import { cellSpacing, halfRoom, type Room } from '../../levels/layout/workshopLayout';
 import { CleanupButton } from '../../entities/cleanup/CleanupButton';
 import { RoomLayout } from '../../levels/layout/RoomLayout';
 import { RoomPassages } from '../../levels/layout/RoomPassages';
@@ -27,12 +27,13 @@ export interface ZombieAppearance {
 export class ZombiePopulation {
   readonly mannequins: VoxelZombie[] = [];
   private readonly world: ZombieWorld;
-  private readonly spawnRooms: readonly Room[];
+  private readonly spawnRooms: readonly string[];
   private spawnCursor = 0;
   private zombieVisualMode: ZombieVisualMode;
   private zombieDestructionEnabled: boolean;
   private readonly animationVisibility = new ZombieAnimationVisibility();
   private readonly pathBuilds?: PathBuildQueue;
+  private readonly prepared: ZombieSpawnModels[] = [];
 
   constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
     private readonly grid: NavigationGrid, private readonly debris: VoxelDebrisController,
@@ -54,7 +55,7 @@ export class ZombiePopulation {
     };
     this.spawnRooms = (level.spawnRoomIds ?? ['spawn']).map(id => {
       if (!rooms[id]) throw new Error(`Unknown spawn room: ${id}`);
-      return rooms[id];
+      return id;
     });
     for (const position of level.zombieMannequins ?? []) this.create(new Vector3(...position), true);
   }
@@ -71,31 +72,44 @@ export class ZombiePopulation {
       if (!enemy.deathComplete) enemy.setDestructionEnabled(enabled);
   }
 
+  prepareSpawnModels(count: number): void {
+    if (count <= 0) return;
+    let next = this.prepared.at(-1);
+    if (!next || next.ready) {
+      if (this.prepared.length >= count) return;
+      next = new ZombieSpawnModels(this.scene, zombieConfig, this.debris, this.appearance.asset);
+      this.prepared.push(next);
+    }
+    const started = this.profiler?.stamp() ?? 0;
+    next.prepareNext();
+    if (this.profiler) this.profiler.addZombie('prepare', this.profiler.stamp() - started);
+  }
+
   spawn(): Enemy {
     const started = this.profiler?.stamp() ?? 0;
-    const zombie = this.create(this.zombieSpawnPosition(), false);
+    const zombie = this.create(this.zombieSpawnPosition(), false, this.prepared.shift());
     if (this.profiler) this.profiler.addZombie('spawn', this.profiler.stamp() - started);
     return zombie;
   }
 
-  private create(position: Vector3, stationary: boolean): VoxelZombie {
+  private create(position: Vector3, stationary: boolean, prepared?: ZombieSpawnModels): VoxelZombie {
     const zombie = new VoxelZombie(this.scene, position, this.world, {
       asset: this.appearance.asset, visualMode: this.zombieVisualMode, destructionEnabled: this.zombieDestructionEnabled,
       stationary, onDefeated: stationary ? () => { } : this.reward
-    }, zombieConfig);
+    }, zombieConfig, prepared);
     (stationary ? this.mannequins : this.enemies).push(zombie);
     this.damage.registerActor(zombie, zombie.getDamageMeshes());
     return zombie;
   }
 
   private zombieSpawnPosition(): Vector3 {
-    const [roomX, roomZ] = this.spawnRooms[this.spawnCursor].cell;
+    const room = this.spawnRooms[this.spawnCursor];
     this.spawnCursor = (this.spawnCursor + 1) % this.spawnRooms.length;
-    const centerX = roomX * cellSpacing, centerZ = roomZ * cellSpacing;
-    const extent = halfRoom - this.grid.radius - 0.5;
+    const {x: centerX, z: centerZ} = this.layout.center(room);
+    const inset = this.grid.radius + 0.5, extent = this.layout.radius(room) - inset;
     const minDistance = (zombieConfig.personalSpaceRadius * 2 + 0.3) ** 2;
     const available = (position: Vector3): boolean =>
-      (this.layout.level.roomShape !== 'octagon' || Math.abs(position.x - centerX) + Math.abs(position.z - centerZ) < extent * Math.SQRT2) &&
+      this.layout.contains(room, position, inset) &&
       this.grid.passable(position, position) &&
       this.defenses.turrets.every(turret => Vector3.DistanceSquared(position, turret.position) > 1.6 ** 2) &&
       this.enemies.every(enemy => enemy.state === 'dead' ||
@@ -151,6 +165,8 @@ export class ZombiePopulation {
   }
 
   dispose(): void {
+    for (const models of this.prepared) models.dispose();
+    this.prepared.length = 0;
     for (const group of [this.enemies, this.mannequins]) {
       for (const actor of group) {
         this.damage.removeActor(actor, actor.getDamageMeshes());

@@ -1,7 +1,7 @@
 import { Vector3 } from '@babylonjs/core';
 import type { NavigationScope } from '../../systems/navigation/NavigationRoutes';
 import { RoomLayout } from './RoomLayout';
-import { doorWidth, halfRoom } from './workshopLayout';
+import { doorWidth } from './workshopLayout';
 
 export interface PassageLane {
   approach: Vector3;
@@ -24,14 +24,9 @@ export class RoomPassages {
     const neighbors = new Map<string, string[]>();
     for (const [id] of layout.entries) {
       neighbors.set(id, []);
-      const center = layout.center(id);
       const scope: NavigationScope = {
         id: 'room/' + id,
-        contains(point) {
-          const dx = Math.abs(point.x - center.x), dz = Math.abs(point.z - center.z);
-          return Math.max(dx, dz) <= halfRoom &&
-            (layout.level.roomShape !== 'octagon' || dx + dz <= halfRoom * Math.SQRT2);
-        }
+        contains: point => layout.contains(id, point)
       };
       this.rooms.set(id, { id, scope, exits: [] });
     }
@@ -68,7 +63,7 @@ export class RoomPassages {
     const side = new Vector3(forward.z, 0, -forward.x);
     const length = Vector3.Distance(start, end);
     const apron = radius * 3;
-    const approach = halfRoom - apron, entry = length - halfRoom + apron;
+    const approach = this.layout.radius(id) - apron, entry = length - this.layout.radius(next) + apron;
     const scope: NavigationScope = {
       id: 'tunnel/' + id + '/' + next,
       tunnel: true,
@@ -84,7 +79,7 @@ export class RoomPassages {
       const origin = start.add(side.scale(offset));
       return {
         approach: origin.add(forward.scale(approach)),
-        middle: origin.add(forward.scale(length / 2)),
+        middle: origin.add(forward.scale((approach + entry) / 2)),
         entry: origin.add(forward.scale(entry)),
         scope
       };

@@ -5,7 +5,7 @@ import type { FrameMetrics, FramePart, VacuumPart, ZombiePart } from '../../syst
 
 const zombieParts:readonly ZombiePart[]=[
   'visibility','target','controller','pathBuild','sight','crowd','combat',
-  'limbPose','bodyPose','death','damage','spawn'
+  'limbPose','bodyPose','death','damage','prepare','spawn'
 ];
 const zombieLabels:Record<ZombiePart,string>={
   visibility:'Видимость / отсечение',target:'Выбор цели',
@@ -14,7 +14,7 @@ const zombieLabels:Record<ZombiePart,string>={
   crowd:'Обновление толпы',combat:'Атака и поворот головы',
   limbPose:'Анимация конечностей',bodyPose:'Поза тела и головы',
   death:'Падение и распад',damage:'Попадания / разрушение',
-  spawn:'Создание зомби'
+  prepare:'Подготовка моделей',spawn:'Появление зомби'
 };
 const vacuumParts:readonly VacuumPart[]=['search','raycast','conversion','retarget','debrisUpdate'];
 const vacuumLabels:Record<VacuumPart,string>={
@@ -46,8 +46,9 @@ export class FrameProfiler implements FrameMetrics {
   private lastDisplay=0;
   private statistics?:SceneStatistics;
 
-  constructor(private readonly engine:Engine) {
+  constructor(private readonly engine:Engine, visible:boolean) {
     this.root.className='frame-profiler';
+    this.root.hidden=!visible;
     const heading=document.createElement('button');
     heading.type='button';
     heading.textContent='ПРОФИЛЬ ЗОМБИ И УБОРКИ · 5 СЕК';
@@ -139,11 +140,12 @@ export class FrameProfiler implements FrameMetrics {
     const avgVisual=average(frame=>frame.parts.zombieVisual);
     const avgDamage=average(frame=>frame.zombieParts.damage);
     const avgSpawn=average(frame=>frame.zombieParts.spawn);
+    const avgPrepare=average(frame=>frame.zombieParts.prepare);
     const avgTracked=average(zombieTime);
     const worstLogic=worst.parts.zombieLogic,worstVisual=worst.parts.zombieVisual;
-    const unclassified=Math.max(0,avgLogic+avgVisual+avgDamage+avgSpawn-avgTracked);
+    const unclassified=Math.max(0,avgLogic+avgVisual+avgDamage+avgSpawn+avgPrepare-avgTracked);
     const worstUnclassified=Math.max(0,worstLogic+worstVisual+
-      worst.zombieParts.damage+worst.zombieParts.spawn-zombieTime(worst));
+      worst.zombieParts.damage+worst.zombieParts.spawn+worst.zombieParts.prepare-zombieTime(worst));
     this.body.textContent=[
       `FPS ${fps.toFixed(0)}  |  кадр сред./макс. ${average(frame=>frame.delta).toFixed(1)} / ${worstDelta.toFixed(1)} мс`,
       `CPU всей игры: среднее ${average(frame=>frame.cpu).toFixed(2)} / пик ${Math.max(...frames.map(frame=>frame.cpu)).toFixed(2)} мс`,

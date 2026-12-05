@@ -2,6 +2,9 @@ type Point = readonly [x: number, z: number];
 export type Room = {
   readonly cell: Point;
   readonly accent: 'yellow' | 'coral' | 'mint';
+  readonly halfSize?: number;
+  readonly centerOffset?: Point;
+  readonly reactorCeiling?: number;
 };
 
 export const halfRoom = 8;

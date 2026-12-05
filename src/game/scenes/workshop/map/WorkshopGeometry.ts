@@ -1,6 +1,7 @@
 import { Color3, Material, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
-import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
-import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
+import { registerMapSolid } from './registerMapSolid';
+import { ReactorRoomView } from './ReactorRoomView';
+import { RoomLayout } from '../../../levels/layout/RoomLayout';
 import { NavigationGrid } from '../../../systems/navigation/NavigationGrid';
 import { cellSpacing, doorHeight, doorWidth, halfRoom, type Room } from '../../../levels/layout/workshopLayout';
 import type { LevelDefinition } from '../../../levels/LevelDefinition';
@@ -11,6 +12,7 @@ import { TrashAirlockVisual } from '../../../entities/airlock/TrashAirlockVisual
 import { trashAirlockConfig } from '../../../entities/airlock/config';
 import { AirlockDoor } from '../../../entities/airlock/AirlockDoor';
 import { WorkshopDoors } from './WorkshopDoors';
+import { ClosedDoorOcclusion } from './ClosedDoorOcclusion';
 
 const paint = {
   navy: '#223D4B', teal: '#278784', mint: '#9CDED0', white: '#F2ECCD',
@@ -23,13 +25,20 @@ export class WorkshopGeometry {
   private readonly materials = new Map<Paint, StandardMaterial>();
   private readonly trim: Mesh[] = [];
   readonly cleanupButtons: CleanupButton[] = [];
+  readonly doorOcclusion: ClosedDoorOcclusion;
   readonly trashAirlock?: TrashAirlock;
 
-  constructor(private readonly scene: Scene, private readonly level: LevelDefinition,
+  private get level(): LevelDefinition { return this.layout.level; }
+
+  constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
     private readonly grid: NavigationGrid, private readonly doors: WorkshopDoors) {
-    Object.entries(level.rooms).forEach(([id, room], index) => this.buildRoom(id, room, index + 1));
-    if (level.trashAirlock) this.trashAirlock = this.buildTrashAirlock(level.trashAirlock);
-    for (const [a, b] of level.tunnels) this.buildTunnel(level.rooms[a], level.rooms[b]);
+    this.doorOcclusion = new ClosedDoorOcclusion(doors.items);
+    layout.entries.forEach(([id, room], index) => {
+      if (id === 'core' && layout.reactor) new ReactorRoomView(scene, layout.reactor, grid);
+      else this.buildRoom(id, room, index + 1);
+    });
+    if (this.level.trashAirlock) this.trashAirlock = this.buildTrashAirlock(this.level.trashAirlock);
+    for (const [a, b] of this.level.tunnels) this.buildTunnel(a, b);
   }
 
   private box(color: Paint, x: number, y: number, z: number, width: number,
@@ -57,16 +66,7 @@ export class WorkshopGeometry {
     mesh.material = material;
     mesh.isPickable = mesh.checkCollisions = solid;
     if (solid) {
-      const run = depth * Math.cos(tilt), rise = -Math.sin(tilt) * depth;
-      const sin = Math.sin(yaw), cos = Math.cos(yaw);
-      const hx = (Math.abs(cos) * width + Math.abs(sin) * run) / 2, hz = (Math.abs(sin) * width + Math.abs(cos) * run) / 2;
-      this.grid.add({
-        min: new Vector3(x - hx, y - rise / 2 - height / 2, z - hz),
-        max: new Vector3(x + hx, y - rise / 2 + height / 2, z + hz), slope: -Math.tan(tilt), floor: walkable,
-        footprint: yaw ? { x, z, sin, cos, halfWidth: width / 2, halfDepth: run / 2 } : undefined,
-        octagonRadius: octagonal ? width / 2 : undefined
-      });
-      new PhysicsAggregate(mesh, octagonal ? PhysicsShapeType.CONVEX_HULL : PhysicsShapeType.BOX, { mass: 0, friction: 0.65 }, this.scene);
+      registerMapSolid(this.grid, mesh, width, height, depth, walkable, octagonal);
     } else {
       this.trim.push(mesh);
     }
@@ -157,6 +157,7 @@ export class WorkshopGeometry {
     if (airlock) {
       const bottom = 1.15, top = 4.1;
       const levelAirlock = this.level.trashAirlock!;
+      if (levelAirlock.side === 'reactor-bay') throw new Error('A reactor airlock needs the reactor room shell');
       const doorCenter = (levelAirlock.side === 'left' ? 1 : -1) * levelAirlock.offset;
       const doorHalf = trashAirlockConfig.innerDoorWidth / 2;
       const windowCenter = trashAirlockConfig.observationWindowOffset;
@@ -222,13 +223,15 @@ export class WorkshopGeometry {
     }
   }
 
-  private buildTunnel(a: Room, b: Room): void {
-    let dx = a.cell[0] - b.cell[0], dz = a.cell[1] - b.cell[1];
-    if (dz < 0 || (!dz && dx < 0)) { dx = -dx; dz = -dz; }
-    const yaw = Math.atan2(dx, dz), sin = Math.sin(yaw), cos = Math.cos(yaw);
-    const x = (a.cell[0] + b.cell[0]) * cellSpacing / 2;
-    const z = (a.cell[1] + b.cell[1]) * cellSpacing / 2;
-    const length = cellSpacing * Math.hypot(dx, dz) - 2 * halfRoom;
+  private buildTunnel(a: string, b: string): void {
+    let start = this.layout.center(a), end = this.layout.center(b);
+    if (end.z < start.z || (end.z === start.z && end.x < start.x)) {
+      [a, b] = [b, a]; [start, end] = [end, start];
+    }
+    const axis = end.subtract(start).normalize(), sin = axis.x, cos = axis.z, yaw = Math.atan2(sin, cos);
+    start.addInPlace(axis.scale(this.layout.radius(a)));
+    end.subtractInPlace(axis.scale(this.layout.radius(b)));
+    const x = (start.x+end.x)/2, z = (start.z+end.z)/2, length = Vector3.Distance(start, end);
     const section = (color: Paint, across: number, y: number, along: number,
       w: number, h: number, d: number, solid = false) =>
       this.box(color, x + sin * along + cos * across, y, z + cos * along - sin * across, w, h, d, solid, 0, color === 'floor', yaw);
@@ -239,8 +242,16 @@ export class WorkshopGeometry {
       section('navy', side * (doorWidth / 2 + 0.15), doorHeight / 2, 0, 0.3, doorHeight, length, true);
       section('mint', side * (doorWidth / 2 - 0.02), 1.12, 0, 0.05, 0.11, length);
       const end = side * length / 2;
-      if (!this.level.singleTunnelDoor || side === -1)
-        this.doors.add(new Vector3(x + sin * end, 0, z + cos * end), yaw);
+      if (!this.level.singleTunnelDoor || side === -1) {
+        const position = new Vector3(x + sin * end, 0, z + cos * end);
+        const slot = this.doors.add(position, yaw);
+        const room = side === -1 ? a : b;
+        // North/south entrance walls are solid on both sides; lateral walls can contain windows.
+        const halfWidth = Math.abs(sin) < 1e-8
+          ? this.layout.radius(room) * (this.layout.octagonal(room) ? Math.tan(Math.PI/8) : 1)
+          : doorWidth / 2;
+        this.doorOcclusion.add(slot, position, yaw, halfWidth);
+      }
     }
     for (const along of [-1.4, 0, 1.4]) section('white', 0, doorHeight - 0.06, along, 1.65, 0.12, 0.22);
     this.mergeTrim();
@@ -249,29 +260,34 @@ export class WorkshopGeometry {
   private buildTrashAirlock(definition: NonNullable<LevelDefinition['trashAirlock']>): TrashAirlock {
     const room = this.level.rooms[definition.roomId];
     if (!room) throw new Error(`Unknown trash airlock room: ${definition.roomId}`);
-    const side = definition.side === 'left' ? -1 : 1;
-    const wallCenter = new Vector3(room.cell[0] * cellSpacing + side * halfRoom, 0,
-      room.cell[1] * cellSpacing + definition.offset);
-    const outward = new Vector3(side, 0, 0), across = new Vector3(0, 0, -side);
+    const anchor = definition.side === 'reactor-bay' ? this.layout.reactor!.airlock : {
+      position: this.layout.center(definition.roomId).addInPlaceFromFloats((definition.side === 'left' ? -1 : 1) * halfRoom, 0, definition.offset),
+      yaw: definition.side === 'left' ? -Math.PI / 2 : Math.PI / 2
+    };
+    const { position: wallCenter, yaw } = anchor;
+    const outward = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), across = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const chamberCenter = wallCenter.add(outward.scale(trashAirlockConfig.chamberLength / 2));
     const floor = this.box('floor', chamberCenter.x, -0.2, chamberCenter.z,
-      trashAirlockConfig.chamberLength, 0.4, trashAirlockConfig.chamberWidth, true);
+      trashAirlockConfig.chamberWidth, 0.4, trashAirlockConfig.chamberLength, true, 0, true, yaw);
     floor.metadata = { ...floor.metadata, placementBlocker: true };
     this.box('teal', chamberCenter.x, 5.45, chamberCenter.z,
-      trashAirlockConfig.chamberLength, 0.3, trashAirlockConfig.chamberWidth, true);
-    for (const edge of [-1, 1]) this.box('mint', chamberCenter.x, 2.7,
-      chamberCenter.z + edge * trashAirlockConfig.chamberWidth / 2,
-      trashAirlockConfig.chamberLength, 5.4, 0.35, true);
-    const outerX = wallCenter.x + side * trashAirlockConfig.chamberLength;
+      trashAirlockConfig.chamberWidth, 0.3, trashAirlockConfig.chamberLength, true, 0, false, yaw);
+    for (const edge of [-1, 1]) {
+      const p = chamberCenter.add(across.scale(edge * trashAirlockConfig.chamberWidth / 2));
+      this.box('mint', p.x, 2.7, p.z, 0.35, 5.4, trashAirlockConfig.chamberLength, true, 0, false, yaw);
+    }
+    const outer = wallCenter.add(outward.scale(trashAirlockConfig.chamberLength));
     const wing = (trashAirlockConfig.chamberWidth - trashAirlockConfig.innerDoorWidth) / 2;
-    for (const edge of [-1, 1]) this.box('mint', outerX, 2.7,
-      wallCenter.z + edge * (trashAirlockConfig.innerDoorWidth / 2 + wing / 2), 0.35, 5.4, wing, true);
-    this.box('teal', outerX, 4.2, wallCenter.z, 0.35, 2.4, trashAirlockConfig.innerDoorWidth, true);
+    for (const edge of [-1, 1]) {
+      const p = outer.add(across.scale(edge * (trashAirlockConfig.innerDoorWidth / 2 + wing / 2)));
+      this.box('mint', p.x, 2.7, p.z, wing, 5.4, 0.35, true, 0, false, yaw);
+    }
+    this.box('teal', outer.x, 4.2, outer.z, trashAirlockConfig.innerDoorWidth, 2.4, 0.35, true, 0, false, yaw);
     // The visible outer leaves animate, while this transparent closed-door collision keeps space inaccessible.
-    this.box('glass', outerX, 1.5, wallCenter.z, 0.18, 3, trashAirlockConfig.innerDoorWidth, true);
-    const innerDoor = new AirlockDoor(this.scene, wallCenter.clone(), Math.PI / 2, trashAirlockConfig.innerDoorWidth);
+    this.box('glass', outer.x, 1.5, outer.z, trashAirlockConfig.innerDoorWidth, 3, 0.18, true, 0, false, yaw);
+    const innerDoor = new AirlockDoor(this.scene, wallCenter.clone(), yaw, trashAirlockConfig.innerDoorWidth);
     this.mergeTrim();
     return new TrashAirlock(innerDoor,
-      new TrashAirlockVisual(this.scene, wallCenter, outward, across, Math.PI / 2));
+      new TrashAirlockVisual(this.scene, wallCenter, outward, across, yaw));
   }
 }

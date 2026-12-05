@@ -2,9 +2,6 @@ import assert from 'node:assert/strict';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { createServer } from 'vite';
 
-let seed=427;
-Math.random=()=>{ seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; };
-
 const server=await createServer({configFile:false,appType:'custom',logLevel:'error',
   optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,watch:null,ws:false}});
 try {
@@ -20,6 +17,17 @@ try {
   const layout=new RoomLayout({rooms:{spawn:{cell:[0,2]},hall:{cell:[0,1]},core:{cell:[1,1]}},
     tunnels:[['spawn','hall'],['hall','core']]});
   const radius=Math.hypot(zombieConfig.width,zombieConfig.depth)*zombieConfig.cell/2+.03;
+  const {thirdLevel} = await load('levels/thirdLevel/config');
+  const ship = new RoomLayout(thirdLevel);
+  const hub = ship.reactor;
+  for (let sector = 0; sector < 8; ++sector)
+    assert.equal(ship.containingRoom(hub.at(sector, 0.5)), 'core', 'Room ownership at reactor wall');
+  assert.equal(ship.containingRoom(p(13, 7)), undefined, 'Outside beveled wall');
+  const lastTunnel = new RoomPassages(ship, 'core', radius).at(ship.center('defense1')).exits[0];
+  assert.equal(ship.containingRoom(lastTunnel.approach), 'defense1');
+  assert.equal(ship.containingRoom(lastTunnel.entry), 'core');
+  assert.equal(ship.containingRoom(lastTunnel.middle), undefined, 'Corridor between unequal rooms');
+  assert.equal(lastTunnel.middle.z, 10.5, 'Corridor stays between the actual doorways at 8 and 13');
   const rooms=new RoomPassages(layout,'core',radius);
   const victim=(x,z)=>({feet:p(x,z),eyes:new Vector3(x,1.6,z),isAlive:true,visibilityRadius:.3,damage:0,
     takeDamage(amount){this.damage+=amount;}});
@@ -111,6 +119,9 @@ try {
       }
     };
   }
+  // Seed the crowd after Vite has finished loading modules for the fixture.
+  let seed=427;
+  Math.random=()=>{ seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; };
   const actors=Array.from({length:9},(_,i)=>{
     const ai=new EnemyController(p((i%3-1)*1.7,42+Math.floor(i/3)*1.7),grid,zombieConfig,crowd,queue);
     crowd.sync(ai.position);
