@@ -1,9 +1,14 @@
 import type { Enemy } from '../../entities/enemies/Enemy';
 import { maxAliveEnemiesOnMap, type WaveDefinition } from './config';
 
-export type WavePhase='preparation'|'spawning'|'clearing'|'objectives'|'intermission'|'complete';
-export type WaveStatus={phase:WavePhase;wave:number;queued:number;alive:number;remaining:number;secondsRemaining:number;endless:boolean};
-export interface WaveProgression {
+type WavePhase='preparation'|'spawning'|'clearing'|'objectives'|'intermission'|'complete';
+interface WaveStatus {
+  phase: WavePhase;
+  wave: number;
+  remaining: number;
+  secondsRemaining: number;
+}
+interface WaveProgression {
   ready():boolean;
   completed(wave:number):void;
   started(wave:number):void;
@@ -17,7 +22,6 @@ export class EnemyWaveController {
   private batchRemaining=0;
   private phaseIn=0;
   private readonly tracked=new Set<Enemy>();
-  private livingCount=0;
   constructor(private readonly waves:readonly WaveDefinition[],private readonly spawn:()=>Enemy,
     private readonly progression:WaveProgression,private readonly onEnemyDefeated?:()=>void,
     private readonly finishAfterLastWave=false) {
@@ -32,14 +36,19 @@ export class EnemyWaveController {
   get totalWaves():number|undefined {
     return this.waves.length ? (this.finishAfterLastWave ? this.waves.length : undefined) : 0;
   }
-  get status():WaveStatus { return {phase:this.phaseValue,wave:this.waves.length ? this.waveIndex+1 : 0,
-    queued:this.queued,alive:this.livingCount,remaining:this.queued+this.tracked.size,
-    secondsRemaining:Math.max(0,this.phaseIn),endless:this.waves.length ? !!this.current.endless : false}; }
+  get status(): WaveStatus {
+    return {
+      phase: this.phaseValue,
+      wave: this.waves.length ? this.waveIndex + 1 : 0,
+      remaining: this.queued + this.tracked.size,
+      secondsRemaining: Math.max(0, this.phaseIn)
+    };
+  }
   update(dt:number):void {
-    this.livingCount=0;
+    let livingCount=0;
     for (const enemy of this.tracked) {
       if (enemy.deathComplete) { this.tracked.delete(enemy); this.onEnemyDefeated?.(); }
-      else if (enemy.state!=='dead') ++this.livingCount;
+      else if (enemy.state!=='dead') ++livingCount;
     }
     if(!this.waves.length)return;
     if (this.phaseValue==='objectives') {
@@ -59,7 +68,7 @@ export class EnemyWaveController {
       this.spawnIn-=dt;
       const wave=this.current;
       const batch=Math.min(wave.spawnBatchSize,wave.endless ? wave.spawnBatchSize : this.queued,wave.maxAlive);
-      const freeSlots=Math.max(0,maxAliveEnemiesOnMap-this.livingCount);
+      const freeSlots=Math.max(0,maxAliveEnemiesOnMap-livingCount);
       if (!this.batchRemaining && this.spawnIn<=0 && freeSlots>0 && batch>0 && this.tracked.size+batch<=wave.maxAlive) {
         this.batchRemaining=batch;
         this.spawnIn=wave.spawnIntervalSeconds;
@@ -67,7 +76,7 @@ export class EnemyWaveController {
       const count=Math.min(this.batchRemaining,wave.maxSpawnsPerFrame ?? this.batchRemaining,freeSlots);
       for (let i=0;i<count;++i) {
         this.tracked.add(this.spawn());
-        ++this.livingCount;
+        ++livingCount;
         --this.batchRemaining;
         if (!wave.endless) --this.queued;
       }

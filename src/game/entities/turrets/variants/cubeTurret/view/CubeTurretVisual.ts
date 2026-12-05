@@ -368,7 +368,7 @@ export class CubeTurretVisual {
     proxy.isVisible=false;
     proxy.isPickable=false;
     proxy.checkCollisions=false;
-    proxy.metadata={turretDebris:true};
+
     node.setParent(proxy,true);
     const body=new PhysicsAggregate(proxy,PhysicsShapeType.BOX,
       {mass:0.45,friction:0.55,restitution:0.12},this.scene);

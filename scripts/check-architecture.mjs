@@ -33,13 +33,15 @@ visit(path.resolve('src/main.ts'), []);
 for (const file of modules) {
   if (!visited.has(file)) errors.push('Unreachable from src/main.ts: ' + label(file));
 }
-const guide = readFileSync('AGENTS.md', 'utf8');
-for (const [, target] of guide.matchAll(/\]\(((?:src|public|scripts)\/[^)#]+)\)/g)) {
-  if (!existsSync(target)) errors.push('Missing AGENTS.md target: ' + target);
+for (const name of ['AGENTS.md', 'TASKS.md']) {
+  const guide = readFileSync(name, 'utf8');
+  for (const [, target] of guide.matchAll(/\]\(((?:src|public|scripts|art|tools)\/[^)#]+)\)/g)) {
+    if (!existsSync(target)) errors.push('Missing ' + name + ' target: ' + target);
+  }
 }
 if (errors.length) {
   console.error(errors.join('\n'));
   process.exitCode = 1;
 } else {
-  console.log(`Checked ${modules.size} reachable modules, import cycles and local AGENTS.md links.`);
+  console.log(`Checked ${modules.size} reachable modules, import cycles and local project guide links.`);
 }

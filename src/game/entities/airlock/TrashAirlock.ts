@@ -14,7 +14,6 @@ export class TrashAirlock {
 
   get buttonPosition():Vector3 { return this.visual.buttonPosition; }
   get chamberTarget():Vector3 { return this.visual.chamberTarget; }
-  get hasCargo():boolean { return this.cargo>0; }
   get canLoad():boolean { return this.phase==='idle' && this.innerDoor.state==='open'; }
   get ready():boolean { return this.phase==='idle' && this.cargo>0 && this.innerDoor.state==='closed'; }
   blocksPlacement(point:Readonly<Vector3>):boolean { return this.visual.containsChamber(point); }

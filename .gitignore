@@ -3,3 +3,4 @@ dist/
 .vite/
 *.log
 *.err
+*.blend[0-9]*

@@ -9,11 +9,15 @@ import struct
 import bpy
 
 
-script_path=globals().get('__file__')
-assets=(Path(script_path).resolve().parents[2] / 'public' / 'assets' / 'models'
-        if script_path else Path(bpy.data.filepath).parent)
-if not assets.exists():
-    raise RuntimeError('Save the turret .blend or run this file from the project before exporting')
+locations = [globals().get('__file__'), bpy.data.filepath]
+project_root = next((parent for location in locations if location
+                     for parent in Path(location).resolve().parents
+                     if (parent / 'tools' / 'blender').is_dir()
+                     and (parent / 'public' / 'assets' / 'models').is_dir()), None)
+if project_root is None:
+    raise RuntimeError('Open the project turret .blend or run the exporter from tools/blender')
+assets = project_root / 'public' / 'assets' / 'models'
+source = project_root / 'art' / 'models' / 'Automatic_Turret_Mk1.blend'
 clips={
     'Turret_Idle':['Turret_Head_Idle_Pivot'],
     'Turret_Antenna_Blink':['Antenna_Beacon'],
@@ -90,5 +94,5 @@ finally:
     scene.frame_set(1)
     if barrel.animation_data.action is None:barrel.location=barrel_rest
 
-bpy.ops.wm.save_as_mainfile(filepath=str(assets / 'Automatic_Turret_Mk1.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=str(source))
 print('Exported',assets / 'Automatic_Turret_Mk1.glb')
