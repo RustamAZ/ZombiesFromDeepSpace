@@ -1,4 +1,4 @@
-import { Color3, Material, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
+import { type AssetContainer, Color3, Material, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { registerMapSolid } from './registerMapSolid';
 import { ReactorRoomView } from './ReactorRoomView';
 import { RoomLayout } from '../../../levels/layout/RoomLayout';
@@ -31,11 +31,13 @@ export class WorkshopGeometry {
   private get level(): LevelDefinition { return this.layout.level; }
 
   constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
-    private readonly grid: NavigationGrid, private readonly doors: WorkshopDoors) {
+    private readonly grid: NavigationGrid, private readonly doors: WorkshopDoors, reactorRoom?: AssetContainer) {
     this.doorOcclusion = new ClosedDoorOcclusion(doors.items);
     layout.entries.forEach(([id, room], index) => {
-      if (id === 'core' && layout.reactor) new ReactorRoomView(scene, layout.reactor, grid);
-      else this.buildRoom(id, room, index + 1);
+      if (id === 'core' && layout.reactor) {
+        if (!reactorRoom) throw new Error('Missing reactor room model');
+        new ReactorRoomView(scene, layout.reactor, grid, reactorRoom);
+      } else this.buildRoom(id, room, index + 1);
     });
     if (this.level.trashAirlock) this.trashAirlock = this.buildTrashAirlock(this.level.trashAirlock);
     for (const [a, b] of this.level.tunnels) this.buildTunnel(a, b);

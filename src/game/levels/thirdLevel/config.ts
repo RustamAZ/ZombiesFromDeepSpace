@@ -1,15 +1,18 @@
 import { createSurvivalScenario } from '../scenarios/SurvivalScenario';
-import { cellSpacing, type Room } from '../layout/workshopLayout';
+import { cellSpacing, halfRoom, type Room } from '../layout/workshopLayout';
 import type { LevelDefinition } from '../LevelDefinition';
+import sockets from './reactorSockets.json';
 
+const reactorRadius = sockets.wallRadius;
 const rooms = {
-  core: {cell:[0,0], accent:'mint', halfSize:14, centerOffset:[0,-6], reactorCeiling:7},
+  // Keep the entrance on the corridor when resizing the reactor room.
+  core: {cell:[0,0], accent:'mint', halfSize:reactorRadius, centerOffset:[0,halfRoom - reactorRadius], reactorCeiling:sockets.wallHeight},
   defense1: {cell:[0,1], accent:'yellow'},
   defense2: {cell:[0,2], accent:'yellow'},
   spawn: {cell:[0,3], accent:'coral'}
 } as const satisfies Record<string,Room>;
 
-const defendedRooms = ['core', 'defense1', 'defense2'] as const;
+const defendedRooms = ['defense1', 'defense2'] as const;
 const turretOffsets = [[-4, 4], [4, 4]] as const;
 const enemiesPerWave = [15, 20, 25, 40, 50, 50, 50] as const;
 
@@ -25,15 +28,19 @@ export const thirdLevel:LevelDefinition = {
     ['spawn','defense2'],['defense2','defense1'],['defense1','core']
   ],
   turretLimits:{core:6},
-  turrets: defendedRooms.flatMap(roomId => {
-    const [x, z] = rooms[roomId].cell;
-    const [cx, cz] = roomId === 'core' ? rooms.core.centerOffset : [x * cellSpacing, z * cellSpacing];
-    return turretOffsets.map(([dx, dz]) => ({
-      id: `${roomId}:${dx}:${dz}`,
-      position: [cx + dx, 0, cz + dz] as const,
-      level: 1, fullyLoaded: true
-    }));
-  }),
+  turrets: [
+    ...sockets.turretPads.map(([x, y, z], index) => ({
+      id: `core:pad-${index + 1}`, level: 1, fullyLoaded: true,
+      position: [rooms.core.centerOffset[0] + x, y, rooms.core.centerOffset[1] + z] as const
+    })),
+    ...defendedRooms.flatMap(roomId => {
+      const [x, z] = rooms[roomId].cell;
+      return turretOffsets.map(([dx, dz]) => ({
+        id: `${roomId}:${dx}:${dz}`, level: 1, fullyLoaded: true,
+        position: [x * cellSpacing + dx, 0, z * cellSpacing + dz] as const
+      }));
+    })
+  ],
   waves: enemiesPerWave.map((enemyCount, index) => ({
     enemyCount,
     spawnBatchSize: 1,

@@ -68,7 +68,7 @@ export class FirstPersonGame {
     let game: FirstPersonGame | undefined;
     try {
       const experimentEnabled = import.meta.env.DEV || new URLSearchParams(location.search).has('zombieExperiment');
-      const assets = await WorkshopAssets.load(scene);
+      const assets = await WorkshopAssets.load(scene, level);
       game = new FirstPersonGame(canvas, engine, scene, audio, level, profile, onResult, onMenu, saveProgress,
         assets, experimentEnabled);
       await scene.whenReadyAsync();
@@ -121,7 +121,7 @@ export class FirstPersonGame {
     const initialZombieMode: ZombieVisualMode = assets.zombie ? 'imported-animated' : 'procedural';
     this.workshop = new Workshop(scene, this.projectiles, damage, this.profile, level, () => this.lose(), sound => this.audio.play(sound),
       { asset: assets.zombie, mode: initialZombieMode, destructionEnabled: true },
-      assets.turret, this.frameProfiler);
+      assets, this.frameProfiler);
     this.frameProfiler?.attach(this.workshop.statistics);
     this.hud = new RunHud();
     this.worldLabels = new WorldLabelsOverlay(scene, this.workshop);

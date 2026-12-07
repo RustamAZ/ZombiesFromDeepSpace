@@ -33,7 +33,7 @@ export class TurretDeployment {
     this.glow = SceneGlow.forScene(scene);
     for (const [id] of layout.entries) this.roomTurrets.set(id, new Set());
     for (const placement of layout.level.turrets) {
-      const turret = this.add(placement.position[0], placement.position[2]);
+      const turret = this.add(new Vector3(...placement.position));
       this.starting.set(placement.id, turret);
       while (turret.level < (placement.level ?? 1)) {
         if (!turret.upgrade()) throw new Error(`Invalid start level for turret ${placement.id}: ${placement.level}`);
@@ -52,14 +52,14 @@ export class TurretDeployment {
   }
 
   install(position: Vector3): void {
-    const turret = this.add(position.x, position.z, true);
+    const turret = this.add(position, true);
     turret.reload(turret.maxAmmo);
   }
 
-  private add(x: number, z: number, respawn = false): CubeTurret {
-    const visual = new CubeTurretVisual(this.scene, new Vector3(x, 0, z), 0,
+  private add(position: Vector3, respawn = false): CubeTurret {
+    const visual = new CubeTurretVisual(this.scene, position, 0,
       this.glow, this.turretAsset.instantiate());
-    const roomId = this.layout.nearestRoomId(x, z);
+    const roomId = this.layout.nearestRoomId(position.x, position.z);
     const targets = this.roomTurrets.get(roomId)!;
     const turret = new CubeTurret(this.scene, visual, this.projectiles,
       this.enemies, cubeTurretConfig, this.onShot, this.turretSightBudget, this.profiler, respawn,

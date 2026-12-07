@@ -9,7 +9,7 @@ import type { EnemyTarget } from '../../entities/enemies/Enemy';
 import { halfRoom } from '../../levels/layout/workshopLayout';
 import type { ProjectileSystem } from '../../systems/projectiles/ProjectileSystem';
 import type { Turret } from '../../entities/turrets/Turret';
-import type { ImportedTurretAsset } from '../../entities/turrets/variants/cubeTurret/view/ImportedTurretAsset';
+import type { WorkshopAssets } from './WorkshopAssets';
 import { Core } from '../../entities/core/Core';
 import { CoreVisual } from '../../entities/core/CoreVisual';
 import { EnemyWaveController } from '../../systems/waves/EnemyWaveController';
@@ -67,13 +67,13 @@ export class Workshop {
 
   constructor(scene: Scene, projectiles: ProjectileSystem, damage: WorldDamageTargets,
     profile: PlayerProfile, level: LevelDefinition, onCoreDestroyed: () => void,
-    onSound: (sound: GameSound) => void, appearance: ZombieAppearance, turretAsset: ImportedTurretAsset,
+    onSound: (sound: GameSound) => void, appearance: ZombieAppearance, assets: WorkshopAssets,
     private readonly profiler?: FrameMetrics) {
     this.layout = new RoomLayout(level);
     const grid = new NavigationGrid(Math.hypot(zombieConfig.width, zombieConfig.depth) * zombieConfig.cell / 2 + 0.03,
       zombieConfig.height * zombieConfig.cell);
     this.doors = new WorkshopDoors(scene, this.debris, grid, damage);
-    this.map = new WorkshopGeometry(scene, this.layout, grid, this.doors);
+    this.map = new WorkshopGeometry(scene, this.layout, grid, this.doors, assets.reactorRoom);
 
     const aiming = new Aiming(scene);
     const placement = new PlacementGrid(level.turretLimits);
@@ -112,7 +112,7 @@ export class Workshop {
       }
       return hidden;
     };
-    this.defenses = new TurretDeployment(scene, this.layout, projectiles, turretAsset,
+    this.defenses = new TurretDeployment(scene, this.layout, projectiles, assets.turret,
       activeEnemies, () => onSound('turret'), placement, profiler);
     this.zombies = new ZombiePopulation(scene, this.layout, grid, this.debris, this.doors, damage,
       coreTarget, activeEnemies, this.defenses, this.placedCleanupButtons, position => this.coins.spawn(position), appearance, profiler);

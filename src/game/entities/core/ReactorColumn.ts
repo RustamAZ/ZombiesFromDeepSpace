@@ -33,6 +33,7 @@ export function mountReactorColumn(scene: Scene, root: TransformNode, ceiling: n
     mesh.position.x = x; mesh.position.z = z; mesh.rotation.y = yaw; return mesh;
   };
   // Stepped base, suspended crystal and ribbed, flared ceiling connector.
+  ring(-0.105, 0.23, 5.65, 5.94, dark);
   ring(0.19, 0.38, reactorBaseWidth, reactorBaseWidth, dark, 8);
   ring(0.405, 0.05, 3.54, 3.48, amber, 8);
   ring(0.68, 0.52, 3.5, 2.76, casing, 8);
@@ -66,6 +67,8 @@ export function mountReactorColumn(scene: Scene, root: TransformNode, ceiling: n
   ring(neck + 0.22, 0.13, 2.83, 2.98, amber);
   ring(collar - 0.28, 0.13, 4.47, 4.51, blue);
   ring(ceiling - 0.32, 0.64, 4.85, 5.3, dark);
+  // The vault's octagonal socket rises above the tops of the wall modules.
+  ring(ceiling + 0.32, 0.66, 5.28, 6.38, edge);
   for (let i = 0; i < 8; ++i) {
     const yaw = i * Math.PI/4, dx = Math.sin(yaw), dz = Math.cos(yaw);
     bar(dx*1.56, 0.68, dz*1.56, 0.77, 0.43, 0.22, yaw, edge);

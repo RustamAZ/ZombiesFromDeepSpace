@@ -177,10 +177,10 @@ export async function runScenario(gameModule) {
   }
   expect(document.querySelector('.run-hud__center')?.getBoundingClientRect().width > 0, 'Wave HUD is hidden');
   const startingTurrets = workshop.placedTurrets.length;
-  expect(game.level.id === 'thirdLevel' && startingTurrets === 6, 'Expected six starting turrets on level three');
+  expect(game.level.id === 'thirdLevel' && startingTurrets === 8, 'Expected eight starting turrets on level three');
   const turretRooms = workshop.placedTurrets.map(turret => workshop.layout.containingRoom(turret.position));
-  for (const room of ['core', 'defense1', 'defense2']) {
-    expect(turretRooms.filter(id => id === room).length === 2, 'Expected two turrets in ' + room);
+  for (const [room, count] of Object.entries({core: 4, defense1: 2, defense2: 2, spawn: 0})) {
+    expect(turretRooms.filter(id => id === room).length === count, 'Wrong number of starting turrets in ' + room);
   }
   expect(workshop.placedTurrets.every(turret => turret.level === 1), 'Expected level-one starting turrets');
   const waveSizes = game.level.waves.map(wave => wave.enemyCount);

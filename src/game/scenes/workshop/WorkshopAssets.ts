@@ -1,4 +1,5 @@
-import type { Scene } from '@babylonjs/core';
+import { LoadAssetContainerAsync, type AssetContainer, type Scene } from '@babylonjs/core';
+import type { LevelDefinition } from '../../levels/LevelDefinition';
 import { ModelAsset } from '../../shared/models/ModelAsset';
 import { interactionHandConfig, vacuumButtonHandConfig } from '../../entities/player/interactionHand/config';
 import { vacuumVisualConfig } from '../../entities/weapons/variants/vacuum/config';
@@ -10,16 +11,19 @@ import { ImportedZombieAsset } from '../../entities/enemies/variants/voxelZombie
 export class WorkshopAssets {
   private constructor(readonly turret: ImportedTurretAsset, readonly zombie?: ImportedZombieAsset,
     readonly vacuum?: ModelAsset, readonly blaster?: ModelAsset, readonly hammer?: ModelAsset,
-    readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset) { }
+    readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset, readonly reactorRoom?: AssetContainer) { }
 
-  static async load(scene: Scene): Promise<WorkshopAssets> {
+  static async load(scene: Scene, level: LevelDefinition): Promise<WorkshopAssets> {
     const assets = await Promise.all([
       ImportedTurretAsset.load(scene), ImportedZombieAsset.load(scene),
       ModelAsset.load(scene, vacuumVisualConfig.assetUrl, 'vacuum'),
       ModelAsset.load(scene, blasterVisualConfig.assetUrl, 'blaster'),
       ModelAsset.load(scene, hammerVisualConfig.assetUrl, 'hammer'),
       ModelAsset.load(scene, interactionHandConfig.assetUrl, 'interaction-hand'),
-      ModelAsset.load(scene, vacuumButtonHandConfig.assetUrl, 'interaction-hand')
+      ModelAsset.load(scene, vacuumButtonHandConfig.assetUrl, 'interaction-hand'),
+      level.rooms.core.reactorCeiling
+        ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/reactor-room.glb`, scene)
+        : undefined
     ] as const);
     return new WorkshopAssets(...assets);
   }
@@ -27,6 +31,7 @@ export class WorkshopAssets {
   dispose(): void {
     this.turret.dispose();
     this.zombie?.dispose();
+    this.reactorRoom?.dispose();
     for (const model of [this.vacuum, this.blaster, this.hammer, this.hand, this.vacuumHand]) model?.dispose();
   }
 }
