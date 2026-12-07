@@ -11,11 +11,10 @@ export class ReactorRoomLayout {
   }
 
   station(sector: number) {
-    // Both kiosks are one metre deep and stand on the raised perimeter sill.
+    // The ammo kiosk stands on the raised perimeter sill.
     return { position: this.at(sector, 0.5, 0.137), yaw: sector * Math.PI / 4 + Math.PI };
   }
 
   get ammo() { return this.station(1); }
-  get shop() { return this.station(3); }
   get airlock() { return { position: this.at(7), yaw: -Math.PI / 4 }; }
 }

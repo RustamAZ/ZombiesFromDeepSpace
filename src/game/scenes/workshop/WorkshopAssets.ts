@@ -9,13 +9,16 @@ import { ImportedTurretAsset } from '../../entities/turrets/variants/cubeTurret/
 import { ImportedZombieAsset } from '../../entities/enemies/variants/voxelZombie/view/ImportedZombieAsset';
 
 export class WorkshopAssets {
-  private constructor(readonly turret: ImportedTurretAsset, readonly zombie?: ImportedZombieAsset,
+  private constructor(readonly turret: ImportedTurretAsset, readonly turretKit: AssetContainer, readonly zombie?: ImportedZombieAsset,
     readonly vacuum?: ModelAsset, readonly blaster?: ModelAsset, readonly hammer?: ModelAsset,
-    readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset, readonly reactorRoom?: AssetContainer) { }
+    readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset, readonly reactorRoom?: AssetContainer,
+    readonly turretShop?: AssetContainer) { }
 
   static async load(scene: Scene, level: LevelDefinition): Promise<WorkshopAssets> {
     const assets = await Promise.all([
-      ImportedTurretAsset.load(scene), ImportedZombieAsset.load(scene),
+      ImportedTurretAsset.load(scene),
+      LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/turret-kit-mk1.glb`, scene),
+      ImportedZombieAsset.load(scene),
       ModelAsset.load(scene, vacuumVisualConfig.assetUrl, 'vacuum'),
       ModelAsset.load(scene, blasterVisualConfig.assetUrl, 'blaster'),
       ModelAsset.load(scene, hammerVisualConfig.assetUrl, 'hammer'),
@@ -23,6 +26,9 @@ export class WorkshopAssets {
       ModelAsset.load(scene, vacuumButtonHandConfig.assetUrl, 'interaction-hand'),
       level.rooms.core.reactorCeiling
         ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/reactor-room.glb`, scene)
+        : undefined,
+      level.rooms.core.reactorCeiling
+        ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/turret-shop.glb`, scene)
         : undefined
     ] as const);
     return new WorkshopAssets(...assets);
@@ -32,6 +38,8 @@ export class WorkshopAssets {
     this.turret.dispose();
     this.zombie?.dispose();
     this.reactorRoom?.dispose();
+    this.turretShop?.dispose();
+    this.turretKit.dispose();
     for (const model of [this.vacuum, this.blaster, this.hammer, this.hand, this.vacuumHand]) model?.dispose();
   }
 }

@@ -25,6 +25,23 @@ def game_position(point):
     return [round(-x, 5), round(z, 5), round(-y, 5)]
 
 
+def unlit(material):
+    nodes = material.node_tree.nodes
+    texture = next(n for n in nodes if n.type == 'TEX_IMAGE')
+    output = next(n for n in nodes if n.type == 'OUTPUT_MATERIAL')
+    material.node_tree.links.new(texture.outputs['Color'], output.inputs['Surface'])
+    material.use_backface_culling = False
+
+
+def export_selected(filename, objects, **options):
+    bpy.ops.object.select_all(action='DESELECT')
+    for obj in objects:
+        obj.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=str(ROOT / 'public/assets/models' / filename),
+                              export_format='GLB', use_selection=True, export_normals=False,
+                              export_yup=True, **options)
+
+
 def split(mesh, point, normal):
     bmesh.ops.bisect_plane(mesh, geom=[*mesh.verts, *mesh.edges, *mesh.faces],
                            dist=0.00001, plane_co=point, plane_no=normal)
@@ -75,7 +92,25 @@ def lower_thresholds(deck, walls):
     mesh.free()
 
 
-objects = list(MODULES.objects)
+shop = bpy.data.collections['Wall_TurretShop_LP']
+housing = next(o for o in shop.objects if o.name.startswith('Sector '))
+objects = [o for o in MODULES.objects if o != housing]
+# Mount the module relative to the room, keeping pivots, authored motion and outlet.
+housing.matrix_world = ALIGN @ housing.matrix_world
+housing.name = 'TurretShopHousing'
+unlit(housing.data.materials[0])
+scene = bpy.context.scene
+scene.frame_start, scene.frame_end = 12, 58
+scene.frame_set(12)
+outlet = shop.objects['Shop_KitOutlet_LP']
+outlet['releaseSeconds'] = (32 - scene.frame_start) * scene.render.fps_base / scene.render.fps
+shop_parts = [o for o in shop.objects if o.name not in ('Shop_PricePreview_LP', 'Shop_FundsIndicator_LP')]
+export_selected('turret-shop.glb', shop_parts, export_animations=True, export_animation_mode='ACTIVE_ACTIONS',
+                export_frame_range=True, export_anim_slide_to_zero=True, export_extras=True)
+kit = bpy.data.collections['Turret_Kit_Mk1_LP'].objects['Turret_Kit_Mk1_LP']
+kit.matrix_world = Matrix.Identity(4)
+unlit(kit.data.materials[0])
+export_selected('turret-kit-mk1.glb', [kit], export_animations=False)
 walls = []
 groups = defaultdict(list)
 for obj in objects:
@@ -91,12 +126,7 @@ lower_thresholds(deck, walls)
 
 exported = []
 for material, parts in groups.items():
-    nodes = material.node_tree.nodes
-    texture = next(n for n in nodes if n.type == 'TEX_IMAGE')
-    output = next(n for n in nodes if n.type == 'OUTPUT_MATERIAL')
-    # A direct colour-to-surface link exports as KHR_materials_unlit.
-    material.node_tree.links.new(texture.outputs['Color'], output.inputs['Surface'])
-    material.use_backface_culling = False
+    unlit(material)
     bpy.ops.object.select_all(action='DESELECT')
     for obj in parts:
         obj.select_set(True)
@@ -109,12 +139,7 @@ for material, parts in groups.items():
     active.name = 'Reactor-' + material.name.split(' • ')[-1]
     exported.append(active)
 
-bpy.ops.object.select_all(action='DESELECT')
-for obj in exported:
-    obj.select_set(True)
-bpy.ops.export_scene.gltf(filepath=str(ROOT / 'public/assets/models/reactor-room.glb'),
-                          export_format='GLB', use_selection=True, export_animations=False,
-                          export_normals=False, export_yup=True)
+export_selected('reactor-room.glb', exported, export_animations=False)
 
 layout = {
     'wallRadius': round(EXIT.length, 5),

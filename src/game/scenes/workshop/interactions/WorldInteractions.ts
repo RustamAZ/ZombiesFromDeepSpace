@@ -148,7 +148,7 @@ export class WorldInteractions {
         item.place(new Vector3(position.x, 0, position.z));
         return true;
       }
-      this.shop.drop(item, position);
+      this.shop.drop(position);
       return true;
     }
     if (this.getInteractions(position, aim).r !== 'upgrade') return false;

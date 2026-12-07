@@ -20,9 +20,17 @@ export class ReactorRoomView {
     this.horizontalCollider('deck', 0, true);
     this.horizontalCollider('vault', room.height + 2.64, false);
     for (let sector = 0; sector < 8; sector++) this.wallColliders(sector);
+    // The display case and its console protrude into the room, to the side of the outlet.
+    const consoleHeight = 3.2;
+    const consoleBlock = MeshBuilder.CreateBox('reactor-shop-console-collision',
+      { width: 3.84, height: consoleHeight, depth: 1.65 }, scene);
+    consoleBlock.position.copyFrom(room.at(3, 0.825, consoleHeight / 2, -1.22));
+    consoleBlock.rotation.y = 3 * Math.PI / 4;
+    consoleBlock.isVisible = false;
+    consoleBlock.metadata = { placementBlocker: true };
+    registerMapSolid(grid, consoleBlock, 3.84, consoleHeight, 1.65);
     this.sign(0, 'ПЕРЕХОД');
     this.sign(1, 'БОЕПРИПАСЫ');
-    this.sign(3, 'МАГАЗИН ТУРЕЛЕЙ');
     this.sign(7, 'СБРОС МУСОРА');
     this.light('amber', room.at(3, 2.85, room.height - 0.95), '#ff7116', 16, 2.2);
     this.light('blue', room.center.add(new Vector3(0, 2.9, 0)), '#25d9fa', 12, 1.5);

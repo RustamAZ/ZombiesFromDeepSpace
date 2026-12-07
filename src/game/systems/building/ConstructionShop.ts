@@ -1,12 +1,15 @@
-import { Ray, Scene, Vector3 } from '@babylonjs/core';
+import { type AssetContainer, Ray, Scene, Vector3 } from '@babylonjs/core';
 import type { Enemy } from '../../entities/enemies/Enemy';
 import type { VoxelWorldBounds } from '../destruction/VoxelImpact';
 import { halfRoom } from '../../levels/layout/workshopLayout';
 import { cubeTurretConfig } from '../../entities/turrets/variants/cubeTurret/config';
-import { CarrySlot, type CarryItem } from '../../entities/carry/CarrySlot';
+import { CarrySlot } from '../../entities/carry/CarrySlot';
+import { ConstructionKit } from '../../entities/constructionKit/ConstructionKit';
+import { constructionKitConfig } from '../../entities/constructionKit/config';
 import { PlacementGrid, type PlacementCell } from './PlacementGrid';
 import { BuildCatalog } from './BuildCatalog';
 import { BuildingView } from './BuildingView';
+import { ShopStationView } from './ShopStationView';
 import { buildingConfig } from './config';
 import { RoomLayout } from '../../levels/layout/RoomLayout';
 import type { InteractionActions } from '../interaction/InteractionActions';
@@ -17,78 +20,82 @@ const shopItemType = 'cube-turret';
 
 export class ConstructionShop {
   private readonly catalog = new BuildCatalog();
-  private groundKit?: { item: CarryItem; position: Vector3; dispensed: boolean };
-  private readonly shopPosition: Vector3;
-  private readonly forward: Vector3;
+  private readonly kit: ConstructionKit;
+  private readonly station: ShopStationView;
   private readonly buildingView: BuildingView;
   private candidate?: PlacementCell & { valid: boolean };
 
   constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
     private readonly placement: PlacementGrid, private readonly carry: CarrySlot,
     private readonly aiming: Aiming, private readonly enemies: readonly Enemy[],
-    createTurret: (position: Vector3) => void) {
+    initialCoins: number, createTurret: (position: Vector3) => void, kitModel: AssetContainer, shopModel?: AssetContainer) {
     this.catalog.register(shopItemType, {
       price: buildingConfig.price,
       footprint: cubeTurretConfig.footprint, create: createTurret
     });
     const core = layout.center('core');
-    const station = layout.reactor?.shop;
-    const yaw = station?.yaw ?? 0;
-    this.forward = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
-    this.shopPosition = station?.position ?? new Vector3(core.x + (layout.level.roomShape === 'octagon' ? 2.8 : 5),
+    const origin = shopModel ? core : new Vector3(core.x + (layout.level.roomShape === 'octagon' ? 2.8 : 5),
       0, core.z - halfRoom + 1);
-    this.buildingView = new BuildingView(scene, this.shopPosition, yaw);
+    this.station = new ShopStationView(scene, origin, initialCoins, this.price, shopModel);
+    this.kit = new ConstructionKit(scene, shopItemType, kitModel);
+    this.buildingView = new BuildingView(scene);
   }
+
+  private get price(): number { return this.catalog.get(shopItemType)!.price; }
 
   get installPosition(): Vector3 | undefined { return this.candidate?.valid ? this.candidate.position : undefined; }
 
   interaction(position: Vector3, aim: Ray, canPurchase: boolean): InteractionActions | undefined {
-    const kit = this.groundKit;
-    if (!this.carry.item && kit && Vector3.Distance(position, kit.position) <= buildingConfig.kitReach &&
-      this.aiming.at(aim, kit.position, buildingConfig.kitSize * 0.7)) return { e: 'take', ePosition: kit.position };
+    const kit = this.kit;
+    if (!this.carry.item && kit.inWorld && Vector3.Distance(position, kit.position) <= buildingConfig.kitReach &&
+      this.aiming.at(aim, kit.position, constructionKitConfig.size * 0.7)) return { e: 'take', ePosition: kit.position.clone() };
     if (!this.carry.item && canPurchase &&
-      Vector3.Distance(position, this.shopPosition) <= buildingConfig.kitReach &&
-      this.aiming.at(aim, this.shopPosition.add(this.forward.scale(0.55)).addInPlaceFromFloats(0, 1, 0), 0.9)) {
+      Vector3.Distance(aim.origin, this.station.button) <= buildingConfig.kitReach &&
+      this.aiming.at(aim, this.station.button, 0.55)) {
       const shopBlock = this.shopBlock();
-      return shopBlock ? { shopBlock } : { e: 'buy', ePosition: this.shopPosition, buyCost: this.catalog.get(shopItemType)!.price };
+      return shopBlock ? { shopBlock } : { e: 'buy', ePosition: this.station.button, buyCost: this.price };
     }
   }
 
   take(): boolean {
-    if (!this.groundKit || !this.carry.take(this.groundKit.item)) return false;
-    this.groundKit = undefined;
+    const camera = this.scene.activeCamera;
+    if (!this.kit.inWorld || !camera || !this.carry.take(this.kit)) return false;
+    this.kit.hold(camera);
     return true;
   }
 
   dispense(): void {
-    this.groundKit = {
-      item: this.catalog.kit(shopItemType),
-      position: this.shopPosition.add(this.forward.scale(1.2)).addInPlaceFromFloats(0, buildingConfig.kitSize / 2, 0), dispensed: true
-    };
+    this.station.begin();
   }
 
   install(position: Vector3, aim: Ray): boolean {
     const item = this.carry.item;
-    if (!item) return false;
+    if (item !== this.kit) return false;
     this.updatePlacement(position, aim);
     const cell = this.candidate;
     const definition = this.catalog.get(item.placementType);
     if (!cell?.valid || !definition || !this.placement.occupy(cell)) return false;
     definition.create(cell.position);
     this.carry.release();
+    this.kit.consume();
     this.candidate = undefined;
     return true;
   }
 
-  drop(item: CarryItem, position: Vector3): void {
-    this.groundKit = { item, position: new Vector3(position.x, position.y + buildingConfig.kitSize / 2, position.z), dispensed: false };
+  drop(position: Vector3): void {
+    this.kit.place(position.add(new Vector3(0, constructionKitConfig.size / 2, 0)));
     this.candidate = undefined;
   }
 
   show(dt: number, position: Vector3, action: InteractionActions, coins: number): void {
-    const camera = this.scene.activeCamera;
-    if (camera) this.buildingView.update(dt, this.shopPosition, position, camera,
-      this.carry.item?.type === 'construction-kit', this.groundKit, this.candidate, action, coins);
+    if (this.station.update(dt)) this.kit.eject(this.station.outlet, this.station.forward);
+    this.station.priceDisplay.update(this.price, coins);
+    this.buildingView.update(this.station.button, position, this.carry.item === this.kit, this.candidate, action, coins);
+  }
+
+  dispose(): void {
+    this.kit.dispose();
+    this.buildingView.dispose();
   }
 
   private placementBlockers(): readonly VoxelWorldBounds[] {
@@ -110,7 +117,7 @@ export class ConstructionShop {
   private shopBlock(): ShopBlock | undefined {
     const rooms = Object.keys(this.layout.level.rooms).filter(id => this.placement.hasRoomCapacity(id));
     if (!rooms.length) return 'full';
-    if (this.groundKit) return 'kitPending';
+    if (this.station.dispensing || this.kit.inWorld) return 'kitPending';
     const footprint = this.catalog.get(shopItemType)!.footprint, blockers = this.placementBlockers();
     for (const roomId of rooms) {
       for (const cell of this.placement.cells(roomId, this.layout.center(roomId), this.layout.radius(roomId) - buildingConfig.wallMargin))

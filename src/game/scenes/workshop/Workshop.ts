@@ -117,9 +117,9 @@ export class Workshop {
     this.zombies = new ZombiePopulation(scene, this.layout, grid, this.debris, this.doors, damage,
       coreTarget, activeEnemies, this.defenses, this.placedCleanupButtons, position => this.coins.spawn(position), appearance, profiler);
     this.statistics = new SceneStatistics(scene, this.zombies.enemies, this.debris);
-    this.shop = new ConstructionShop(scene, this.layout, placement, this.carry, aiming, this.zombies.enemies,
-      position => this.defenses.install(position));
     this.scenario = level.createScenario(this.scenarioContext(), level.finishAfterLastWave ? level.waves.length : undefined);
+    this.shop = new ConstructionShop(scene, this.layout, placement, this.carry, aiming, this.zombies.enemies,
+      this.optionalPurchaseCoins, position => this.defenses.install(position), assets.turretKit, assets.turretShop);
     this.waves = new EnemyWaveController(level.waves, () => this.zombies.spawn(), {
       ready: () => this.scenario.requirements.complete,
       completed: wave => this.scenario.onWaveCompleted(wave),
@@ -216,6 +216,7 @@ export class Workshop {
     this.trashAirlock?.dispose();
     this.coins.dispose();
     this.carry.release();
+    this.shop.dispose();
     this.ammo.dispose();
   }
 }
