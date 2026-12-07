@@ -111,7 +111,7 @@ export class FirstPersonGame {
     this.player.camera.rotation.y = level.playerSpawnYaw ?? 0;
     scene.activeCamera = this.player.camera;
     const perf = new URLSearchParams(location.search).get('perf');
-    if (perf !== 'off') this.frameProfiler = new FrameProfiler(engine, perf !== 'hidden');
+    if (perf !== 'off') this.frameProfiler = new FrameProfiler(engine, perf === 'visible');
     const damage = this.damage;
     this.projectiles = new ProjectileSystem(scene, {
       directHit: (contact, impact) => damage.hit(contact, impact),

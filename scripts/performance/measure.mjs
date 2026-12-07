@@ -97,7 +97,7 @@ async function run(index) {
   const query = new URLSearchParams({ sample: token });
   if (frameDrops) {
     query.set('case', cases[index]);
-    if (cases[index] === 'no-profiler') query.set('perf', 'off');
+    query.set('perf', cases[index] === 'no-profiler' ? 'off' : 'visible');
   } else query.set('perf', 'hidden');
   const url = `http://127.0.0.1:${server.httpServer.address().port}/?${query}`;
   const child = spawn(browser, ['--headless=new', '--no-first-run', '--disable-extensions',
