@@ -9,7 +9,9 @@ import { CleanupButton } from '../../../entities/cleanup/CleanupButton';
 import { CleanupButtonVisual } from '../../../entities/cleanup/CleanupButtonVisual';
 import { TrashAirlock } from '../../../entities/airlock/TrashAirlock';
 import { TrashAirlockVisual } from '../../../entities/airlock/TrashAirlockVisual';
-import { trashAirlockConfig } from '../../../entities/airlock/config';
+import { reactorAirlockConfig, trashAirlockConfig } from '../../../entities/airlock/config';
+import { SlidingAirlockPanel } from '../../../entities/airlock/AirlockPanel';
+import { ReactorAirlockPanel } from '../../../entities/airlock/ReactorAirlockPanel';
 import { AirlockDoor } from '../../../entities/airlock/AirlockDoor';
 import { WorkshopDoors } from './WorkshopDoors';
 import { ClosedDoorOcclusion } from './ClosedDoorOcclusion';
@@ -31,7 +33,8 @@ export class WorkshopGeometry {
   private get level(): LevelDefinition { return this.layout.level; }
 
   constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
-    private readonly grid: NavigationGrid, private readonly doors: WorkshopDoors, reactorRoom?: AssetContainer) {
+    private readonly grid: NavigationGrid, private readonly doors: WorkshopDoors, reactorRoom?: AssetContainer,
+    airlockModel?: AssetContainer) {
     this.doorOcclusion = new ClosedDoorOcclusion(doors.items);
     layout.entries.forEach(([id, room], index) => {
       if (id === 'core' && layout.reactor) {
@@ -39,7 +42,7 @@ export class WorkshopGeometry {
         new ReactorRoomView(scene, layout.reactor, grid, reactorRoom);
       } else this.buildRoom(id, room, index + 1);
     });
-    if (this.level.trashAirlock) this.trashAirlock = this.buildTrashAirlock(this.level.trashAirlock);
+    if (this.level.trashAirlock) this.trashAirlock = this.buildTrashAirlock(this.level.trashAirlock, airlockModel);
     for (const [a, b] of this.level.tunnels) this.buildTunnel(a, b);
   }
 
@@ -259,7 +262,7 @@ export class WorkshopGeometry {
     this.mergeTrim();
   }
 
-  private buildTrashAirlock(definition: NonNullable<LevelDefinition['trashAirlock']>): TrashAirlock {
+  private buildTrashAirlock(definition: NonNullable<LevelDefinition['trashAirlock']>, model?: AssetContainer): TrashAirlock {
     const room = this.level.rooms[definition.roomId];
     if (!room) throw new Error(`Unknown trash airlock room: ${definition.roomId}`);
     const anchor = definition.side === 'reactor-bay' ? this.layout.reactor!.airlock : {
@@ -268,6 +271,16 @@ export class WorkshopGeometry {
     };
     const { position: wallCenter, yaw } = anchor;
     const outward = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), across = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    if (definition.side === 'reactor-bay') {
+      if (!model) throw new Error('Missing reactor airlock model');
+      const panel = new ReactorAirlockPanel(model, this.layout.reactor!.center);
+      const center = wallCenter.add(across.scale(reactorAirlockConfig.across));
+      this.reactorChamberColliders(center, outward, across, yaw);
+      const door = new AirlockDoor(this.scene, center, yaw, reactorAirlockConfig.openingWidth,
+        p => panel.setInnerProgress(p), panel.doorTarget);
+      return new TrashAirlock(door, new TrashAirlockVisual(this.scene, center, outward, across, panel,
+        reactorAirlockConfig.width, reactorAirlockConfig.floor, panel.chamberTarget));
+    }
     const chamberCenter = wallCenter.add(outward.scale(trashAirlockConfig.chamberLength / 2));
     const floor = this.box('floor', chamberCenter.x, -0.2, chamberCenter.z,
       trashAirlockConfig.chamberWidth, 0.4, trashAirlockConfig.chamberLength, true, 0, true, yaw);
@@ -290,6 +303,24 @@ export class WorkshopGeometry {
     const innerDoor = new AirlockDoor(this.scene, wallCenter.clone(), yaw, trashAirlockConfig.innerDoorWidth);
     this.mergeTrim();
     return new TrashAirlock(innerDoor,
-      new TrashAirlockVisual(this.scene, wallCenter, outward, across, yaw));
+      new TrashAirlockVisual(this.scene, wallCenter, outward, across,
+        new SlidingAirlockPanel(this.scene, wallCenter, outward, across, yaw)));
+  }
+
+  private reactorChamberColliders(center:Vector3,outward:Vector3,across:Vector3,yaw:number):void {
+    const {width,height,floor}=reactorAirlockConfig, depth=trashAirlockConfig.chamberLength;
+    const solid=(x:number,z:number,y:number,w:number,h:number,d:number,walkable=false,tilt=0)=>{
+      const pos=center.add(outward.scale(z)).addInPlace(across.scale(x));
+      const mesh=this.box('navy',pos.x,y,pos.z,w,h,d,true,tilt,walkable,yaw);
+      mesh.isVisible=false;
+      mesh.metadata={placementBlocker:true};
+    };
+    solid(0,depth/2,floor-.10,width,.20,depth,true);
+    // Approach the raised sill from the deck with the character controller.
+    const run=.84, tilt=-Math.atan2(floor,run);
+    solid(0,-run/2,floor/2-.05,width,.10,Math.hypot(run,floor),true,tilt);
+    solid(0,depth/2,floor+height+.10,width,.20,depth);
+    for(const sign of [-1,1]) solid(sign*(width/2+.10),depth/2,floor+height/2,.20,height,depth);
+    solid(0,depth+.10,floor+height/2,width,height,.20);
   }
 }

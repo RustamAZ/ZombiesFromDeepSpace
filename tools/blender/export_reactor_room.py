@@ -1,8 +1,11 @@
 """Run in background Blender with art/models/Reactor_Room_Mobile.blend open."""
 import json
 import math
+import struct
+import tempfile
 from collections import defaultdict
 from pathlib import Path
+from urllib.parse import unquote
 
 import bmesh
 import bpy
@@ -16,7 +19,7 @@ EXIT = SOCKETS['Socket • exit / sector 06'].matrix_world.translation
 # Blender +Z is up. The glTF loader in Babylon's left-handed scene maps
 # Blender (x, y, z) to (-x, z, -y). Align the marked exit with game +Z.
 ALIGN = Matrix.Rotation(-math.pi / 2 - math.atan2(EXIT.y, EXIT.x), 4, 'Z')
-PORTALS = {'Sector 06': 4.2, 'Sector 07': 1.8}
+PORTALS = {'Sector 06': 4.2}
 DOOR_HEIGHT = 3.0
 
 
@@ -33,13 +36,34 @@ def unlit(material):
     material.use_backface_culling = False
 
 
-def export_selected(filename, objects, **options):
+def export_selected(filename, objects, shared_images=False, **options):
     bpy.ops.object.select_all(action='DESELECT')
     for obj in objects:
         obj.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=str(ROOT / 'public/assets/models' / filename),
-                              export_format='GLB', use_selection=True, export_normals=False,
-                              export_yup=True, **options)
+    target = ROOT / 'public/assets/models' / filename
+    settings = dict(use_selection=True, export_normals=False, export_yup=True, **options)
+    if not shared_images:
+        bpy.ops.export_scene.gltf(filepath=str(target), export_format='GLB', **settings)
+        return
+    # Keep the two kiosk atlases addressable by URL, including when several GLBs
+    # use the same image. Geometry and animation stay in the model's BIN chunk.
+    with tempfile.TemporaryDirectory() as folder:
+        directory = Path(folder)
+        source = directory / 'model.gltf'
+        bpy.ops.export_scene.gltf(filepath=str(source), export_format='GLTF_SEPARATE', **settings)
+        doc = json.loads(source.read_text(encoding='utf-8'))
+        for image in doc['images']:
+            path = directory / unquote(image['uri'])
+            name = path.stem.split(' • ')[0] + path.suffix
+            image['uri'] = name
+            (target.parent / name).write_bytes(path.read_bytes())
+        binary = (directory / doc['buffers'][0].pop('uri')).read_bytes()
+        header = json.dumps(doc, separators=(',', ':')).encode()
+        header += b' ' * (-len(header) % 4)
+        binary += bytes(-len(binary) % 4)
+        target.write_bytes(struct.pack('<4sIII4s', b'glTF', 2, 28+len(header)+len(binary),
+                                       len(header), b'JSON') + header
+                           + struct.pack('<I4s', len(binary), b'BIN\0') + binary)
 
 
 def split(mesh, point, normal):
@@ -94,7 +118,15 @@ def lower_thresholds(deck, walls):
 
 shop = bpy.data.collections['Wall_TurretShop_LP']
 housing = next(o for o in shop.objects if o.name.startswith('Sector '))
-objects = [o for o in MODULES.objects if o != housing]
+ammo_shop = bpy.data.collections['Wall_AmmoShop_LP']
+ammo_housing = next(o for o in ammo_shop.objects if o.name.startswith('Sector '))
+airlock = bpy.data.collections['Wall_TrashAirlock_LP']
+airlock_housing = next(o for o in airlock.objects if o.name.startswith('Sector '))
+objects = [o for o in MODULES.objects if o not in (housing, ammo_housing, airlock_housing)]
+airlock_housing.matrix_world = ALIGN @ airlock_housing.matrix_world
+airlock_housing.name = 'TrashAirlockHousing'
+export_selected('trash-airlock.glb', [o for o in airlock.objects if not o.get('previewOnly')],
+                export_animations=False, export_extras=True)
 # Mount the module relative to the room, keeping pivots, authored motion and outlet.
 housing.matrix_world = ALIGN @ housing.matrix_world
 housing.name = 'TurretShopHousing'
@@ -104,9 +136,24 @@ scene.frame_start, scene.frame_end = 12, 58
 scene.frame_set(12)
 outlet = shop.objects['Shop_KitOutlet_LP']
 outlet['releaseSeconds'] = (32 - scene.frame_start) * scene.render.fps_base / scene.render.fps
-shop_parts = [o for o in shop.objects if o.name not in ('Shop_PricePreview_LP', 'Shop_FundsIndicator_LP')]
-export_selected('turret-shop.glb', shop_parts, export_animations=True, export_animation_mode='ACTIVE_ACTIONS',
+shop_parts = [o for o in shop.objects if not o.get('previewOnly') and o.name not in ('Shop_PricePreview_LP', 'Shop_FundsIndicator_LP')]
+export_selected('turret-shop.glb', shop_parts, shared_images=True, export_animations=True, export_animation_mode='ACTIVE_ACTIONS',
                 export_frame_range=True, export_anim_slide_to_zero=True, export_extras=True)
+ammo_housing.matrix_world = ALIGN @ ammo_housing.matrix_world
+ammo_housing.name = 'AmmoShopHousing'
+scene.frame_start, scene.frame_end = 60, 115
+scene.frame_set(60)
+ammo_parts = [o for o in ammo_shop.objects if not o.get('previewOnly') and o.name not in ('AmmoShop_PricePreview_LP', 'AmmoShop_FundsIndicator_LP')]
+export_selected('ammo-shop.glb', ammo_parts, shared_images=True, export_animations=True,
+                export_animation_mode='ACTIVE_ACTIONS', export_frame_range=True,
+                export_anim_slide_to_zero=True, export_extras=True)
+ammo_crate = bpy.data.collections['Ammo_Crate_Mk1_LP']
+ammo_crate.objects['AmmoCrate_Carrier_LP'].matrix_world = Matrix.Identity(4)
+scene.frame_start, scene.frame_end = 1, 31
+scene.frame_set(1)
+export_selected('ammo-crate.glb', ammo_crate.objects, shared_images=True, export_animations=True,
+                export_animation_mode='ACTIVE_ACTIONS', export_frame_range=True,
+                export_anim_slide_to_zero=True, export_force_sampling=True, export_bake_animation=True)
 kit = bpy.data.collections['Turret_Kit_Mk1_LP'].objects['Turret_Kit_Mk1_LP']
 kit.matrix_world = Matrix.Identity(4)
 unlit(kit.data.materials[0])
@@ -120,7 +167,7 @@ for obj in objects:
         cut_portal(obj, PORTALS[sector])
         walls.append((obj, PORTALS[sector]))
     groups[obj.data.materials[0]].append(obj)
-assert len(walls) == 2
+assert len(walls) == len(PORTALS)
 deck = next(o for o in objects if o.name.startswith('Deck'))
 lower_thresholds(deck, walls)
 

@@ -1,4 +1,4 @@
-import { AssetContainer, Camera, Mesh, MeshBuilder, PhysicsAggregate, PhysicsShapeType, Quaternion, Scene, Vector3 } from '@babylonjs/core';
+import { AssetContainer, Mesh, MeshBuilder, PhysicsAggregate, PhysicsShapeType, Quaternion, Scene, type TransformNode, Vector3 } from '@babylonjs/core';
 import type { CarryItem } from '../carry/CarrySlot';
 import { constructionKitConfig as config } from './config';
 
@@ -39,10 +39,10 @@ export class ConstructionKit implements CarryItem {
     }, this.root.getScene());
   }
 
-  hold(camera: Camera): void {
+  hold(anchor: TransformNode): void {
     this.aggregate?.dispose();
     this.aggregate = undefined;
-    this.root.parent = camera;
+    this.root.parent = anchor;
     this.root.position.set(0.16, -0.23, 0.62);
     this.root.scaling.setAll(0.37);
     Quaternion.FromEulerAnglesToRef(0.1, Math.PI - 0.27, 0, this.root.rotationQuaternion!);

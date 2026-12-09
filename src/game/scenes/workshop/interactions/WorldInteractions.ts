@@ -48,7 +48,7 @@ export class WorldInteractions {
     }
     if (action.e === 'takeAmmo') return this.ammo.take(position, aim);
     if (action.e === 'buyAmmo') {
-      if (!this.ammo.buy()) return false;
+      if (!this.ammo.buy(this.rules.availableCoins())) return false;
       this.onSound('purchase');
       return true;
     }
@@ -91,7 +91,7 @@ export class WorldInteractions {
         this.aiming.at(aim, airlock.chamberTarget, 1.35);
       if (canUnload) return { e: 'unload', ePosition: airlock.chamberTarget };
       const innerDoor = airlock.innerDoor;
-      if (innerDoor.inRange(position) && this.aiming.at(aim, innerDoor.position.add(new Vector3(0, 1.5, 0)), 1.05)) {
+      if (innerDoor.inRange(position) && this.aiming.at(aim, innerDoor.interactionTarget, 1.05)) {
         const opening = innerDoor.state === 'closed' || innerDoor.state === 'closing';
         if (!innerDoor.isLocked) return { e: opening ? 'open' : 'close', ePosition: innerDoor.position.clone() };
       }

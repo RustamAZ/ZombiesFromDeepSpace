@@ -1,6 +1,7 @@
 import { AnimationGroup, AssetContainer, Axis, Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { addStaticBlocker } from '../../entities/staticBlocker';
 import { ShopPriceDisplay } from './ShopPriceDisplay';
+import { mountLocalizedSign } from '../../shared/rendering/LocalizedSign';
 
 export class ShopStationView {
   readonly button: Vector3;
@@ -8,21 +9,27 @@ export class ShopStationView {
   readonly forward: Vector3;
   readonly priceDisplay: ShopPriceDisplay;
   private readonly cycle?: AnimationGroup;
+  private readonly sign?: Mesh;
   private readonly door?: Mesh;
   private readonly doorClosedY: number;
   private readonly duration: number;
   private readonly releaseSeconds: number;
   private elapsed?: number;
 
-  constructor(scene: Scene, origin: Vector3, coins: number, price: number, model?: AssetContainer) {
+  constructor(scene: Scene, origin: Vector3, coins: number, price: number, model?: AssetContainer, product: 'kit' | 'ammo' = 'kit') {
     if (model) {
       model.meshes[0].position.copyFrom(origin);
       model.addAllToScene();
-      const button = model.meshes.find(m => m.name === 'Shop_PurchaseButton_LP');
-      const face = model.meshes.find(m => m.name === 'Shop_PriceFace_LP');
-      const outlet = model.transformNodes.find(n => n.name === 'Shop_KitOutlet_LP');
+      const names = product === 'ammo'
+        ? {button: 'AmmoShop_Button_LP', face: 'AmmoShop_PriceFace_LP', outlet: 'AmmoShop_CrateOutlet_LP'}
+        : {button: 'Shop_PurchaseButton_LP', face: 'Shop_PriceFace_LP', outlet: 'Shop_KitOutlet_LP'};
+      const button = model.meshes.find(m => m.name === names.button);
+      const face = model.meshes.find(m => m.name === names.face);
+      const outlet = model.transformNodes.find(n => n.name === names.outlet);
+      const headerName = product === 'ammo' ? 'AmmoShop_HeaderAnchor_LP' : 'Shop_HeaderAnchor_LP';
+      const header = model.transformNodes.find(n => n.name === headerName);
       const cycle = model.animationGroups[0];
-      if (!button || !face || !outlet || !cycle) throw new Error('Incomplete turret shop model');
+      if (!button || !face || !outlet || !header || !cycle) throw new Error('Incomplete shop model: ' + product);
       cycle.stop();
       button.computeWorldMatrix(true);
       outlet.computeWorldMatrix(true);
@@ -31,19 +38,21 @@ export class ShopStationView {
       this.forward = outlet.getDirection(Axis.Z).normalize();
       this.releaseSeconds = outlet.metadata?.gltf?.extras?.releaseSeconds;
       this.duration = cycle.getLength();
-      if (!(this.releaseSeconds > 0 && this.releaseSeconds < this.duration)) throw new Error('Invalid kit release time');
+      if (!(this.releaseSeconds > 0 && this.releaseSeconds < this.duration)) throw new Error('Invalid shop release time: ' + product);
       this.cycle = cycle;
       this.doorClosedY = 0;
       this.priceDisplay = new ShopPriceDisplay(scene, face, price, coins, true);
+      header.computeWorldMatrix(true);
+      this.sign = mountLocalizedSign(header, product === 'ammo' ? 'ammoShop' : 'turretShop');
       for (const mesh of model.meshes) mesh.isPickable = false;
     } else {
-      const station = MeshBuilder.CreateBox('kit-shop', { width: 1.8, height: 2.5, depth: 1 }, scene);
+      const station = MeshBuilder.CreateBox(product === 'kit' ? 'kit-shop' : 'ammo-depot', { width: 1.8, height: 2.5, depth: 1 }, scene);
       station.position.copyFrom(origin).y += 1.25;
       addStaticBlocker(scene, station, 'shop-blocker', new Vector3(1.8, 2.5, 1), 0);
       const housing = new StandardMaterial('kit-shop-paint', scene);
       housing.diffuseColor = Color3.FromHexString('#223D4B');
       station.material = housing;
-      this.door = MeshBuilder.CreateBox('kit-shop-lift-door', { width: 1.5, height: 1.6, depth: 0.1 }, scene);
+      this.door = MeshBuilder.CreateBox(product + '-shop-lift-door', { width: 1.5, height: 1.6, depth: 0.1 }, scene);
       this.door.position.copyFrom(origin).addInPlaceFromFloats(0, 1.1, 0.56);
       this.doorClosedY = this.door.position.y;
       this.door.isPickable = false;
@@ -55,7 +64,7 @@ export class ShopStationView {
       this.outlet = origin.add(new Vector3(0, 1.45, 0.91));
       this.duration = 1.5;
       this.releaseSeconds = 0.5;
-      const face = MeshBuilder.CreatePlane('Shop_PriceFace', { width: 0.96, height: 0.384 }, scene);
+      const face = MeshBuilder.CreatePlane(product === 'kit' ? 'Shop_PriceFace' : 'AmmoShop_PriceFace', { width: 0.96, height: 0.384 }, scene);
       face.parent = station;
       face.position.set(0, 0.94, 0.625);
       face.rotation.y = Math.PI;
@@ -64,6 +73,8 @@ export class ShopStationView {
   }
 
   get dispensing(): boolean { return this.elapsed !== undefined; }
+
+  dispose(): void { this.sign?.dispose(); }
 
   begin(): void {
     this.elapsed = 0;

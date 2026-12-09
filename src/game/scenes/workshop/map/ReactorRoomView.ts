@@ -1,6 +1,6 @@
 import { type AssetContainer, Color3, DynamicTexture, Light, MeshBuilder, PointLight, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { graphicsSettings } from '../../../data/settings/GraphicsSettings';
-import { trashAirlockConfig } from '../../../entities/airlock/config';
+import { reactorAirlockConfig } from '../../../entities/airlock/config';
 import type { ReactorRoomLayout } from '../../../levels/layout/ReactorRoomLayout';
 import { doorHeight, doorWidth } from '../../../levels/layout/workshopLayout';
 import type { NavigationGrid } from '../../../systems/navigation/NavigationGrid';
@@ -22,16 +22,16 @@ export class ReactorRoomView {
     for (let sector = 0; sector < 8; sector++) this.wallColliders(sector);
     // The display case and its console protrude into the room, to the side of the outlet.
     const consoleHeight = 3.2;
-    const consoleBlock = MeshBuilder.CreateBox('reactor-shop-console-collision',
-      { width: 3.84, height: consoleHeight, depth: 1.65 }, scene);
-    consoleBlock.position.copyFrom(room.at(3, 0.825, consoleHeight / 2, -1.22));
-    consoleBlock.rotation.y = 3 * Math.PI / 4;
-    consoleBlock.isVisible = false;
-    consoleBlock.metadata = { placementBlocker: true };
-    registerMapSolid(grid, consoleBlock, 3.84, consoleHeight, 1.65);
+    for (const sector of [1, 3]) {
+      const name = sector === 3 ? 'reactor-shop-console-collision' : 'reactor-ammo-console-collision';
+      const consoleBlock = MeshBuilder.CreateBox(name, { width: 3.84, height: consoleHeight, depth: 1.65 }, scene);
+      consoleBlock.position.copyFrom(room.at(sector, 0.825, consoleHeight / 2, -1.22));
+      consoleBlock.rotation.y = sector * Math.PI / 4;
+      consoleBlock.isVisible = false;
+      consoleBlock.metadata = { placementBlocker: true };
+      registerMapSolid(grid, consoleBlock, 3.84, consoleHeight, 1.65);
+    }
     this.sign(0, 'ПЕРЕХОД');
-    this.sign(1, 'БОЕПРИПАСЫ');
-    this.sign(7, 'СБРОС МУСОРА');
     this.light('amber', room.at(3, 2.85, room.height - 0.95), '#ff7116', 16, 2.2);
     this.light('blue', room.center.add(new Vector3(0, 2.9, 0)), '#25d9fa', 12, 1.5);
   }
@@ -58,14 +58,16 @@ export class ReactorRoomView {
       mesh.isVisible = false;
       registerMapSolid(this.grid, mesh, width, top - bottom, depth);
     };
-    const opening = sector === 0 ? doorWidth : sector === 7 ? trashAirlockConfig.innerDoorWidth : 0;
+    const opening = sector === 0 ? doorWidth : sector === 7 ? reactorAirlockConfig.openingWidth : 0;
     if (!opening) {
       wall(0, 2 * half, 0, height); // Includes the invisible glass in both portholes.
       return;
     }
-    const wing = half - opening / 2;
-    for (const side of [-1, 1]) wall(side * (opening + wing) / 2, wing, 0, height);
-    wall(0, opening, doorHeight, height);
+    const center = sector === 7 ? reactorAirlockConfig.across : 0;
+    const left = center - opening / 2, right = center + opening / 2;
+    wall((left - half) / 2, left + half, 0, height);
+    wall((right + half) / 2, half - right, 0, height);
+    wall(center, opening, sector === 7 ? reactorAirlockConfig.header : doorHeight, height);
   }
 
   private sign(sector: number, text: string): void {

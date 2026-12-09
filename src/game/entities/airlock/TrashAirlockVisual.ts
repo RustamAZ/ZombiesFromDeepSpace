@@ -1,34 +1,23 @@
-import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
+import { Color3, type InstancedMesh, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { trashAirlockConfig } from './config';
+import type { AirlockPanel } from './AirlockPanel';
 
 const debrisColors=['#EE6748','#FFCB46','#9CDED0','#58717D','#F2ECCD'];
 
 export class TrashAirlockVisual {
   readonly buttonPosition:Vector3;
   readonly chamberTarget:Vector3;
-  private readonly buttonLamp:StandardMaterial;
-  private readonly buttonMeshes:readonly [Mesh,Mesh];
-  private readonly outerPanels:readonly [Mesh,Mesh];
-  private readonly outerClosed:readonly [Vector3,Vector3];
-  private readonly cargo:Mesh[]=[];
+  private ready?:boolean;
+  private readonly cargo:(Mesh|InstancedMesh)[]=[];
+  private readonly cargoSources:Mesh[]=[];
   private ejecting=false;
 
   constructor(private readonly scene:Scene,readonly wallCenter:Vector3,private readonly outward:Vector3,
-    private readonly across:Vector3,yaw:number) {
-    this.buttonPosition=this.point(trashAirlockConfig.innerDoorWidth/2+0.75,1.2,-0.28);
-    this.chamberTarget=this.point(0,0.65,0.95);
-    const housing=this.box('airlock-button-housing','#223D4B',this.buttonPosition,0.38,1.05,0.2);
-    housing.rotation.y=yaw;
-    const lamp=this.box('airlock-button-lamp','#EE6748',this.buttonPosition.subtract(this.outward.scale(0.13)),0.28,0.78,0.09);
-    lamp.rotation.y=yaw; this.buttonLamp=lamp.material as StandardMaterial; this.buttonMeshes=[housing,lamp];
-    const outerCenter=this.point(0,1.5,trashAirlockConfig.chamberLength);
-    const half=trashAirlockConfig.innerDoorWidth/4;
-    const left=this.box('airlock-outer-left','#D85840',outerCenter.add(across.scale(-half)),
-      trashAirlockConfig.innerDoorWidth/2,3,0.18);
-    const right=this.box('airlock-outer-right','#D85840',outerCenter.add(across.scale(half)),
-      trashAirlockConfig.innerDoorWidth/2,3,0.18);
-    left.rotation.y=right.rotation.y=yaw;
-    this.outerPanels=[left,right]; this.outerClosed=[left.position.clone(),right.position.clone()];
+    private readonly across:Vector3,private readonly panel:AirlockPanel,
+    private readonly width:number=trashAirlockConfig.chamberWidth,private readonly floorHeight=0,target?:Vector3) {
+    this.buttonPosition=panel.buttonPosition;
+    this.chamberTarget=target ?? this.point(0,0.65,0.95);
+    this.setReady(false);
   }
 
   containsChamber(point:Readonly<Vector3>):boolean {
@@ -36,55 +25,69 @@ export class TrashAirlockVisual {
     const depth=Vector3.Dot(offset,this.outward);
     const across=Vector3.Dot(offset,this.across);
     return depth>=-0.25 && depth<=trashAirlockConfig.chamberLength+0.25 &&
-      Math.abs(across)<=trashAirlockConfig.chamberWidth/2+0.2;
+      Math.abs(across)<=this.width/2+0.2;
   }
 
   setReady(ready:boolean):void {
-    const color=Color3.FromHexString(ready?'#66D58A':'#EE6748');
-    this.buttonLamp.diffuseColor.copyFrom(color); this.buttonLamp.emissiveColor.copyFrom(color.scale(0.45));
+    if(this.ready===ready) return;
+    this.ready=ready;this.panel.setReady(ready);
   }
   setOuterProgress(progress:number):void {
-    const offset=trashAirlockConfig.innerDoorWidth*0.55*Math.max(0,Math.min(1,progress));
-    this.outerPanels[0].position.copyFrom(this.outerClosed[0]).addInPlace(this.across.scale(-offset));
-    this.outerPanels[1].position.copyFrom(this.outerClosed[1]).addInPlace(this.across.scale(offset));
+    this.panel.setOuterProgress(Math.max(0,Math.min(1,progress)));
   }
+  press():void { this.panel.press?.(); }
   setCargo(amount:number):void {
-    for(const cube of this.cargo) cube.dispose(false,true);
-    this.cargo.length=0; this.ejecting=false;
     const count=Math.min(amount,trashAirlockConfig.maximumVisualCubes);
-    for(let i=0;i<count;++i) {
-      const position=this.point((Math.random()-0.5)*(trashAirlockConfig.chamberWidth-1),
-        0.18+Math.random()*0.75,0.9+Math.random()*(trashAirlockConfig.chamberLength-1.7));
-      const cube=this.box('airlock-trash-cube',debrisColors[i%debrisColors.length],position,
-        0.18+Math.random()*0.18,0.18+Math.random()*0.18,0.18+Math.random()*0.18);
-      cube.rotation.set(Math.random(),Math.random(),Math.random()); this.cargo.push(cube);
+    if(count<this.cargo.length) this.clearCargo();
+    for(let i=this.cargo.length;i<count;++i) {
+      const color=i%debrisColors.length;
+      const source=this.cargoSources[color];
+      const cube=source ? source.createInstance('airlock-trash-piece') : this.createCargoSource(color);
+      cube.scaling.set(.18+Math.random()*.18,.18+Math.random()*.18,.18+Math.random()*.18);
+      cube.position.copyFrom(this.point((Math.random()-.5)*(this.width-1),this.floorHeight+cube.scaling.y/2,
+        .9+Math.random()*(trashAirlockConfig.chamberLength-1.7)));
+      cube.rotation.y=Math.random()*Math.PI;
+      cube.isPickable=false;
+      this.cargo.push(cube);
     }
   }
   beginEject():void { this.ejecting=true; }
   update(dt:number):void {
+    this.panel.update?.(dt);
     if(!this.ejecting) return;
+    const forward=trashAirlockConfig.cubeSpeed*dt;
+    const exit=Vector3.Dot(this.wallCenter,this.outward)+trashAirlockConfig.chamberLength;
     for(const cube of this.cargo) {
-      cube.position.addInPlace(this.outward.scale(trashAirlockConfig.cubeSpeed*dt));
-      cube.position.addInPlace(this.across.scale((trashAirlockConfig.cubeAcrossSpeed+Math.random()-0.5)*dt));
+      cube.position.addInPlaceFromFloats(this.outward.x*forward,0,this.outward.z*forward);
+      // Let fragments fan out after clearing the outer frame.
+      if(Vector3.Dot(cube.position,this.outward)>exit) {
+        const lateral=(trashAirlockConfig.cubeAcrossSpeed+Math.random()-.5)*dt;
+        cube.position.addInPlaceFromFloats(this.across.x*lateral,0,this.across.z*lateral);
+      }
       cube.rotation.addInPlaceFromFloats(dt*2.2,dt*1.4,dt*1.8);
     }
   }
   clearCargo():void {
-    for(const cube of this.cargo) cube.dispose(false,true);
+    // Disposing a source also releases all its instances.
+    for(const source of this.cargoSources) source.dispose(false,true);
+    this.cargoSources.length=0;
     this.cargo.length=0; this.ejecting=false;
   }
   dispose():void {
     this.clearCargo();
-    for(const mesh of [...this.buttonMeshes,...this.outerPanels]) mesh.dispose(false,true);
+    this.panel.dispose();
   }
 
   private point(across:number,y:number,out:number):Vector3 {
     return this.wallCenter.add(this.across.scale(across)).add(this.outward.scale(out)).add(new Vector3(0,y,0));
   }
-  private box(name:string,color:string,position:Vector3,width:number,height:number,depth:number):Mesh {
-    const mesh=MeshBuilder.CreateBox(name,{width,height,depth},this.scene); mesh.position.copyFrom(position);
-    const material=new StandardMaterial(`${name}-material`,this.scene);
-    material.diffuseColor=Color3.FromHexString(color); material.specularColor=Color3.Black();
-    mesh.material=material; mesh.isPickable=false; return mesh;
+  private createCargoSource(color:number):Mesh {
+    const mesh=MeshBuilder.CreateBox('airlock-trash-cube',{size:1},this.scene);
+    const material=new StandardMaterial('airlock-trash-material',this.scene);
+    material.diffuseColor=Color3.FromHexString(debrisColors[color]);
+    material.specularColor=Color3.Black();
+    mesh.material=material;
+    this.cargoSources[color]=mesh;
+    return mesh;
   }
 }

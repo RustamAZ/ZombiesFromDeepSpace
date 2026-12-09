@@ -13,3 +13,9 @@ export const trashAirlockConfig={
   cubeSpeed:7,
   cubeAcrossSpeed:4.2
 } as const;
+
+// Dimensions in metres, in the local frame of the sector 07 wall.
+export const reactorAirlockConfig = {
+  across: -0.47, width: 4.48, openingWidth: 4.46, floor: 0.365, height: 3.17,
+  header: 3.555, buttonStroke: 0.115, pressSeconds: 0.28
+} as const;

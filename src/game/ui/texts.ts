@@ -9,6 +9,7 @@ export const texts={
   useItem:'Использовать предмет',
   settings:'Настройки',
   simplifiedGraphics:'Упрощённая графика',
+  signLanguage:'Язык вывесок',
   volume:'Громкость',
   mouseSensitivity:'Чувствительность мыши',
   touchSensitivity:'Чувствительность касания',

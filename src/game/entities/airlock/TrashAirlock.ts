@@ -24,6 +24,7 @@ export class TrashAirlock {
   }
   launch():boolean {
     if(!this.ready) return false;
+    this.visual.press();
     this.innerDoor.setLocked(true); this.phase='delay'; this.phaseTime=this.config.launchDelaySeconds;
     this.refreshButton(); return true;
   }

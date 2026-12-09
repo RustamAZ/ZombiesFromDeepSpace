@@ -58,10 +58,7 @@ export class ConstructionShop {
   }
 
   take(): boolean {
-    const camera = this.scene.activeCamera;
-    if (!this.kit.inWorld || !camera || !this.carry.take(this.kit)) return false;
-    this.kit.hold(camera);
-    return true;
+    return this.kit.inWorld && this.carry.take(this.kit);
   }
 
   dispense(): void {
@@ -94,6 +91,7 @@ export class ConstructionShop {
   }
 
   dispose(): void {
+    this.station.dispose();
     this.kit.dispose();
     this.buildingView.dispose();
   }

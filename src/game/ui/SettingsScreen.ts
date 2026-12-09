@@ -5,6 +5,7 @@ import type { LookSensitivity } from '../systems/input/LookSensitivity';
 import { texts } from './texts';
 import { levelTexts } from './levelTexts';
 import { graphicsSettings } from '../data/settings/GraphicsSettings';
+import { languages, languageSettings } from '../data/settings/LanguageSettings';
 
 function percentSlider(id:string, caption:string, initial:number, range:{min:number;max:number;step:number},
   onInput:(value:number)=>void, onChange?:()=>void):HTMLDivElement {
@@ -26,6 +27,7 @@ export class SettingsScreen {
   private readonly root=document.createElement('div');
   private readonly resume=document.createElement('button');
   private readonly unsubscribeGraphics: () => void;
+  private readonly unsubscribeLanguage: () => void;
 
   constructor(audio:GameAudio, sensitivity:LookSensitivity, onContinue:()=>void, onMenu?:()=>void) {
     this.root.className='settings-screen';
@@ -50,6 +52,22 @@ export class SettingsScreen {
     toggle.addEventListener('change',()=>graphicsSettings.setSimplified(toggle.checked));
     graphicsRow.append(texts.simplifiedGraphics,toggle);
     panel.append(graphicsRow);
+    const languageRow = document.createElement('label');
+    languageRow.className = 'settings-language';
+    const select = document.createElement('select');
+    select.id = 'sign-language';
+    for (const language of languages) {
+      const option = new Option(language.name, language.code);
+      option.lang = language.code;
+      select.add(option);
+    }
+    this.unsubscribeLanguage = languageSettings.subscribe(language => { select.value = language; });
+    select.addEventListener('change', () => {
+      const choice = languages.find(language => language.code === select.value);
+      if (choice) languageSettings.set(choice.code);
+    });
+    languageRow.append(texts.signLanguage, select);
+    panel.append(languageRow);
     this.resume.type='button'; this.resume.textContent=texts.continue;
     this.resume.addEventListener('click',onContinue);
     panel.append(this.resume);
@@ -70,6 +88,7 @@ export class SettingsScreen {
   close():void { this.root.hidden=true; document.body.classList.remove('settings-open'); }
   dispose():void {
     this.unsubscribeGraphics();
+    this.unsubscribeLanguage();
     document.body.classList.remove('settings-open');
     this.root.remove();
   }

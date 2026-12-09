@@ -1,6 +1,6 @@
 import type { VoxelZombie } from '../../entities/enemies/variants/voxelZombie/VoxelZombie';
 import { SceneStatistics } from '../../systems/diagnostics/SceneStatistics';
-import { type AbstractMesh, Ray, Scene, Vector3 } from '@babylonjs/core';
+import { type AbstractMesh, Ray, Scene, type TransformNode, Vector3 } from '@babylonjs/core';
 import { VoxelDebrisController } from '../../systems/destruction/VoxelDebrisController';
 import { shooterDebrisConfig } from '../../systems/destruction/destructionConfig';
 import { NavigationGrid } from '../../systems/navigation/NavigationGrid';
@@ -44,7 +44,7 @@ import { CoinPickups } from '../../entities/coins/services/CoinPickups';
 import { SceneGlow } from '../../shared/rendering/SceneGlow';
 
 export class Workshop {
-  readonly carry = new CarrySlot();
+  readonly carry: CarrySlot;
   readonly runProfile = new RunProfile();
   readonly core: Core;
   readonly waves: EnemyWaveController;
@@ -68,20 +68,21 @@ export class Workshop {
   constructor(scene: Scene, projectiles: ProjectileSystem, damage: WorldDamageTargets,
     profile: PlayerProfile, level: LevelDefinition, onCoreDestroyed: () => void,
     onSound: (sound: GameSound) => void, appearance: ZombieAppearance, assets: WorkshopAssets,
-    private readonly profiler?: FrameMetrics) {
+    heldItemAnchor: TransformNode, private readonly profiler?: FrameMetrics) {
+    this.carry = new CarrySlot(heldItemAnchor);
     this.layout = new RoomLayout(level);
     const grid = new NavigationGrid(Math.hypot(zombieConfig.width, zombieConfig.depth) * zombieConfig.cell / 2 + 0.03,
       zombieConfig.height * zombieConfig.cell);
     this.doors = new WorkshopDoors(scene, this.debris, grid, damage);
-    this.map = new WorkshopGeometry(scene, this.layout, grid, this.doors, assets.reactorRoom);
+    this.map = new WorkshopGeometry(scene, this.layout, grid, this.doors, assets.reactorRoom, assets.trashAirlock);
 
     const aiming = new Aiming(scene);
     const placement = new PlacementGrid(level.turretLimits);
     this.runProfile.addCoins(level.startingCoins ?? 0);
     this.coins = new CoinPickups(scene, this.runProfile, () => onSound('coin'));
-    const reactor = this.layout.reactor, depot = reactor?.ammo;
-    this.ammo = new AmmoSupply(scene, depot?.position ?? (level.ammoDepotPosition && new Vector3(...level.ammoDepotPosition)),
-      this.carry, aiming, this.runProfile, depot?.yaw);
+    const reactor = this.layout.reactor;
+    this.ammo = new AmmoSupply(scene, reactor?.center ?? (level.ammoDepotPosition && new Vector3(...level.ammoDepotPosition)),
+      this.carry, aiming, this.runProfile, assets.ammoCrate, assets.ammoShop);
     const corePosition = reactor?.center ?? this.layout.center('core').addInPlace(new Vector3(0, 0, 2.5 - halfRoom));
     this.core = new Core(new CoreVisual(scene, corePosition, reactor?.height), undefined, onCoreDestroyed);
     const core = this.core;
@@ -204,7 +205,7 @@ export class Workshop {
     this.shop.updatePlacement(position, aim);
     const action = this.interactions.getInteractions(position, aim, heldItem);
     this.shop.show(dt, position, action, this.optionalPurchaseCoins);
-    this.ammo.show(position, action, this.defenses.ammoZones);
+    this.ammo.show(dt, position, action, this.defenses.ammoZones, this.optionalPurchaseCoins);
     return action;
   }
 

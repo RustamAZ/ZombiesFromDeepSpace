@@ -110,6 +110,7 @@ export class FirstPersonGame {
     this.player = new PlayerCharacter(scene, new Vector3(...level.playerSpawn));
     this.player.camera.rotation.y = level.playerSpawnYaw ?? 0;
     scene.activeCamera = this.player.camera;
+    this.heldItemMotion = new HeldItemMotion(scene, this.player.camera);
     const perf = new URLSearchParams(location.search).get('perf');
     if (perf !== 'off') this.frameProfiler = new FrameProfiler(engine, perf === 'visible');
     const damage = this.damage;
@@ -121,7 +122,7 @@ export class FirstPersonGame {
     const initialZombieMode: ZombieVisualMode = assets.zombie ? 'imported-animated' : 'procedural';
     this.workshop = new Workshop(scene, this.projectiles, damage, this.profile, level, () => this.lose(), sound => this.audio.play(sound),
       { asset: assets.zombie, mode: initialZombieMode, destructionEnabled: true },
-      assets, this.frameProfiler);
+      assets, this.heldItemMotion.anchor, this.frameProfiler);
     this.frameProfiler?.attach(this.workshop.statistics);
     this.hud = new RunHud();
     this.worldLabels = new WorldLabelsOverlay(scene, this.workshop);
@@ -139,7 +140,6 @@ export class FirstPersonGame {
     this.settingsButton.setAttribute('aria-label', texts.settings);
     this.settingsButton.addEventListener('click', () => this.openSettings(), { signal: this.events.signal });
     document.querySelector('#workshop')!.append(this.settingsButton);
-    this.heldItemMotion = new HeldItemMotion(scene, this.player.camera);
     if (assets.hand)
       this.handView = new InteractionHandView(scene, this.heldItemMotion.anchor, assets.hand.instantiate());
     const blasterView = new CubeBlasterView(scene, this.heldItemMotion.anchor, assets.blaster?.instantiate());
@@ -314,6 +314,7 @@ export class FirstPersonGame {
         if (profiler) profiler.add('player', profiler.stamp() - started);
         started = profiler?.stamp() ?? 0;
         this.heldItemMotion.update(dt, this.player.movementSpeedRatio);
+        this.workshop.carry.item?.updateCarry?.(dt, this.player.movementSpeedRatio);
         if (profiler) profiler.add('heldItem', profiler.stamp() - started);
         started = profiler?.stamp() ?? 0;
         this.projectiles.update(dt);
@@ -385,9 +386,9 @@ export class FirstPersonGame {
     this.player.equipment.dispose();
     this.handView?.dispose();
     this.vacuumHandView?.dispose();
-    this.heldItemMotion.dispose();
     this.environment.dispose();
     this.workshop.dispose();
+    this.heldItemMotion.dispose();
     this.assets.dispose();
     this.engine.dispose();
   }

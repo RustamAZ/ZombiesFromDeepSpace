@@ -10,11 +10,5 @@ export class ReactorRoomLayout {
       this.center.z + Math.cos(yaw) * distance - Math.sin(yaw) * across);
   }
 
-  station(sector: number) {
-    // The ammo kiosk stands on the raised perimeter sill.
-    return { position: this.at(sector, 0.5, 0.137), yaw: sector * Math.PI / 4 + Math.PI };
-  }
-
-  get ammo() { return this.station(1); }
   get airlock() { return { position: this.at(7), yaw: -Math.PI / 4 }; }
 }

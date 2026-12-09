@@ -1,24 +1,52 @@
-import type { Camera, Scene, Vector3 } from '@babylonjs/core';
+import { type AssetContainer, PhysicsAggregate, PhysicsShapeType, Quaternion, type Scene, type TransformNode, Vector3 } from '@babylonjs/core';
 import type { CarryItem } from '../carry/CarrySlot';
 import { AmmoCrateVisual } from './AmmoCrateVisual';
-import { ammoCrateConfig, type AmmoCrateConfig } from './config';
+import { ammoCrateConfig, ammoCratePhysics, type AmmoCrateConfig } from './config';
 
 export class AmmoCrate implements CarryItem {
-  readonly type='ammo-crate';
-  readonly placementType='ammo-crate';
-  readonly visual:AmmoCrateVisual;
-  private placed=false;
+  readonly type = 'ammo-crate';
+  readonly placementType = 'ammo-crate';
+  readonly visual: AmmoCrateVisual;
+  private aggregate?: PhysicsAggregate;
 
-  constructor(scene:Scene,readonly config:AmmoCrateConfig=ammoCrateConfig) {
-    this.visual=new AmmoCrateVisual(scene,config);
+  constructor(scene: Scene, model: AssetContainer, readonly config: AmmoCrateConfig = ammoCrateConfig) {
+    this.visual = new AmmoCrateVisual(scene, model, config);
   }
 
-  get isPlaced():boolean { return this.placed; }
-  get position():Readonly<Vector3> { return this.visual.root.position; }
-  hold(camera:Camera):void { this.placed=false; this.visual.hold(camera); }
-  place(position:Vector3):void { this.placed=true; this.visual.place(position); }
-  showPickup(playerPosition:Vector3,visible:boolean):void {
-    this.visual.showPickup(playerPosition,visible && this.placed);
+  get isPlaced(): boolean { return !!this.aggregate; }
+  get position(): Vector3 { return this.visual.root.position; }
+
+  updateCarry(dt: number, speedRatio: number): void {
+    this.visual.updateCarry(dt, speedRatio);
   }
-  dispose():void { this.placed=false; this.visual.dispose(); }
+
+  hold(anchor: TransformNode): void {
+    this.aggregate?.dispose();
+    this.aggregate = undefined;
+    this.visual.hold(anchor);
+  }
+
+  place(floor: Vector3): void {
+    this.placeBody(floor.add(new Vector3(0, this.config.height / 2, 0)), 0);
+  }
+
+  eject(outlet: Vector3, forward: Vector3): void {
+    this.placeBody(outlet, Math.atan2(forward.x, forward.z)).body.setLinearVelocity(forward.scale(ammoCratePhysics.ejectionSpeed));
+  }
+
+  private placeBody(center: Vector3, yaw: number): PhysicsAggregate {
+    this.aggregate?.dispose();
+    this.visual.putInWorld();
+    const root = this.visual.root;
+    root.position.copyFrom(center);
+    Quaternion.FromEulerAnglesToRef(0, yaw, 0, root.rotationQuaternion!);
+    root.computeWorldMatrix(true);
+    this.aggregate = new PhysicsAggregate(root, PhysicsShapeType.BOX, ammoCratePhysics, root.getScene());
+    return this.aggregate;
+  }
+
+  dispose(): void {
+    this.aggregate?.dispose();
+    this.visual.dispose();
+  }
 }

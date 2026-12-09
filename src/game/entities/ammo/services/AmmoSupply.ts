@@ -1,4 +1,4 @@
-import { Ray, Scene, Vector3 } from '@babylonjs/core';
+import { type AssetContainer, Ray, Scene, Vector3 } from '@babylonjs/core';
 import type { Turret } from '../../turrets/Turret';
 import { RunProfile } from '../../../data/profile/RunProfile';
 import { CarrySlot } from '../../carry/CarrySlot';
@@ -13,50 +13,49 @@ export class AmmoSupply {
   private readonly ammoCrates: AmmoCrate[] = [];
 
   constructor(private readonly scene: Scene, depotPosition: Vector3 | undefined,
-    private readonly carry: CarrySlot, private readonly aiming: Aiming, private readonly runProfile: RunProfile, yaw = 0) {
-    if (depotPosition) this.depot = new AmmoDepot(scene, depotPosition, undefined, yaw);
+    private readonly carry: CarrySlot, private readonly aiming: Aiming, private readonly runProfile: RunProfile,
+    private readonly crateModel?: AssetContainer, shopModel?: AssetContainer) {
+    if (depotPosition && crateModel) this.depot = new AmmoDepot(scene, depotPosition, runProfile.coins, shopModel);
   }
 
   interaction(position: Vector3, aim: Ray): InteractionActions | undefined {
     if (!this.carry.item) {
       const crate = this.nearAmmoCrate(position, aim);
       if (crate) return { e: 'takeAmmo', ePosition: crate.position.clone() };
-      if (this.depot?.inRange(position) &&
-        this.aiming.at(aim, this.depot.position.add(new Vector3(0, 1.05, 0)), 0.9))
-        return { e: 'buyAmmo', ePosition: this.depot.position.clone(), buyCost: this.depot.config.price };
+      if (this.depot?.inRange(aim.origin) && !this.depot.visual.dispensing &&
+        this.aiming.at(aim, this.depot.visual.button, 0.55))
+        return { e: 'buyAmmo', ePosition: this.depot.visual.button, buyCost: this.depot.config.price };
     }
   }
 
   take(position: Vector3, aim: Ray): boolean {
     const crate = this.nearAmmoCrate(position, aim);
-    const camera = this.scene.activeCamera;
-    if (!crate || !camera || !this.carry.take(crate)) return false;
-    crate.hold(camera);
-    return true;
+    return !!crate && this.carry.take(crate);
   }
 
-  buy(): boolean {
-    if (!this.depot) return false;
-    const camera = this.scene.activeCamera;
+  buy(availableCoins: number): boolean {
+    if (!this.depot || this.depot.visual.dispensing) return false;
     const cost = this.depot.config.price;
-    if (!camera || this.carry.item || !this.runProfile.spendCoins(cost)) return false;
-    const crate = new AmmoCrate(this.scene, this.depot.config);
-    if (!this.carry.take(crate)) { crate.dispose(); this.runProfile.addCoins(cost); return false; }
-    this.ammoCrates.push(crate);
-    crate.hold(camera);
+    if (this.carry.item || availableCoins < cost || !this.runProfile.spendCoins(cost)) return false;
+    this.depot.visual.begin();
     return true;
   }
 
-  show(position: Vector3, action: InteractionActions, zones: readonly TurretAmmoZoneVisual[]): void {
+  show(dt: number, position: Vector3, action: InteractionActions, zones: readonly TurretAmmoZoneVisual[], coins: number): void {
     const carriedAmmo = this.carry.item instanceof AmmoCrate;
     for (const zone of zones) zone.setVisible(carriedAmmo);
-    for (const crate of this.ammoCrates) crate.showPickup(position, action.e === 'takeAmmo' && !!action.ePosition &&
-      Vector3.DistanceSquared(action.ePosition, crate.position) < 0.01);
-    this.depot?.visual.showPurchase(position, action.e === 'buyAmmo',
-      this.depot.config.price, this.runProfile.coins);
+    if (!this.depot) return;
+    const view = this.depot.visual;
+    if (view.update(dt)) {
+      const crate = new AmmoCrate(this.scene, this.crateModel!, this.depot.config);
+      crate.eject(view.outlet, view.forward);
+      this.ammoCrates.push(crate);
+    }
+    view.show(position, action, this.depot.config.price, coins);
   }
 
   dispose(): void {
+    this.depot?.visual.dispose();
     for (const crate of this.ammoCrates) crate.dispose();
     this.ammoCrates.length = 0;
   }
@@ -64,7 +63,7 @@ export class AmmoSupply {
   private nearAmmoCrate(position: Vector3, aim: Ray): AmmoCrate | undefined {
     return this.ammoCrates.filter(crate => crate.isPlaced &&
       Vector3.DistanceSquared(crate.position, position) <= crate.config.pickupRange ** 2 &&
-      this.aiming.at(aim, crate.position.add(new Vector3(0, crate.config.size * 0.4, 0)), crate.config.size * 0.75))
+      this.aiming.at(aim, crate.position, crate.config.width * 0.58))
       .sort((a, b) => Vector3.DistanceSquared(a.position, position) - Vector3.DistanceSquared(b.position, position))[0];
   }
 

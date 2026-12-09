@@ -5,14 +5,24 @@ const config={slideDurationSeconds:0.4,interactionRange:2.5,slideDistance:1.05} 
 
 export class AirlockDoor {
   readonly config=config;
-  private readonly panels:readonly [Mesh,Mesh];
-  private readonly closed:readonly [Vector3,Vector3];
+  private readonly panels:Mesh[]=[];
+  private readonly closed:Vector3[]=[];
+  private readonly blockers:{position:Vector3;radius:number}[];
+  readonly interactionTarget:Vector3;
   private stateValue:SlidingDoorState='closed';
   private progress=0;
   private locked=false;
 
-  constructor(scene:Scene,readonly position:Vector3,readonly yaw:number,width:number) {
+  constructor(scene:Scene,readonly position:Vector3,readonly yaw:number,width:number,
+    private readonly lift?:(progress:number)=>void,target?:Vector3) {
     const axis=new Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+    this.interactionTarget=target ?? position.add(new Vector3(0,1.5,0));
+    const count=Math.ceil(width/.96);
+    const spacing=width/count;
+    this.blockers=Array.from({length:count},(_,i)=>({
+      position:position.add(axis.scale((i+.5)*spacing-width/2)),radius:spacing/2
+    }));
+    if(lift) return;
     const halfWidth=width/2;
     const create=(name:string,offset:number)=>{
       const panel=MeshBuilder.CreateBox(name,{width:halfWidth,height:3,depth:0.22},scene);
@@ -28,6 +38,7 @@ export class AirlockDoor {
   get state():SlidingDoorState { return this.stateValue; }
   get isLocked():boolean { return this.locked; }
   get movementBlockers():readonly {position:Vector3;radius:number}[] {
+    if(this.lift) return this.progress>=.60 ? [] : this.blockers;
     if(this.stateValue==='open' || this.stateValue==='opening') return [];
     return this.panels.map(panel=>({position:panel.position,radius:0.48}));
   }
@@ -42,12 +53,14 @@ export class AirlockDoor {
   update(dt:number,occupied:(point:Vector3)=>boolean):void {
     if(this.stateValue==='opening') {
       this.progress=Math.min(1,this.progress+dt/this.config.slideDurationSeconds);
-      this.setOffset(this.progress*this.config.slideDistance);
+      this.updatePanels();
       if(this.progress===1) this.stateValue='open';
     } else if(this.stateValue==='closing') {
-      if(occupied(this.position)) { this.stateValue='opening'; return; }
+      if(this.lift ? this.blockers.some(b=>occupied(b.position)) : occupied(this.position)) {
+        this.stateValue='opening'; return;
+      }
       this.progress=Math.max(0,this.progress-dt/this.config.slideDurationSeconds);
-      this.setOffset(this.progress*this.config.slideDistance);
+      this.updatePanels();
       if(this.progress===0) this.stateValue='closed';
     }
   }
@@ -59,7 +72,9 @@ export class AirlockDoor {
   setLocked(locked:boolean):void { this.locked=locked; if(locked) this.close(); }
   dispose():void { for(const panel of this.panels) panel.dispose(false,true); }
 
-  private setOffset(distance:number):void {
+  private updatePanels():void {
+    if(this.lift) { this.lift(this.progress); return; }
+    const distance=this.progress*this.config.slideDistance;
     const axis=new Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
     this.panels[0].position.copyFrom(this.closed[0]).addInPlace(axis.scale(-distance));
     this.panels[1].position.copyFrom(this.closed[1]).addInPlace(axis.scale(distance));

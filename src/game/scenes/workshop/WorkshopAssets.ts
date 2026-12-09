@@ -12,7 +12,8 @@ export class WorkshopAssets {
   private constructor(readonly turret: ImportedTurretAsset, readonly turretKit: AssetContainer, readonly zombie?: ImportedZombieAsset,
     readonly vacuum?: ModelAsset, readonly blaster?: ModelAsset, readonly hammer?: ModelAsset,
     readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset, readonly reactorRoom?: AssetContainer,
-    readonly turretShop?: AssetContainer) { }
+    readonly turretShop?: AssetContainer, readonly ammoShop?: AssetContainer, readonly ammoCrate?: AssetContainer,
+    readonly trashAirlock?: AssetContainer) { }
 
   static async load(scene: Scene, level: LevelDefinition): Promise<WorkshopAssets> {
     const assets = await Promise.all([
@@ -29,6 +30,15 @@ export class WorkshopAssets {
         : undefined,
       level.rooms.core.reactorCeiling
         ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/turret-shop.glb`, scene)
+        : undefined,
+      level.rooms.core.reactorCeiling
+        ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/ammo-shop.glb`, scene)
+        : undefined,
+      level.ammoDepotPosition || level.rooms.core.reactorCeiling
+        ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/ammo-crate.glb`, scene)
+        : undefined,
+      level.trashAirlock?.side === 'reactor-bay'
+        ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/trash-airlock.glb`, scene)
         : undefined
     ] as const);
     return new WorkshopAssets(...assets);
@@ -39,6 +49,9 @@ export class WorkshopAssets {
     this.zombie?.dispose();
     this.reactorRoom?.dispose();
     this.turretShop?.dispose();
+    this.ammoShop?.dispose();
+    this.ammoCrate?.dispose();
+    this.trashAirlock?.dispose();
     this.turretKit.dispose();
     for (const model of [this.vacuum, this.blaster, this.hammer, this.hand, this.vacuumHand]) model?.dispose();
   }
