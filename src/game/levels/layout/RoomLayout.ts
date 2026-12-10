@@ -2,14 +2,17 @@ import { Vector3 } from '@babylonjs/core';
 import { cellSpacing, halfRoom, type Room } from './workshopLayout';
 import type { LevelDefinition } from '../LevelDefinition';
 import { ReactorRoomLayout } from './ReactorRoomLayout';
+import { BoardingPort } from './BoardingPort';
 
 export class RoomLayout {
   readonly entries: readonly [string, Room][];
   private readonly roomsByCell = new Map<string,string[]>();
   readonly reactor?: ReactorRoomLayout;
+  readonly boarding?: BoardingPort;
 
   constructor(readonly level: LevelDefinition) {
     this.entries = Object.entries(level.rooms);
+    if (level.waveBoarding) this.boarding = BoardingPort.locate(level, id => this.center(id), id => this.radius(id));
     for (const [id, room] of this.entries) {
       const center = this.center(id), radius = this.radius(id);
       for (let x = Math.round((center.x-radius)/cellSpacing); x <= Math.round((center.x+radius)/cellSpacing); ++x)

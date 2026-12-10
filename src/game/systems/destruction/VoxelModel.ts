@@ -14,8 +14,10 @@ import { buildPosedVoxelFragment, buildRigidVoxelFragment } from './RigidVoxelFr
 import { shooterDebrisConfig } from './destructionConfig';
 import type { VoxelDamageCandidate, VoxelDamageEntry, VoxelDamagePlan, VoxelWorldBounds } from './VoxelImpact';
 import { defaultVoxPalette, type ParsedVoxModel } from './VoxAsset';
+import { paintLooseCube, particleSurface, type CellFinish, type VoxelSurface } from './VoxelSurface';
 
 type VoxelPiece = {
+  finish?: CellFinish;
   id: number;
   localPosition: Vector3;
   restLocalPosition: Vector3;
@@ -34,6 +36,7 @@ type VoxelPiece = {
 };
 
 type RawVoxelPiece = {
+  finish?: CellFinish;
   localPosition: Vector3;
   colorIndex: number;
   gridX: number;
@@ -81,7 +84,8 @@ export class VoxelModel {
     private readonly voxelSize: number,
     private readonly debrisController: VoxelDebrisController,
     position: Vector3,
-    private rotationY: number
+    private rotationY: number,
+    private readonly surface?: VoxelSurface
   ) {
     this.fragments = new ModelDebris(scene, voxelSize, debrisController, this);
     this.root = new TransformNode('voxel-model-root', scene);
@@ -90,8 +94,8 @@ export class VoxelModel {
   }
 
   static fromData(scene: Scene, data: ParsedVoxModel, position: Vector3,
-    debris: VoxelDebrisController, voxelSize: number, rotationY = 0): VoxelModel {
-    const model = new VoxelModel(scene, voxelSize, debris, position, rotationY);
+    debris: VoxelDebrisController, voxelSize: number, rotationY = 0, surface?: VoxelSurface): VoxelModel {
+    const model = new VoxelModel(scene, voxelSize, debris, position, rotationY, surface);
     model.build(data);
     return model;
   }
@@ -592,15 +596,15 @@ export class VoxelModel {
     const half = this.voxelSize * 0.5;
     const sourceCube = MeshBuilder.CreateBox('voxel-intact-source', { size: this.voxelSize }, this.scene);
     this.palette = palette;
-    const intactMaterial = new StandardMaterial('voxel-intact-material', this.scene);
-
-    intactMaterial.diffuseColor = Color3.White();
-    intactMaterial.specularColor = new Color3(0.04, 0.04, 0.04);
-    this.intactMaterial = intactMaterial;
+    if (!this.surface) {
+      this.intactMaterial = new StandardMaterial('voxel-intact-material', this.scene);
+      this.intactMaterial.specularColor = new Color3(0.04, 0.04, 0.04);
+    }
 
     const rawPiecesByChunk = new Map<string, RawVoxelPiece[]>();
 
     for (const piece of pieces) {
+      if (this.surface) piece.finish = this.surface.cell(piece.gridX,piece.gridY,piece.gridZ);
       const chunkKey = this.getChunkKey(piece.gridX, piece.gridY, piece.gridZ);
       const chunkPieces = rawPiecesByChunk.get(chunkKey);
 
@@ -617,20 +621,22 @@ export class VoxelModel {
         computeBoundingBox: true
       });
 
+      if (this.surface) particles.computeParticleTexture = false;
       particles.addShape(sourceCube, chunkPieces.length, {
+        vertexFunction: this.surface && particleSurface(sourceCube,this.voxelSize,this.surface,chunkPieces),
         positionFunction: (particle: SolidParticle, index: number) => {
           const piece = chunkPieces[index];
           const color = palette[piece.colorIndex] ?? Color3.White();
 
           particle.position.copyFrom(piece.localPosition);
-          particle.color = new Color4(color.r, color.g, color.b, 1);
+          if (!this.surface) particle.color = new Color4(color.r, color.g, color.b, 1);
         }
       });
 
       const mesh = particles.buildMesh();
 
       mesh.parent = this.root;
-      mesh.material = intactMaterial;
+      mesh.material = this.surface?.material ?? this.intactMaterial;
       mesh.checkCollisions = false;
       mesh.isPickable = false;
       this.chunks.set(chunkKey, { particles, mesh, activeCount: chunkPieces.length });
@@ -640,6 +646,7 @@ export class VoxelModel {
         const gridKey = voxelGridKey(rawPiece.gridX, rawPiece.gridY, rawPiece.gridZ, this.gridSizeX, this.gridSizeY);
         const piece: VoxelPiece = {
           id: this.nextPieceId,
+          finish: rawPiece.finish,
           localPosition: rawPiece.localPosition,
           restLocalPosition: rawPiece.localPosition.clone(),
           localPitch: 0,
@@ -689,17 +696,21 @@ export class VoxelModel {
     const position = this.getWorldPosition(piece.localPosition);
     const color = this.palette[piece.colorIndex] ?? Color3.White();
     if (!physical && this.scene.getEngine().getCaps().instancedArrays) {
-      const cube = DebrisCubeBatch.forScene(this.scene).add(position,this.voxelSize,color);
+      const cube = DebrisCubeBatch.forScene(this.scene,this.surface).add(position,this.voxelSize,color,undefined,piece.finish);
+      if (this.surface) cube.rotation.y = this.rotationY;
       this.fragments.register(cube,'chip',0,velocity,spin);
       return;
     }
     const cube = MeshBuilder.CreateBox('voxel-debris', {size:this.voxelSize}, this.scene);
     cube.position.copyFrom(position);
-    cube.material = this.getMaterial(piece.colorIndex,this.palette);
+    if (this.surface && piece.finish) {
+      paintLooseCube(cube,this.voxelSize,this.surface,piece.finish);
+      cube.rotation.y = this.rotationY;
+    } else cube.material = this.getMaterial(piece.colorIndex,this.palette);
     const mass = 0.01;
     this.fragments.register(cube,'chip',mass,velocity,spin,physical
       ? () => new PhysicsAggregate(cube,PhysicsShapeType.BOX,{mass,friction:0.45,restitution:0},this.scene)
-      : undefined,color);
+      : undefined,color,this.surface,piece.finish);
   }
 
   private groupOrigin(pieces: readonly VoxelPiece[]): Vector3 {
@@ -713,11 +724,12 @@ export class VoxelModel {
     const source = MeshBuilder.CreateBox('fragment-cell', { size: this.voxelSize }, this.scene);
     const particles = new SolidParticleSystem('fallen-section', this.scene, { updatable: false });
     particles.addShape(source, pieces.length, {
+      vertexFunction: this.surface && particleSurface(source,this.voxelSize,this.surface,pieces),
       positionFunction: (particle: SolidParticle, index: number) => {
         const piece = pieces[index];
         piece.localPosition.subtractToRef(origin, particle.position);
         const color = this.palette[piece.colorIndex] ?? Color3.White();
-        particle.color = new Color4(color.r, color.g, color.b, 1);
+        if (!this.surface) particle.color = new Color4(color.r, color.g, color.b, 1);
       }
     });
     const mesh = particles.buildMesh();
@@ -725,7 +737,7 @@ export class VoxelModel {
     mesh.position.copyFrom(this.getWorldPosition(origin));
     mesh.rotation.x = this.root.rotation.x;
     mesh.rotation.y = this.rotationY;
-    mesh.material = this.getMaterial(-1, this.palette);
+    mesh.material = this.surface?.material ?? this.getMaterial(-1, this.palette);
     mesh.isPickable = mesh.checkCollisions = false;
     const separation=origin.subtract(sharedOrigin);
     separation.y=0;

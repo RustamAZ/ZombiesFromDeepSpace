@@ -1,5 +1,6 @@
 import { Scene, Vector3 } from '@babylonjs/core';
 import { SlidingDoor } from '../../../entities/doors/SlidingDoor';
+import type { PassageDoorSkin } from '../../../entities/doors/PassageDoorSkin';
 import { slidingDoorConfig, type SlidingDoorConfig } from '../../../entities/doors/config';
 import { DoorPassage } from '../../../entities/doors/services/DoorPassage';
 import type { Impact } from '../../../entities/projectiles/Projectile';
@@ -21,8 +22,8 @@ export class WorkshopDoors {
   constructor(private readonly scene: Scene, private readonly debris: VoxelDebrisController,
     private readonly grid: NavigationGrid, private readonly damage: WorldDamageTargets) { }
 
-  add(position: Vector3, yaw: number): number {
-    return this.items.push(this.makeDoor(position, yaw)) - 1;
+  add(position: Vector3, yaw: number, skin?: PassageDoorSkin): number {
+    return this.items.push(this.makeDoor(position, yaw, skin)) - 1;
   }
 
   finishNavigation(): void {
@@ -45,7 +46,9 @@ export class WorkshopDoors {
       this.damage.removeDoor(target);
       target.model.leaveLooseDebris();
     }
-    const restored = this.makeDoor(old.position.clone(), old.yaw, old.width, old.config, old.passage);
+    const restored = this.makeDoor(old.position.clone(), old.yaw, old.skin, old.width, old.config, old.passage);
+    restored.accessLocked = old.accessLocked;
+    restored.damageLocked = old.damageLocked;
     this.items[index] = restored;
     return restored;
   }
@@ -62,10 +65,11 @@ export class WorkshopDoors {
     this.items.length = 0;
   }
 
-  private makeDoor(position: Vector3, yaw: number, width = doorWidth, config: SlidingDoorConfig = slidingDoorConfig,
-    passage = new DoorPassage(position, yaw, width, config.voxelLayers, config.voxelSize, this.grid.radius, this.grid.height)): SlidingDoor {
+  private makeDoor(position: Vector3, yaw: number, skin?: PassageDoorSkin, width = doorWidth, config: SlidingDoorConfig = slidingDoorConfig,
+    passage = new DoorPassage(position, yaw, width, config.voxelLayers, config.voxelSize, this.grid.radius, this.grid.height,
+      skin ? 2 * Math.ceil((width / 2) / config.voxelSize) : undefined)): SlidingDoor {
     const door = new SlidingDoor(this.scene, this.debris, position, yaw, width, passage,
-      closed => this.registerClosed(closed), opened => this.openPassage(opened), config);
+      closed => this.registerClosed(closed), opened => this.openPassage(opened), config, skin);
     for (const target of door.targets) {
       this.damage.registerDoor(target);
       target.setAfterDamage((removed, detached) => this.removeDamagedCells(door, target, removed, detached));

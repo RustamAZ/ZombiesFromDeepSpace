@@ -24,6 +24,7 @@ export class TurretDeployment {
   private readonly turretSightBudget = new TurretSightBudget(cubeTurretConfig.sightChecksPerFrame);
   private turretUpdateCursor = 0;
   private readonly roomTurrets = new Map<string, Set<EnemyTarget>>();
+  private readonly noTurrets: ReadonlySet<EnemyTarget> = new Set();
   get visualCounts() { return this.turretVisualVisibility.counts; }
 
   constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
@@ -48,7 +49,7 @@ export class TurretDeployment {
 
   startingTurret(id: string): Turret | undefined { return this.starting.get(id); }
   inRoom(id: string): ReadonlySet<EnemyTarget> {
-    return this.roomTurrets.get(id)!;
+    return this.roomTurrets.get(id) ?? this.noTurrets;
   }
 
   install(position: Vector3): void {

@@ -29,13 +29,15 @@ export function mountLocalizedSign(anchor: TransformNode, id: SignId): Mesh {
   const unsubscribe = languageSettings.subscribe(language => {
     const { title, subtitle } = signTexts[language][id];
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = '#fff1df';
+    ctx.fillStyle = id === 'passage' ? '#ffbb48' : '#fff1df';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 54px sans-serif';
-    ctx.fillText(title, width / 2, 34, width - 8);
-    ctx.font = 'bold 38px sans-serif';
-    ctx.fillText(subtitle, width / 2, 98, width - 8);
+    ctx.font = subtitle ? 'bold 54px sans-serif' : 'bold 74px sans-serif';
+    ctx.fillText(title, width / 2, subtitle ? 34 : height/2, width - 8);
+    if (subtitle) {
+      ctx.font = 'bold 38px sans-serif';
+      ctx.fillText(subtitle, width / 2, 98, width - 8);
+    }
     texture.update();
   });
   face.onDisposeObservable.addOnce(() => {

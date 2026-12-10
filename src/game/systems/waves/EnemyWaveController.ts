@@ -13,6 +13,12 @@ interface WaveProgression {
   completed(wave:number):void;
   started(wave:number):void;
 }
+interface WaveTransport {
+  prepare(wave: number, remainingSeconds: number): void;
+  begin(wave: number): void;
+  readonly canSpawn: boolean;
+  seal(): void;
+}
 
 export class EnemyWaveController {
   private phaseValue:WavePhase='preparation';
@@ -22,9 +28,9 @@ export class EnemyWaveController {
   private batchRemaining=0;
   private phaseIn=0;
   private readonly tracked=new Set<Enemy>();
-  constructor(private readonly waves:readonly WaveDefinition[],private readonly spawn:()=>Enemy,
+  constructor(private readonly waves:readonly WaveDefinition[],private readonly spawn:()=>Enemy | undefined,
     private readonly progression:WaveProgression,private readonly onEnemyDefeated?:()=>void,
-    private readonly finishAfterLastWave=false) {
+    private readonly finishAfterLastWave=false, private readonly transport?: WaveTransport) {
     if (!waves.length) {
       this.phaseValue='intermission';
       this.phaseIn=0;
@@ -64,14 +70,20 @@ export class EnemyWaveController {
     }
     if (this.phaseValue==='preparation' || this.phaseValue==='intermission') {
       if (this.phaseValue==='intermission' && !this.progression.ready()) { this.phaseValue='objectives'; return; }
+      this.transport?.prepare(this.waveIndex+1,this.phaseIn);
       this.phaseIn-=dt;
       if (this.phaseIn<=0) {
         this.phaseValue='spawning'; this.queued=this.current.enemyCount; this.spawnIn=0;
         this.progression.started(this.waveIndex+1);
+        this.transport?.begin(this.waveIndex+1);
       }
       return;
     }
     if (this.phaseValue==='spawning') {
+      if (this.transport && !this.transport.canSpawn) {
+        this.transport.begin(this.waveIndex+1);
+        return;
+      }
       this.spawnIn-=dt;
       const wave=this.current;
       const batch=Math.min(wave.spawnBatchSize,wave.endless ? wave.spawnBatchSize : this.queued,wave.maxAlive);
@@ -82,13 +94,20 @@ export class EnemyWaveController {
       }
       const count=Math.min(this.batchRemaining,wave.maxSpawnsPerFrame ?? this.batchRemaining,freeSlots);
       for (let i=0;i<count;++i) {
-        this.tracked.add(this.spawn());
+        const enemy = this.spawn();
+        if (!enemy) {
+          this.batchRemaining=0;
+          this.spawnIn=Math.min(wave.spawnIntervalSeconds,.2);
+          break; // Leave the ticket in the queue until a landing spot is clear.
+        }
+        this.tracked.add(enemy);
         ++livingCount;
         --this.batchRemaining;
         if (!wave.endless) --this.queued;
       }
       if (!wave.endless && !this.queued) this.phaseValue='clearing';
     }
+    if (this.phaseValue==='clearing' && !livingCount) this.transport?.seal();
     if (this.phaseValue==='clearing' && !this.tracked.size) {
       this.progression.completed(this.waveIndex+1);
       if (this.finishAfterLastWave && this.waveIndex===this.waves.length-1) {

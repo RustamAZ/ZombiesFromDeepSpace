@@ -97,6 +97,15 @@ export class VoxelDebrisController {
     this.queue.length=0;
   }
 
+  discardWhere(matches: (point: Vector3) => boolean): void {
+    for (let i=this.queue.length-1;i>=0;i--) {
+      const entry=this.queue[i], point=entry.position?.();
+      if (!point || entry.vacuum || !matches(point)) continue;
+      this.queue.splice(i,1);
+      this.remove(entry);
+    }
+  }
+
   evictOwner(owner:object): void {
     for (let i=this.queue.length-1;i>=0;--i) {
       if (this.queue[i].owner!==owner) continue;

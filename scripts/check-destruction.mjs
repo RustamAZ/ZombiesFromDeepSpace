@@ -283,6 +283,52 @@ try {
   assert.equal(doorway.revision,closedRevision+1,'Group assault must publish just the first opening');
   console.log(`Door passage: ${blockedShots} blocked hits, 0 replans; first breach, 1 signal for both leaves`);
   workshopDoors.dispose();
+  // The two independently moving leaves meet on the centre texel of the painted door.
+  const {PassageDoorSkin}=await mod('entities/doors/PassageDoorSkin');
+  const paintedDoors=new WorkshopDoors(scene,debris,grid,new WorldDamageTargets());
+  paintedDoors.add(new Vector3(0,0,10),Math.PI/2,new PassageDoorSkin(scene));
+  const painted=paintedDoors.items[0];
+  const [leftMesh,rightMesh]=painted.targets.map(t=>t.model.getIntactMeshes()[0]);
+  const uv=leftMesh.getVerticesData('uv').slice();
+  function faceRange(mesh,cellIndex,normalZ) {
+    const normals=mesh.getVerticesData('normal'), atlas=mesh.getVerticesData('uv'), u=[];
+    // Babylon box geometry has 24 vertices per particle, including independent face corners.
+    for(let i=cellIndex*24;i<(cellIndex+1)*24;i++)
+      if(normals[i*3+2]===normalZ)u.push(atlas[i*2]);
+    return [Math.min(...u),Math.max(...u)];
+  }
+  const cellsPerColumn=12*3;
+  function assertEvenLeaves(door, travel) {
+    const seam=door.position.z;
+    const [left,right]=door.targets.map(t=>t.model.getWorldBounds());
+    const near=(actual,expected)=>assert(Math.abs(actual-expected)<1e-5, `expected ${expected}, got ${actual}`);
+    near(left.min.z,seam+travel);
+    near(right.max.z,seam-travel);
+    near(left.max.z-left.min.z,2.25);
+    near(right.max.z-right.min.z,2.25);
+  }
+  assert.deepEqual(painted.targets.map(t=>t.model.remainingCells),[9*cellsPerColumn,9*cellsPerColumn]);
+  assertEvenLeaves(painted,0);
+  assert.deepEqual(faceRange(leftMesh,0,-1),[4/1024,32/1024]);
+  assert.equal(faceRange(leftMesh,0,-1)[1],faceRange(leftMesh,cellsPerColumn,-1)[0]);
+  assert.equal(faceRange(leftMesh,8*cellsPerColumn,-1)[1],faceRange(rightMesh,0,-1)[0]);
+  assert.equal(faceRange(leftMesh,8*cellsPerColumn+2,1)[0],faceRange(rightMesh,2,1)[1]);
+  assert.deepEqual(faceRange(leftMesh,1,-1),[64/1024,64/1024],'Interior cells must reveal orange core enamel');
+  painted.open();
+  painted.update(painted.config.slideDurationSeconds/2,()=>false);
+  assertEvenLeaves(painted,painted.config.slideDistance/2);
+  painted.update(1,()=>false);
+  assertEvenLeaves(painted,painted.config.slideDistance);
+  painted.close();painted.update(1,()=>false);
+  assertEvenLeaves(painted,0);
+  const leaf=painted.targets[0].model;
+  const firstCell=leaf.getSolidContactBounds()[0].voxelId;
+  leaf.applyDamagePlan({removedVoxelIds:[firstCell],debrisEntries:[]});
+  assert.deepEqual(leftMesh.getVerticesData('uv'),uv,'Sparse SPS updates must preserve the whole decal');
+  const replacement=paintedDoors.repair(painted);
+  assertEvenLeaves(replacement,0);
+  assert.deepEqual(replacement.targets[0].model.getIntactMeshes()[0].getVerticesData('uv'),uv);
+  paintedDoors.dispose();
   debris.clear();
   console.log('Destruction checks passed');
 } finally {

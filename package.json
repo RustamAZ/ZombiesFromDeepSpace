@@ -10,6 +10,7 @@
     "check:architecture": "node scripts/check-architecture.mjs",
     "check:navigation": "node scripts/check-navigation.mjs",
     "check:zombies": "node scripts/check-zombie-rooms.mjs",
+    "check:boarding": "node scripts/check-boarding.mjs",
     "check:destruction": "node scripts/check-destruction.mjs",
     "perf:measure": "npm run build && node scripts/performance/measure.mjs",
     "perf:compare": "node scripts/performance/compare.mjs"

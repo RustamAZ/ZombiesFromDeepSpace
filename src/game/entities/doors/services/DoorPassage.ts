@@ -7,7 +7,6 @@ export class DoorPassage {
   revision = 0;
   passable = false;
   readonly bounds: VoxelWorldBounds;
-  private readonly columns: number;
   private readonly occupied: Uint16Array;
   private readonly sin: number;
   private readonly cos: number;
@@ -16,8 +15,8 @@ export class DoorPassage {
 
   constructor(readonly center: Vector3, yaw: number, width: number,
     private readonly layers: number, private readonly cellSize: number,
-    private readonly radius: number, private readonly height: number) {
-    this.columns = Math.round(width / cellSize);
+    private readonly radius: number, private readonly height: number,
+    readonly columns = Math.round(width / cellSize)) {
     this.occupied = new Uint16Array(this.columns * layers);
     this.occupiedDepths = new Uint16Array(this.columns);
     this.sin = Math.sin(yaw);

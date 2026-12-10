@@ -19,6 +19,7 @@ export interface NavigationRoom {
 /** Forward exits are shared for the lifetime of a level, including when a door is damaged or repaired. */
 export class RoomPassages {
   private readonly rooms = new Map<string, NavigationRoom>();
+  private readonly landing?: NavigationRoom;
 
   constructor(private readonly layout: RoomLayout, readonly coreRoom: string, radius: number) {
     const neighbors = new Map<string, string[]>();
@@ -50,11 +51,23 @@ export class RoomPassages {
           this.rooms.get(id)!.exits.push(...this.lanes(id, next, radius));
       }
     }
+    const port = layout.boarding;
+    if (port) {
+      const apron = 3 * radius;
+      const hold = port.length + port.cabinDepth;
+      const scope = { id: 'boarding/cabin', contains: (p: Vector3) => port.contains(p, port.length-.2, hold) };
+      const tunnel = { id: 'boarding/collar', tunnel: true, contains: (p: Vector3) => port.contains(p, -2*apron, hold) };
+      this.landing = { id: scope.id, scope, exits: [0,-radius*2,radius*2].map(x => ({
+        approach: port.point(x,port.length+apron), middle: port.point(x,port.length/2),
+        entry: port.point(x,-apron), scope: tunnel
+      })) };
+    }
   }
 
   at(position: Vector3): NavigationRoom | undefined {
     const id = this.layout.containingRoom(position);
-    return id === undefined ? undefined : this.rooms.get(id);
+    if (id !== undefined) return this.rooms.get(id);
+    if (this.landing?.scope.contains(position)) return this.landing;
   }
 
   private lanes(id: string, next: string, radius: number): PassageLane[] {

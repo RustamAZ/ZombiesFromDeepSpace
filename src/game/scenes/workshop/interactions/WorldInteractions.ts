@@ -164,7 +164,7 @@ export class WorldInteractions {
   }
 
   private nearDoor(position: Vector3): SlidingDoor | undefined {
-    return this.slidingDoors.filter(item => Vector3.DistanceSquared(item.position, position) <= item.config.interactionRange ** 2)
+    return this.slidingDoors.filter(item => !item.accessLocked && Vector3.DistanceSquared(item.position, position) <= item.config.interactionRange ** 2)
       .sort((a, b) => Vector3.DistanceSquared(a.position, position) - Vector3.DistanceSquared(b.position, position))[0];
   }
 

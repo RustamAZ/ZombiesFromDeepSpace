@@ -13,6 +13,7 @@ export interface LevelDefinition {
   readonly rooms: Readonly<Record<string, Room>>;
   readonly roomShape?: 'octagon';
   readonly spawnRoomIds?: readonly [string, ...string[]];
+  readonly waveBoarding?: boolean;
   readonly sideWindowRoomIds?: readonly string[];
   readonly trashAirlock?:{readonly roomId:string;readonly side:'left'|'right';readonly offset:number}
     | {readonly roomId:string;readonly side:'reactor-bay'};

@@ -2,8 +2,14 @@ import { Color3, Scene, Vector3 } from '@babylonjs/core';
 import { VoxelModel } from '../../systems/destruction/VoxelModel';
 import type { VoxelDebrisController } from '../../systems/destruction/VoxelDebrisController';
 import type { VoxVoxel } from '../../systems/destruction/VoxAsset';
+import type { PassageDoorSkin } from './PassageDoorSkin';
 
 const palette=['#EB744C','#D55A40','#FFD36A','#F4EBCB','#354754'].map(Color3.FromHexString);
+
+function workshopPanelColor(x: number, y: number, columns: number, rows: number): number {
+  const r=Math.hypot(x-(columns-1)/2,y-(rows-1)/2);
+  return r<=1.2?4:r<=2.35?3:r<=3.45?2:y%3===0 || (x+2*Math.floor(y/3))%5===0?1:0;
+}
 
 export class SlidingDoorVisual {
   readonly left: VoxelModel;
@@ -11,8 +17,9 @@ export class SlidingDoorVisual {
   private readonly closedLeft: Vector3;
   private readonly closedRight: Vector3;
   constructor(scene: Scene, debris: VoxelDebrisController, position: Vector3,
-    private readonly yaw: number, width: number, height: number, private readonly layers: number, private readonly cell: number) {
-    const columns=Math.round(width/this.cell), rows=Math.round(height/this.cell);
+    private readonly yaw: number, columns: number, height: number, private readonly layers: number, private readonly cell: number,
+    private readonly skin?: PassageDoorSkin) {
+    const rows=Math.round(height/this.cell);
     const leftColumns=Math.floor(columns/2), rightColumns=columns-leftColumns;
     this.left=this.createHalf(scene,debris,leftColumns,rows,0,columns);
     this.right=this.createHalf(scene,debris,rightColumns,rows,leftColumns,columns);
@@ -29,9 +36,7 @@ export class SlidingDoorVisual {
     firstColumn: number, totalColumns: number): VoxelModel {
     const voxels: VoxVoxel[]=[];
     for (let across=0;across<columns;++across) for (let y=0;y<rows;++y) for (let depth=0;depth<this.layers;++depth) {
-      const globalColumn=firstColumn+across;
-      const r=Math.hypot(globalColumn-(totalColumns-1)/2,y-(rows-1)/2);
-      const color=r<=1.2?4:r<=2.35?3:r<=3.45?2:y%3===0 || (globalColumn+2*Math.floor(y/3))%5===0?1:0;
+      const color=this.skin?.coreColorIndex(across,y,depth) ?? workshopPanelColor(firstColumn+across,y,totalColumns,rows);
       // Vox asset uses x and y for the floor plane and z for height.
       voxels.push({x:across,y:depth,z:y,colorIndex:color});
     }
@@ -39,7 +44,7 @@ export class SlidingDoorVisual {
       // Parsed VOX data stores X and Y on the floor plane, with Z as height.
       size: new Vector3(columns,this.layers,rows),
       voxels,
-      palette
-    }, Vector3.Zero(), debris, this.cell);
+      palette: this.skin?.corePalette ?? palette
+    }, Vector3.Zero(), debris, this.cell, 0, this.skin?.leaf(firstColumn > 0,columns,rows,this.layers));
   }
 }

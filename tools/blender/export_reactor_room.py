@@ -2,6 +2,7 @@
 import json
 import math
 import struct
+import sys
 import tempfile
 from collections import defaultdict
 from pathlib import Path
@@ -37,6 +38,8 @@ def unlit(material):
 
 
 def export_selected(filename, objects, shared_images=False, **options):
+    if '--room-only' in sys.argv and filename != 'reactor-room.glb':
+        return
     bpy.ops.object.select_all(action='DESELECT')
     for obj in objects:
         obj.select_set(True)
@@ -164,7 +167,8 @@ for obj in objects:
     obj.data = obj.data.copy()
     sector = obj.name.split(' • ')[0]
     if sector in PORTALS:
-        cut_portal(obj, PORTALS[sector])
+        if not obj.get('authoredPortal'):
+            cut_portal(obj, PORTALS[sector])
         walls.append((obj, PORTALS[sector]))
     groups[obj.data.materials[0]].append(obj)
 assert len(walls) == len(PORTALS)
@@ -172,6 +176,12 @@ deck = next(o for o in objects if o.name.startswith('Deck'))
 lower_thresholds(deck, walls)
 
 exported = []
+for name in ('Passage_HeaderAnchor_LP', 'Passage_LeafTrack_LP'):
+    anchor = bpy.data.objects[name]
+    anchor_pose = ALIGN @ anchor.matrix_world
+    anchor.parent = None
+    anchor.matrix_world = anchor_pose
+    exported.append(anchor)
 for material, parts in groups.items():
     unlit(material)
     bpy.ops.object.select_all(action='DESELECT')

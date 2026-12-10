@@ -1,12 +1,15 @@
-import { type AssetContainer, Color3, DynamicTexture, Light, MeshBuilder, PointLight, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
+import { type AssetContainer, Color3, Light, MeshBuilder, PointLight, Scene, Vector3 } from '@babylonjs/core';
 import { graphicsSettings } from '../../../data/settings/GraphicsSettings';
 import { reactorAirlockConfig } from '../../../entities/airlock/config';
 import type { ReactorRoomLayout } from '../../../levels/layout/ReactorRoomLayout';
 import { doorHeight, doorWidth } from '../../../levels/layout/workshopLayout';
 import type { NavigationGrid } from '../../../systems/navigation/NavigationGrid';
 import { registerMapSolid } from './registerMapSolid';
+import { mountLocalizedSign } from '../../../shared/rendering/LocalizedSign';
 
 export class ReactorRoomView {
+  readonly passageTrack: Vector3;
+  readonly passageDepth: number;
   constructor(private readonly scene: Scene, private readonly room: ReactorRoomLayout,
     private readonly grid: NavigationGrid, model: AssetContainer) {
     const root = model.meshes[0]; // glTF coordinate-system root; retain its rotation and scale.
@@ -17,6 +20,9 @@ export class ReactorRoomView {
       mesh.freezeWorldMatrix();
     }
 
+    const passageFrame = model.meshes.find(mesh => mesh.name === 'Reactor-PassageFrame');
+    if (!passageFrame) throw new Error('Missing reactor passage frame');
+    this.passageDepth = passageFrame.getBoundingInfo().boundingBox.maximumWorld.z - room.at(0).z;
     this.horizontalCollider('deck', 0, true);
     this.horizontalCollider('vault', room.height + 2.64, false);
     for (let sector = 0; sector < 8; sector++) this.wallColliders(sector);
@@ -31,7 +37,12 @@ export class ReactorRoomView {
       consoleBlock.metadata = { placementBlocker: true };
       registerMapSolid(grid, consoleBlock, 3.84, consoleHeight, 1.65);
     }
-    this.sign(0, 'ПЕРЕХОД');
+    const header = model.transformNodes.find(node => node.name === 'Passage_HeaderAnchor_LP');
+    if (!header) throw new Error('Missing reactor passage sign anchor');
+    mountLocalizedSign(header, 'passage');
+    const track = model.transformNodes.find(node => node.name === 'Passage_LeafTrack_LP');
+    if (!track) throw new Error('Missing reactor passage track');
+    this.passageTrack = track.computeWorldMatrix(true).getTranslation();
     this.light('amber', room.at(3, 2.85, room.height - 0.95), '#ff7116', 16, 2.2);
     this.light('blue', room.center.add(new Vector3(0, 2.9, 0)), '#25d9fa', 12, 1.5);
   }
@@ -50,7 +61,7 @@ export class ReactorRoomView {
     const { height, radius } = this.room;
     const half = radius * Math.tan(Math.PI / 8);
     const wall = (across: number, width: number, bottom: number, top: number) => {
-      const depth = 0.7;
+      const depth = sector === 0 ? this.passageDepth : 0.7;
       const mesh = MeshBuilder.CreateBox('reactor-collision-wall-' + sector,
         { width, height: top - bottom, depth }, this.scene);
       mesh.position.copyFrom(this.room.at(sector, -depth / 2, (top + bottom) / 2, across));
@@ -68,26 +79,6 @@ export class ReactorRoomView {
     wall((left - half) / 2, left + half, 0, height);
     wall((right + half) / 2, half - right, 0, height);
     wall(center, opening, sector === 7 ? reactorAirlockConfig.header : doorHeight, height);
-  }
-
-  private sign(sector: number, text: string): void {
-    const name = 'reactor-sign-' + sector;
-    const texture = new DynamicTexture(name, {width: 512, height: 64}, this.scene, true);
-    const ctx = texture.getContext();
-    ctx.fillStyle = '#263545'; ctx.fillRect(0, 0, 512, 64);
-    ctx.strokeStyle = '#ffa442'; ctx.lineWidth = 3; ctx.strokeRect(4, 4, 504, 56);
-    ctx.font = 'bold 32px sans-serif'; ctx.fillStyle = '#fff1d7';
-    ctx.fillText(text, (512 - ctx.measureText(text).width) / 2, 44);
-    texture.update();
-    const material = new StandardMaterial(name, this.scene);
-    material.disableLighting = true;
-    material.emissiveTexture = texture;
-    const sign = MeshBuilder.CreatePlane(name, { width: 3.2, height: 0.4 }, this.scene);
-    sign.position.copyFrom(this.room.at(sector, 0.016, 3.55));
-    sign.rotation.y = sector * Math.PI / 4;
-    sign.material = material;
-    sign.isPickable = false;
-    sign.freezeWorldMatrix();
   }
 
   private light(name: string, position: Vector3, hex: string, range: number, intensity: number): void {

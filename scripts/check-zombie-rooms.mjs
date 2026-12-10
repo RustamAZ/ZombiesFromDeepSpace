@@ -23,10 +23,19 @@ try {
   for (let sector = 0; sector < 8; ++sector)
     assert.equal(ship.containingRoom(hub.at(sector, 0.5)), 'core', 'Room ownership at reactor wall');
   assert.equal(ship.containingRoom(p(13, 7)), undefined, 'Outside beveled wall');
-  const lastTunnel = new RoomPassages(ship, 'core', radius).at(ship.center('defense1')).exits[0];
-  assert.equal(ship.containingRoom(lastTunnel.approach), 'defense1');
-  assert.equal(ship.containingRoom(lastTunnel.entry), 'core');
-  assert.equal(ship.containingRoom(lastTunnel.middle), undefined, 'Corridor between unequal rooms');
+  const dock = ship.boarding;
+  assert.equal(dock.roomId, 'core');
+  const landing = new RoomPassages(ship, 'core', radius).at(dock.point(0,dock.length+2));
+  assert.equal(ship.containingRoom(landing.exits[0].entry), 'core');
+  assert.equal(dock.length,5);
+  const expandedShip = new RoomLayout({...thirdLevel, rooms:{...thirdLevel.rooms,defense1:{cell:[0,1]}},
+    tunnels:[['defense1','core']]});
+  assert.equal(expandedShip.boarding.roomId,'defense1');
+  assert.equal(expandedShip.boarding.origin.z,29);
+  const lastTunnel = new RoomPassages(expandedShip, 'core', radius).at(expandedShip.center('defense1')).exits[0];
+  assert.equal(expandedShip.containingRoom(lastTunnel.approach), 'defense1');
+  assert.equal(expandedShip.containingRoom(lastTunnel.entry), 'core');
+  assert.equal(expandedShip.containingRoom(lastTunnel.middle), undefined, 'Corridor between unequal rooms');
   assert.equal(lastTunnel.middle.z, 10.5, 'Corridor stays between the actual doorways at 8 and 13');
   const rooms=new RoomPassages(layout,'core',radius);
   const victim=(x,z)=>({feet:p(x,z),eyes:new Vector3(x,1.6,z),isAlive:true,visibilityRadius:.3,damage:0,

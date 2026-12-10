@@ -4,6 +4,7 @@ import { VoxelDebrisController } from './VoxelDebrisController';
 import { BatchedDebrisCube, DebrisCubeBatch } from './DebrisCubeBatch';
 import { shooterDebrisConfig } from './destructionConfig';
 import { voxelDebrisMembership } from './physicsCollisionGroups';
+import type { CellFinish, VoxelSurface } from './VoxelSurface';
 
 type Debris = {
   mesh: Mesh | BatchedDebrisCube;
@@ -38,7 +39,7 @@ export class ModelDebris {
   }
 
   register(mesh: Debris['mesh'], kind: 'chip'|'section', mass: number, velocity: Vector3, spin: Vector3,
-    createBody?: () => Debris['aggregate'], cubeColor?: Color3): void {
+    createBody?: () => Debris['aggregate'], cubeColor?: Color3, surface?: VoxelSurface, finish?: CellFinish): void {
     mesh.computeWorldMatrix(true);
     const item: Debris = { mesh, mass, aggregate: createBody?.() };
     if (item.aggregate?.body.shape)
@@ -73,8 +74,8 @@ export class ModelDebris {
       if (!(oldMesh instanceof Mesh)) return;
       oldMesh.isPickable = oldMesh.checkCollisions = false;
       if (cubeColor !== undefined && this.scene.getEngine().getCaps().instancedArrays) {
-        item.mesh = DebrisCubeBatch.forScene(this.scene).add(oldMesh.position, this.voxelSize,
-          cubeColor, oldMesh);
+        item.mesh = DebrisCubeBatch.forScene(this.scene,surface).add(oldMesh.position, this.voxelSize,
+          cubeColor, oldMesh, finish);
         oldMesh.dispose();
       }
     }, dt => {

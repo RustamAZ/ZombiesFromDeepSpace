@@ -12,6 +12,8 @@ export async function runScenario(gameModule) {
   engine.stopRenderLoop();
   engine.getDeltaTime = () => 1000 / 60;
   const debris = workshop.debris, door = workshop.placedDoors[0], camera = scene.activeCamera;
+  // Sample combat damage while the wave simulation is paused.
+  if (game.level.waveBoarding) door.damageLocked = false;
   const vector = (x,y,z) => door.position.clone().set(x,y,z);
   const forward = vector(Math.sin(door.yaw),0,Math.cos(door.yaw));
   const across = vector(Math.cos(door.yaw),0,-Math.sin(door.yaw));
@@ -123,7 +125,7 @@ export async function runScenario(gameModule) {
         {damage:10000,penetration:2,impactRadius:10,forceDestruction:true});
     }
   }
-  frames('twoDoorsNineDeaths',75);
+  frames(workshop.placedDoors.length > 1 ? 'twoDoorsNineDeaths' : 'oneDoorNineDeaths',75);
   const oldDoor = workshop.placedDoors[0], countBeforeRepair=debris.count;
   workshop.doors.repair(oldDoor);
   checks.lostOnRepair=countBeforeRepair-debris.count;

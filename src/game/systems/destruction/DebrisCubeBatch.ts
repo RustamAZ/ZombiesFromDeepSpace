@@ -1,5 +1,6 @@
 import { BoundingInfo, Color3, Matrix, Mesh, MeshBuilder, Quaternion, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
+import { createChipAtlasMaterial, type CellFinish, type VoxelSurface } from './VoxelSurface';
 
 // Only visual cubes use this buffer. A slot can move when another cube is evicted.
 export class BatchedDebrisCube {
@@ -33,15 +34,24 @@ export class BatchedDebrisCube {
 
 export class DebrisCubeBatch {
   private static readonly scenes = new WeakMap<Scene,DebrisCubeBatch>();
+  private static readonly atlases = new WeakMap<StandardMaterial,DebrisCubeBatch>();
   private readonly mesh: Mesh;
   private readonly cubes: BatchedDebrisCube[] = [];
   private matrices = new Float32Array(64 * 16);
-  private colors = new Float32Array(64 * 4);
+  private readonly streams: {name: string; data: Float32Array}[];
   private resize = true;
   private matricesDirty = false;
   private colorsDirty = false;
 
-  static forScene(scene: Scene): DebrisCubeBatch {
+  static forScene(scene: Scene, surface?: VoxelSurface): DebrisCubeBatch {
+    if (surface) {
+      let atlas = this.atlases.get(surface.material);
+      if (!atlas) {
+        atlas = new DebrisCubeBatch(scene,surface);
+        this.atlases.set(surface.material,atlas);
+      }
+      return atlas;
+    }
     let batch = this.scenes.get(scene);
     if (!batch) {
       batch = new DebrisCubeBatch(scene);
@@ -50,11 +60,15 @@ export class DebrisCubeBatch {
     return batch;
   }
 
-  private constructor(scene: Scene) {
-    this.mesh = MeshBuilder.CreateBox('visual-debris-cubes',{size:1},scene);
-    const material = new StandardMaterial('visual-debris-material',scene);
-    material.specularColor.setAll(0.04);
-    this.mesh.material = material;
+  private constructor(scene: Scene, surface?: VoxelSurface) {
+    this.mesh = MeshBuilder.CreateBox(surface ? 'visual-debris-atlas' : 'visual-debris-cubes',{size:1},scene);
+    this.streams = (surface ? ['frontRect','backRect'] : ['color']).map(name=>({name,data:new Float32Array(64*4)}));
+    if (surface) this.mesh.material = createChipAtlasMaterial(scene,surface);
+    else {
+      const material = new StandardMaterial('visual-debris-material',scene);
+      material.specularColor.setAll(0.04);
+      this.mesh.material = material;
+    }
     this.mesh.isPickable = this.mesh.checkCollisions = false;
     this.mesh.metadata = {voxelDebris:true};
     // The source is at the origin, but the instances have world-space transforms.
@@ -63,21 +77,28 @@ export class DebrisCubeBatch {
     scene.onBeforeRenderObservable.add(() => this.flush());
   }
 
-  add(position: Vector3, side: number, color: Color3, source?: Mesh): BatchedDebrisCube {
+  add(position: Vector3, side: number, color: Color3, source?: Mesh, finish?: CellFinish): BatchedDebrisCube {
     const slot = this.cubes.length;
     if (slot * 16 === this.matrices.length) {
       const matrices = new Float32Array(this.matrices.length * 2);
       matrices.set(this.matrices);
       this.matrices = matrices;
-      const colors = new Float32Array(this.colors.length * 2);
-      colors.set(this.colors);
-      this.colors = colors;
+      for (const stream of this.streams) {
+        const data = new Float32Array(stream.data.length * 2);
+        data.set(stream.data);
+        stream.data = data;
+      }
       this.resize = true;
     }
     const cube = new BatchedDebrisCube(this,slot,position,side,source);
     this.cubes.push(cube);
-    color.toArray(this.colors,slot * 4);
-    this.colors[slot * 4 + 3] = 1;
+    if (finish) {
+      finish.front.toArray(this.streams[0].data,slot*4);
+      finish.back.toArray(this.streams[1].data,slot*4);
+    } else {
+      color.toArray(this.streams[0].data,slot*4);
+      this.streams[0].data[slot*4+3]=1;
+    }
     this.colorsDirty = true;
     cube.computeWorldMatrix();
     return cube;
@@ -92,7 +113,7 @@ export class DebrisCubeBatch {
     const last = this.cubes.pop()!;
     if (slot !== this.cubes.length) {
       this.matrices.copyWithin(slot * 16,last.slot * 16,last.slot * 16 + 16);
-      this.colors.copyWithin(slot * 4,last.slot * 4,last.slot * 4 + 4);
+      for (const stream of this.streams) stream.data.copyWithin(slot*4,last.slot*4,last.slot*4+4);
       this.cubes[slot] = last;
       last.slot = slot;
       this.colorsDirty = true;
@@ -105,12 +126,12 @@ export class DebrisCubeBatch {
     const count = this.cubes.length;
     if (this.resize) {
       this.mesh.thinInstanceSetBuffer('matrix',this.matrices,16,false);
-      this.mesh.thinInstanceSetBuffer('color',this.colors,4,false);
+      for (const stream of this.streams) this.mesh.thinInstanceSetBuffer(stream.name,stream.data,4,false);
       this.resize = false;
     } else if (count) {
       this.mesh.thinInstanceCount = count;
       this.mesh.thinInstanceBufferUpdated('matrix');
-      if (this.colorsDirty) this.mesh.thinInstanceBufferUpdated('color');
+      if (this.colorsDirty) for (const stream of this.streams) this.mesh.thinInstanceBufferUpdated(stream.name);
     }
     this.mesh.thinInstanceCount = count;
     this.mesh.setEnabled(count > 0);

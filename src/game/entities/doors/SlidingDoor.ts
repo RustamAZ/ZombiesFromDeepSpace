@@ -5,6 +5,7 @@ import { SlidingDoorVisual } from './SlidingDoorVisual';
 import { slidingDoorConfig } from './config';
 import type { SlidingDoorConfig } from './config';
 import type { DoorPassage } from './services/DoorPassage';
+import type { PassageDoorSkin } from './PassageDoorSkin';
 
 export type SlidingDoorState = 'closed' | 'opening' | 'open' | 'closing';
 
@@ -15,6 +16,8 @@ export class SlidingDoor {
   private stateValue: SlidingDoorState = 'closed';
   private closeIn = 0;
   private slideProgress = 0;
+  accessLocked = false;
+  damageLocked = false;
 
   constructor(
     scene: Scene,
@@ -25,12 +28,13 @@ export class SlidingDoor {
     readonly passage: DoorPassage,
     private readonly onClosed: (door: SlidingDoor) => void,
     private readonly onOpened: (door: SlidingDoor) => void,
-    readonly config:SlidingDoorConfig = slidingDoorConfig
+    readonly config:SlidingDoorConfig = slidingDoorConfig,
+    readonly skin?: PassageDoorSkin
   ) {
-    this.visual = new SlidingDoorVisual(scene, debris, center, yaw, width, config.panelHeight, config.voxelLayers, config.voxelSize);
+    this.visual = new SlidingDoorVisual(scene, debris, center, yaw, passage.columns, config.panelHeight, config.voxelLayers, config.voxelSize,skin);
     this.targets = [
-      new VoxelDamageTarget(this.visual.left, 'soft', 0),
-      new VoxelDamageTarget(this.visual.right, 'soft', 0)
+      new VoxelDamageTarget(this.visual.left, 'soft', 0, undefined, () => !this.damageLocked),
+      new VoxelDamageTarget(this.visual.right, 'soft', 0, undefined, () => !this.damageLocked)
     ];
     this.initialCells=this.targets.reduce((total,target)=>total+target.model.remainingCells,0);
   }
@@ -48,6 +52,7 @@ export class SlidingDoor {
   get position(): Readonly<Vector3> { return this.center; }
 
   tryInteract(playerPosition: Vector3): boolean {
+    if (this.accessLocked) return false;
     if (Vector3.DistanceSquared(playerPosition, this.center) > this.config.interactionRange ** 2) return false;
     if (this.stateValue === 'closed' || this.stateValue === 'closing') {
       if (this.isJammed) return false;
@@ -90,6 +95,7 @@ export class SlidingDoor {
   }
 
   open(): void {
+    if (this.accessLocked) return;
     if (this.isJammed && this.stateValue!=='open') return;
     if (this.stateValue === 'open') {
       this.closeIn = this.config.autoCloseSeconds;

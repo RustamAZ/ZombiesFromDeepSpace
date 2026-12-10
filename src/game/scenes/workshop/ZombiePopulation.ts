@@ -53,7 +53,7 @@ export class ZombiePopulation {
       turretsIn: id => this.defenses.inRoom(id),
       pathBuilds: this.pathBuilds, profiler
     };
-    this.spawnRooms = (level.spawnRoomIds ?? ['spawn']).map(id => {
+    this.spawnRooms = (level.spawnRoomIds ?? (layout.boarding ? [] : ['spawn'])).map(id => {
       if (!rooms[id]) throw new Error(`Unknown spawn room: ${id}`);
       return id;
     });
@@ -85,11 +85,27 @@ export class ZombiePopulation {
     if (this.profiler) this.profiler.addZombie('prepare', this.profiler.stamp() - started);
   }
 
-  spawn(): Enemy {
+  spawn(): Enemy | undefined {
     const started = this.profiler?.stamp() ?? 0;
-    const zombie = this.create(this.zombieSpawnPosition(), false, this.prepared.shift());
+    const position = this.zombieSpawnPosition();
+    if (!position) return undefined;
+    const zombie = this.create(position, false, this.prepared.shift());
     if (this.profiler) this.profiler.addZombie('spawn', this.profiler.stamp() - started);
     return zombie;
+  }
+
+  private boardingSpawnPosition(): Vector3 | undefined {
+    const port = this.layout.boarding!;
+    const spacing = zombieConfig.personalSpaceRadius*2+.3;
+    for (let i=0;i<9;i++) {
+      const spot = (this.spawnCursor+i)%9;
+      const p = port.point((spot%3-1)*1.22,port.length+1.18+Math.floor(spot/3)*spacing);
+      if (this.grid.passable(p,p) && this.enemies.every(e =>
+        e.state==='dead' || Vector3.DistanceSquared(e.position,p)>=spacing*spacing)) {
+        this.spawnCursor=(spot+1)%9;
+        return p;
+      }
+    }
   }
 
   private create(position: Vector3, stationary: boolean, prepared?: ZombieSpawnModels): VoxelZombie {
@@ -102,7 +118,8 @@ export class ZombiePopulation {
     return zombie;
   }
 
-  private zombieSpawnPosition(): Vector3 {
+  private zombieSpawnPosition(): Vector3 | undefined {
+    if (this.layout.boarding) return this.boardingSpawnPosition();
     const room = this.spawnRooms[this.spawnCursor];
     this.spawnCursor = (this.spawnCursor + 1) % this.spawnRooms.length;
     const {x: centerX, z: centerZ} = this.layout.center(room);

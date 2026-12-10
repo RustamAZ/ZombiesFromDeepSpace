@@ -10,6 +10,8 @@ import { CleanupButtonVisual } from '../../../entities/cleanup/CleanupButtonVisu
 import { TrashAirlock } from '../../../entities/airlock/TrashAirlock';
 import { TrashAirlockVisual } from '../../../entities/airlock/TrashAirlockVisual';
 import { reactorAirlockConfig, trashAirlockConfig } from '../../../entities/airlock/config';
+import { PassageDoorSkin } from '../../../entities/doors/PassageDoorSkin';
+import { slidingDoorConfig } from '../../../entities/doors/config';
 import { SlidingAirlockPanel } from '../../../entities/airlock/AirlockPanel';
 import { ReactorAirlockPanel } from '../../../entities/airlock/ReactorAirlockPanel';
 import { AirlockDoor } from '../../../entities/airlock/AirlockDoor';
@@ -26,9 +28,11 @@ type Paint = keyof typeof paint;
 export class WorkshopGeometry {
   private readonly materials = new Map<Paint, StandardMaterial>();
   private readonly trim: Mesh[] = [];
+  private reactorView?: ReactorRoomView;
   readonly cleanupButtons: CleanupButton[] = [];
   readonly doorOcclusion: ClosedDoorOcclusion;
   readonly trashAirlock?: TrashAirlock;
+  readonly boardingDoorIndex?: number;
 
   private get level(): LevelDefinition { return this.layout.level; }
 
@@ -39,11 +43,20 @@ export class WorkshopGeometry {
     layout.entries.forEach(([id, room], index) => {
       if (id === 'core' && layout.reactor) {
         if (!reactorRoom) throw new Error('Missing reactor room model');
-        new ReactorRoomView(scene, layout.reactor, grid, reactorRoom);
+        this.reactorView = new ReactorRoomView(scene, layout.reactor, grid, reactorRoom);
       } else this.buildRoom(id, room, index + 1);
     });
     if (this.level.trashAirlock) this.trashAirlock = this.buildTrashAirlock(this.level.trashAirlock, airlockModel);
     for (const [a, b] of this.level.tunnels) this.buildTunnel(a, b);
+    const port = layout.boarding;
+    if (port) {
+      this.boardingDoorIndex = doors.items.length;
+      this.lineTunnel(port.roomId, undefined, port.origin, port.point(0, port.length), port.outward);
+      const deck = port.point(0, port.length + port.cabinDepth/2);
+      const floor = this.box('floor', deck.x, -.2, deck.z, doorWidth, .4, port.cabinDepth, true, 0, true, port.yaw);
+      floor.isVisible = false;
+      floor.metadata = { placementBlocker: true };
+    }
   }
 
   private box(color: Paint, x: number, y: number, z: number, width: number,
@@ -132,9 +145,11 @@ export class WorkshopGeometry {
     const sides = octagonal ? 8 : 4;
     for (let i = 0; i < sides; i++) {
       const yaw = i * 2 * Math.PI / sides, dx = Math.sin(yaw), dz = Math.cos(yaw);
-      const open = neighbors.some(([nx, nz]) => nx === cx + Math.round(dx) && nz === cz + Math.round(dz));
+      const port = this.layout.boarding;
+      const open = neighbors.some(([nx, nz]) => nx === cx + Math.round(dx) && nz === cz + Math.round(dz)) ||
+        (port?.roomId === id && dx*port.outward.x + dz*port.outward.z > .999);
       const airlockFace = !octagonal && this.level.trashAirlock?.roomId === id &&
-        (this.level.trashAirlock.side === 'left' ? dx < -.5 : dx > .5);
+        (this.level.trashAirlock.side === 'left' ? dx < -.5 : this.level.trashAirlock.side === 'right' && dx > .5);
       const sideWindow = !octagonal && !open && !airlockFace && Math.abs(dx) > 0.5 &&
         this.level.sideWindowRoomIds?.includes(id) === true;
       this.buildRoomFace(x + dx * halfRoom, z + dz * halfRoom, yaw,
@@ -233,24 +248,39 @@ export class WorkshopGeometry {
     if (end.z < start.z || (end.z === start.z && end.x < start.x)) {
       [a, b] = [b, a]; [start, end] = [end, start];
     }
-    const axis = end.subtract(start).normalize(), sin = axis.x, cos = axis.z, yaw = Math.atan2(sin, cos);
+    const axis = end.subtract(start).normalize();
     start.addInPlace(axis.scale(this.layout.radius(a)));
     end.subtractInPlace(axis.scale(this.layout.radius(b)));
+    this.lineTunnel(a, b, start, end, axis);
+  }
+
+  private lineTunnel(a: string, b: string | undefined, start: Vector3, end: Vector3, axis: Vector3): void {
+    const sin = axis.x, cos = axis.z, yaw = Math.atan2(sin, cos);
     const x = (start.x+end.x)/2, z = (start.z+end.z)/2, length = Vector3.Distance(start, end);
     const section = (color: Paint, across: number, y: number, along: number,
       w: number, h: number, d: number, solid = false) =>
       this.box(color, x + sin * along + cos * across, y, z + cos * along - sin * across, w, h, d, solid, 0, color === 'floor', yaw);
 
     section('floor', 0, -0.2, 0, doorWidth, 0.4, length, true);
-    section('teal', 0, doorHeight + 0.15, 0, doorWidth + 0.6, 0.3, length, true);
+    // The imported jamb already lines the first metre of the corridor. Meet
+    // its back edge so rails and ceiling paint cannot cross the moving leaves.
+    const near = a === 'core' ? this.reactorView?.passageDepth ?? 0 : 0;
+    const far = b === 'core' ? this.reactorView?.passageDepth ?? 0 : 0;
+    const linerCenter = (near-far)/2, linerLength = length-near-far;
+    section('teal', 0, doorHeight + 0.15, linerCenter, doorWidth + 0.6, 0.3, linerLength, true);
     for (const side of [-1, 1]) {
-      section('navy', side * (doorWidth / 2 + 0.15), doorHeight / 2, 0, 0.3, doorHeight, length, true);
-      section('mint', side * (doorWidth / 2 - 0.02), 1.12, 0, 0.05, 0.11, length);
+      section('navy', side * (doorWidth / 2 + 0.15), doorHeight / 2, linerCenter, 0.3, doorHeight, linerLength, true);
+      section('mint', side * (doorWidth / 2 - 0.02), 1.12, linerCenter, 0.05, 0.11, linerLength);
       const end = side * length / 2;
-      if (!this.level.singleTunnelDoor || side === -1) {
+      const room = side === -1 ? a : b;
+      if (room && (!this.level.singleTunnelDoor || side === -1)) {
         const position = new Vector3(x + sin * end, 0, z + cos * end);
-        const slot = this.doors.add(position, yaw);
-        const room = side === -1 ? a : b;
+        const track = room === 'core' ? this.reactorView?.passageTrack : undefined;
+        // VoxelModel centres its depth cells half a cell behind the grid origin.
+        // Use the same installed track for picking, navigation and sliding.
+        if (track) position.copyFrom(track).addInPlace(axis.scale(slidingDoorConfig.voxelSize / 2));
+        const skin = track ? new PassageDoorSkin(this.scene) : undefined;
+        const slot = this.doors.add(position, yaw, skin);
         // North/south entrance walls are solid on both sides; lateral walls can contain windows.
         const halfWidth = Math.abs(sin) < 1e-8
           ? this.layout.radius(room) * (this.layout.octagonal(room) ? Math.tan(Math.PI/8) : 1)
@@ -258,7 +288,10 @@ export class WorkshopGeometry {
         this.doorOcclusion.add(slot, position, yaw, halfWidth);
       }
     }
-    for (const along of [-1.4, 0, 1.4]) section('white', 0, doorHeight - 0.06, along, 1.65, 0.12, 0.22);
+    for (const along of [-1.4, 0, 1.4]) {
+      if ((near && along-.11 < -length/2+near) || (far && along+.11 > length/2-far)) continue;
+      section('white', 0, doorHeight - 0.06, along, 1.65, 0.12, 0.22);
+    }
     this.mergeTrim();
   }
 

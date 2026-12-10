@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { AssetContainer, Mesh, NullEngine, Scene, Vector3 } from '@babylonjs/core';
+import { createServer } from 'vite';
+
+const server = await createServer({configFile: false, logLevel: 'error', appType: 'custom',
+  optimizeDeps: {noDiscovery: true}, server: {middlewareMode: true, watch: null, ws: false}});
+try {
+  const load = path => server.ssrLoadModule('/src/game/' + path + '.ts');
+  const [{BoardingCycle}, {EnemyWaveController}, {thirdLevel}, {boardingShipConfig}, {doorWidth, doorHeight}] = await Promise.all([
+    load('systems/waves/BoardingCycle'), load('systems/waves/EnemyWaveController'), load('levels/thirdLevel/config'),
+    load('entities/boardingShip/config'), load('levels/layout/workshopLayout')
+  ]);
+  const bytes = await readFile(new URL('../public/assets/models/boarding-ship.glb', import.meta.url));
+  const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+  const pieces = new Map(gltf.nodes.map(node => [node.name, gltf.meshes[node.mesh]]));
+  for (let v = 1; v <= boardingShipConfig.variantsPerFamily; v++) {
+    for (const family of ['Bow', 'Bay', 'Drive']) assert.ok(pieces.has(family + v));
+    for (const side of ['L', 'R']) {
+      const leaf = pieces.get('Bay' + v + '_Leaf' + side);
+      const bounds = gltf.accessors[leaf.primitives[0].attributes.POSITION];
+      assert.ok(Math.abs(bounds.min[1] - boardingShipConfig.sillHeight) < .001);
+      assert.ok(Math.abs(bounds.max[1] - bounds.min[1] - doorHeight) < .001);
+      assert.ok(Math.abs(side === 'L' ? bounds.max[0] : bounds.min[0]) < .001);
+      assert.ok(bounds.max[0] - bounds.min[0] >= doorWidth / 2);
+    }
+    assert.ok(boardingShipConfig.leafTravel >= doorWidth / 2);
+  }
+  // From one place in the reactor, the ship must cross the two sightlines in order.
+  const [{RoomLayout}, {BoardingShipView}] = await Promise.all([
+    load('levels/layout/RoomLayout'), load('entities/boardingShip/BoardingShipView')
+  ]);
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine), asset = new AssetContainer(scene);
+    asset.meshes.push(new Mesh('ship-import', scene));
+    const {reactor, boarding} = new RoomLayout(thirdLevel);
+    const window = reactor.at(6), eye = reactor.center.add(new Vector3(-3, 0, -4.4));
+    const ship = new BoardingShipView(scene, asset, boarding, window);
+    const hull = scene.getTransformNodeByName('boarding-ship-flight');
+    function seenThrough(glass) {
+      const ray = glass.subtract(eye), distance = ray.length();
+      ray.scaleInPlace(1 / distance);
+      const toHull = hull.position.subtract(eye);
+      return Vector3.Dot(toHull, ray) > distance &&
+        Math.abs(toHull.x * ray.z - toHull.z * ray.x) < 2;
+    }
+    const throughWindow = [], throughAirlock = [];
+    for (let frame = 0; frame <= 360; frame++) {
+      ship.pose('arrival', frame / 360);
+      if (seenThrough(window)) throughWindow.push(frame);
+      if (seenThrough(reactor.airlock.position)) throughAirlock.push(frame);
+    }
+    assert.ok(throughWindow.length && throughAirlock.length && throughWindow.at(-1) < throughAirlock[0],
+      'Expected a pass across the port window, followed by the waste-airlock glass');
+    const dock = boarding.point(0, boarding.length + boardingShipConfig.boardingSideOffset, -boardingShipConfig.sillHeight);
+    assert.ok(Vector3.Distance(hull.position, dock) < 1e-5);
+    ship.dispose();
+  } finally { engine.dispose(); }
+  const expected = [15, 20, 25, 40, 50, 50, 50];
+  const spawned = expected.map(() => 0), events = [];
+  let clock = 0, wave = 0, gate = 0, leaves = 0, docked = false, retry = false, nextCountdown = 0;
+  const actors = [];
+  const cycle = new BoardingCycle({
+    assemble() { events.push('approach'); docked = false; },
+    pose(direction, t) {
+      if (direction === 'departure') { assert.equal(gate, 0); assert.equal(leaves, 0); }
+      if (direction === 'arrival' && t === 1) { events.push('dock'); docked = true; }
+    },
+    setOpen(t) { assert.ok(docked); leaves = t; },
+    hide() { events.push('away'); docked = false; }
+  }, {setOpen(t) { gate = t; }}, () => { events.push('sealed'); assert.equal(gate, 0); });
+  const waves = new EnemyWaveController(thirdLevel.waves, () => {
+    assert.ok(wave && docked && gate === 1 && leaves === 1);
+    if (retry) { retry = false; return undefined; }
+    if (!spawned[wave-1]) events.push('landing');
+    spawned[wave-1]++;
+    const actor = {spawnedAt: clock, state: 'alive', deathComplete: false};
+    actors.push(actor);
+    return actor;
+  }, {
+    ready: () => clock >= nextCountdown,
+    started(n) { wave = n; retry = true; },
+    completed(n) {
+      assert.equal(spawned[n-1], expected[n-1]);
+      nextCountdown = clock + 4;
+    }
+  }, undefined, true, cycle);
+
+  for (let step = 0; step < 20000 && events.filter(e => e === 'away').length < expected.length; step++) {
+    clock = step / 30;
+    for (const actor of actors) {
+      if (clock - actor.spawnedAt > 1) actor.state = 'dead';
+      if (clock - actor.spawnedAt > 3) actor.deathComplete = true;
+    }
+    const wasOpen = cycle.canSpawn;
+    cycle.update(1/30);
+    waves.update(1/30);
+    if (wasOpen && !cycle.canSpawn) {
+      events.push('last kill');
+      assert.ok(actors.some(actor => !actor.deathComplete), 'Shutter must close during the death animation');
+      assert.ok(actors.every(actor => actor.state === 'dead'));
+    }
+  }
+  assert.deepEqual(spawned, expected);
+  assert.deepEqual(events, expected.flatMap(() => ['approach', 'dock', 'landing', 'last kill', 'sealed', 'away']));
+  assert.equal(waves.status.phase, 'complete');
+  console.log('All seven boarding cycles completed with 250 spawns, including a blocked landing spot on each wave.');
+} finally {
+  await server.close();
+}

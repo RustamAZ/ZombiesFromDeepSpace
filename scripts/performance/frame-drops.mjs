@@ -4,8 +4,9 @@ function timeMethod(object, method, record) {
   if (typeof original !== 'function') throw Error('Missing timing point: ' + method);
   object[method] = function (...args) {
     const start = performance.now();
-    try { return original.apply(this, args); }
-    finally { record(performance.now() - start, args); }
+    const result = original.apply(this, args);
+    record(performance.now() - start, args, result);
+    return result;
   };
 }
 
@@ -76,7 +77,10 @@ async function sample(game, mode) {
   timeMethod(scene, 'render', add('render'));
   timeMethod(scene, '_evaluateActiveMeshes', add('activeMeshes'));
   timeMethod(scene.getPhysicsEngine().getPhysicsPlugin(), 'executeStep', add('physics'));
-  timeMethod(zombies, 'spawn', add('spawn'));
+  let issued = 0;
+  timeMethod(zombies, 'spawn', (elapsed, args, enemy) => {
+    if (enemy) { issued++; add('spawn')(elapsed); }
+  });
   if (zombies.prepareSpawnModels) timeMethod(zombies, 'prepareSpawnModels', add('prepare'));
   isolateModelRandom(zombies.appearance.asset, 'instantiate');
   timeMethod(zombies.appearance.asset, 'instantiate', add('glb'));
@@ -121,20 +125,21 @@ async function sample(game, mode) {
       cur.cpu = performance.now() - begin; // Includes the synchronous profiler update.
       cur.alive = workshop.statistics.livingEnemyCount;
       cur.debris = workshop.debris.count;
-      if (cur.alive === 15) waveFrames++;
+      cur.combat = game.level.waveBoarding ? issued === 15 && cur.alive > 0 : cur.alive === 15;
+      if (cur.combat) waveFrames++;
       if (gpuCounter && gpuCounter.count > lastGpuCount) {
         if (waveFrames > 5) gpuSamples.push({gpu: gpuCounter.current / 1e6});
         lastGpuCount = gpuCounter.count;
       }
       rows.push(cur);
-      if (rows.length === 75) workshop.waves.phaseIn = 0;
-      if (waveFrames < 160 && rows.length < 650) return;
+      if (rows.length === 75 && !game.level.waveBoarding) workshop.waves.phaseIn = 0;
+      if (waveFrames < 160 && rows.length < (game.level.waveBoarding ? 1450 : 650)) return;
       engine.stopRenderLoop();
       if (waveFrames < 160) reject(Error('Insufficient combat frames: ' + waveFrames));
       else resolve();
     });
   });
-  const measured = rows.slice(75, -1), active = measured.filter(r => r.alive === 15);
+  const measured = rows.slice(75, -1), active = measured.filter(r => r.combat);
   const spawn = measured.filter(r => r.spawn > 0), door = measured.filter(r => r.door > 0);
   const quiet = active.filter(r => !r.spawn && !r.door);
   const stats = (data, keys) => Object.fromEntries(keys.map(k => [k, distribution(data, k)]));

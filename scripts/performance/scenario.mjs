@@ -14,7 +14,7 @@ function measureCall(object, method, record) {
   object[method] = function (...args) {
     const start = performance.now();
     const result = original.apply(this, args);
-    record(performance.now() - start);
+    record(performance.now() - start, result);
     return result;
   };
 }
@@ -30,7 +30,7 @@ function sampleWave(game) {
   let frame = 0, navigationCalls = 0;
   measureCall(grid, 'path', ms => { pathMs += ms; pathCalls++; navigationCalls++; });
   measureCall(workshop.doors, 'break', ms => { doorMs += ms; doorCalls++; });
-  measureCall(workshop.zombies, 'spawn', ms => spawns.push(ms));
+  measureCall(workshop.zombies, 'spawn', (ms, enemy) => { if (enemy) spawns.push(ms); });
   measureCall(workshop.debris, 'update', ms => { debrisMs += ms; });
 
   // The simulation and seeded wave take identical steps regardless of rendering speed.
@@ -43,7 +43,8 @@ function sampleWave(game) {
       if (frame > 15 && frame <= 75) emptyFrames.push(cpu);
       if (pathCalls) paths.push(pathMs);
       if (doorCalls) doorHits.push(doorMs);
-      if (workshop.statistics.livingEnemyCount === waveSize) {
+      const alive = workshop.statistics.livingEnemyCount;
+      if (game.level.waveBoarding ? spawns.length === waveSize && alive > 0 : alive === waveSize) {
         combatFrames.push(cpu);
         render.push(profiler.current.render);
         ui.push(profiler.current.ui);
@@ -53,8 +54,8 @@ function sampleWave(game) {
       }
       pathMs = pathCalls = doorMs = doorCalls = debrisMs = 0;
       originalEndFrame();
-      if (frame === 75) workshop.waves.phaseIn = 0;
-      if (combatFrames.length < 65 && frame < 600) return;
+      if (frame === 75 && !game.level.waveBoarding) workshop.waves.phaseIn = 0;
+      if (combatFrames.length < 65 && frame < (game.level.waveBoarding ? 1350 : 600)) return;
       engine.stopRenderLoop();
       if (combatFrames.length !== 65 || !doorHits.length || spawns.length !== waveSize) {
         reject(new Error(`Wave did not produce the expected ${waveSize} spawns, 65 combat frames and door impacts`));
@@ -77,7 +78,8 @@ function sampleWave(game) {
 }
 
 function checkDoor(workshop) {
-  const door = workshop.placedDoors.find(item => !item.isDamaged && item.state === 'closed');
+  const door = workshop.placedDoors.find(item => !item.isDamaged && item.state === 'closed')
+    ?? workshop.doors.repair(workshop.placedDoors[0]);
   expect(door, 'No intact door for the passage check');
   const offset = door.position.clone().set(Math.sin(door.yaw), 0, Math.cos(door.yaw));
   const from = door.position.subtract(offset), to = door.position.add(offset);
@@ -177,9 +179,10 @@ export async function runScenario(gameModule) {
   }
   expect(document.querySelector('.run-hud__center')?.getBoundingClientRect().width > 0, 'Wave HUD is hidden');
   const startingTurrets = workshop.placedTurrets.length;
-  expect(game.level.id === 'thirdLevel' && startingTurrets === 8, 'Expected eight starting turrets on level three');
+  expect(game.level.id === 'thirdLevel' && startingTurrets === game.level.turrets.length, 'Unexpected starting turrets');
   const turretRooms = workshop.placedTurrets.map(turret => workshop.layout.containingRoom(turret.position));
-  for (const [room, count] of Object.entries({core: 4, defense1: 2, defense2: 2, spawn: 0})) {
+  const expectedRooms = game.level.waveBoarding ? {core: 4} : {core: 4, defense1: 2, defense2: 2, spawn: 0};
+  for (const [room, count] of Object.entries(expectedRooms)) {
     expect(turretRooms.filter(id => id === room).length === count, 'Wrong number of starting turrets in ' + room);
   }
   expect(workshop.placedTurrets.every(turret => turret.level === 1), 'Expected level-one starting turrets');
