@@ -9,7 +9,7 @@ import { zombieConfig } from '../../entities/enemies/variants/voxelZombie/config
 import type { ImportedZombieAsset } from '../../entities/enemies/variants/voxelZombie/view/ImportedZombieAsset';
 import type { ZombieVisualMode } from '../../entities/enemies/variants/voxelZombie/view/ZombieVisualMode';
 import { ZombieSpawnModels } from '../../entities/enemies/variants/voxelZombie/view/ZombieSpawnModels';
-import type { Enemy, EnemyTarget } from '../../entities/enemies/Enemy';
+import type { Enemy, EnemyTarget, MechanismsIn } from '../../entities/enemies/Enemy';
 import { CleanupButton } from '../../entities/cleanup/CleanupButton';
 import { RoomLayout } from '../../levels/layout/RoomLayout';
 import { RoomPassages } from '../../levels/layout/RoomPassages';
@@ -40,7 +40,8 @@ export class ZombiePopulation {
     obstacleBreaker: ZombieObstacleBreaker, private readonly damage: WorldDamageTargets,
     private readonly coreTarget: EnemyTarget, readonly enemies: VoxelZombie[], private readonly defenses: TurretDeployment,
     private readonly cleanupButtons: readonly CleanupButton[], private readonly reward: (position: Vector3) => void,
-    private readonly appearance: ZombieAppearance, private readonly profiler?: FrameMetrics) {
+    private readonly appearance: ZombieAppearance, private readonly profiler?: FrameMetrics,
+    mechanisms?:MechanismsIn) {
     this.zombieVisualMode = appearance.mode;
     this.zombieDestructionEnabled = appearance.destructionEnabled;
     const { level } = layout;
@@ -50,7 +51,7 @@ export class ZombiePopulation {
     this.world = {
       grid, debris, obstacleBreaker, core: coreTarget, crowd: new CrowdIndex(),
       passages: new RoomPassages(layout, 'core', grid.radius),
-      turretsIn: id => this.defenses.inRoom(id),
+      mechanisms, turretsIn: id => this.defenses.inRoom(id),
       pathBuilds: this.pathBuilds, profiler
     };
     this.spawnRooms = (level.spawnRoomIds ?? (layout.boarding ? [] : ['spawn'])).map(id => {

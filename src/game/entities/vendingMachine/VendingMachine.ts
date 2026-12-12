@@ -1,0 +1,27 @@
+import type { BuffSystem, WaveBuff } from '../../systems/buffs/BuffSystem';
+
+export abstract class VendingMachine {
+  private elapsed=0;
+  private busy=false;
+  protected constructor(private readonly buffs:BuffSystem, readonly price:number,
+    readonly effect:WaveBuff, private readonly durationSeconds:number) {}
+  get available() { return !this.busy && this.buffs.available(this.effect.id); }
+  buy(spend:(coins:number)=>boolean):boolean {
+    if (!this.available || !this.buffs.reserve(this.effect.id)) return false;
+    if (!spend(this.price)) { this.buffs.cancel(this.effect.id); return false; }
+    this.busy=true;
+    this.elapsed=0;
+    return true;
+  }
+  protected abstract dispense(seconds:number):void;
+  update(dt:number) {
+    if (!this.busy) return;
+    this.elapsed+=dt;
+    this.dispense(Math.min(this.elapsed,this.durationSeconds));
+    if (this.elapsed>=this.durationSeconds) {
+      this.busy=false;
+      this.buffs.activate(this.effect);
+    }
+  }
+  dispose() { if (this.busy) this.buffs.cancel(this.effect.id); }
+}

@@ -81,6 +81,11 @@ export class DoorwayTraffic {
       if (progress > 0.001) this.stalledFor = 0;
       else this.stalledFor += dt;
     } else this.stalledFor += dt;
+    // A queue at a narrow breach can pin the leading actor just short of its lane.
+    if (this.stalledFor>.35) {
+      this.cell=this.grid.breakableWithinReach(position,goal,this.strikeReach,crossing.door);
+      if (this.cell) return true;
+    }
     if (this.stalledFor > 1) {
       this.release();
       this.retryIn = 0.5;

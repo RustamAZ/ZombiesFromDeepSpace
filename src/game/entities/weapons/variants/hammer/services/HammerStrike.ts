@@ -21,7 +21,8 @@ export class HammerStrike {
     private readonly enemies: readonly MeleeTarget[], private readonly mannequins: readonly MeleeTarget[],
     private readonly turrets: readonly Turret[], private readonly doors: readonly SlidingDoor[],
     private readonly repairDoor: (door: SlidingDoor) => void,
-    private readonly damage: WorldDamageTargets, private readonly canMaintain: () => boolean) { }
+    private readonly damage: WorldDamageTargets, private readonly canMaintain: () => boolean,
+    private readonly repairModule?:(ray:Ray,reach:number)=>boolean) { }
 
   strike(context: HandItemActionContext, config: HammerConfig, playerFeet: Vector3): boolean {
     const candidates: StrikeHit[] = [];
@@ -64,7 +65,7 @@ export class HammerStrike {
     for (const door of this.doors)
       consider({ kind: 'door', target: door }, door.position.add(new Vector3(0, 1.35, 0)), 1.05);
     const hit = candidates.sort((a, b) => a.along - b.along)[0];
-    if (!hit) return false;
+    if (!hit) return this.canMaintain() && !!this.repairModule?.(context.aimRay,config.meleeRange);
     if (hit.kind === 'enemy') {
       return hit.target.target.hitConfirmed(hit.point, hit.normal, {
         damage: config.damage,

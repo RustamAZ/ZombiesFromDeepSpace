@@ -1,6 +1,8 @@
 import { createSurvivalScenario } from '../scenarios/SurvivalScenario';
 import { halfRoom, type Room } from '../layout/workshopLayout';
 import type { LevelDefinition } from '../LevelDefinition';
+import { connectRooms } from '../../systems/rooms/connectRooms';
+import { storageConfig } from '../../rooms/variants/ammoStorage/config';
 import sockets from './reactorSockets.json';
 
 const reactorRadius = sockets.wallRadius;
@@ -13,14 +15,12 @@ const enemiesPerWave = [15, 20, 25, 40, 50, 50, 50] as const;
 
 export const thirdLevel:LevelDefinition = {
   playerSpawn: [0, 0.01, 6.4], playerSpawnYaw: Math.PI, requiresTutorial: false, createScenario: createSurvivalScenario,
-  trashAirlock: {roomId: 'core', side: 'reactor-bay'}, startingCoins: 20,
+  trashAirlock: {roomId: 'core', side: 'reactor-bay'}, startingCoins: 100,
   maxPathBuildsPerFrame: 2, finishAfterLastWave: true,
   id:'thirdLevel',
-  rooms,
+  ...connectRooms(rooms.core,[{id:'storage-1', module:storageConfig}]),
   waveBoarding:true,
   sideWindowRoomIds:['core'],
-  tunnels:[],
-  turretLimits:{core:6},
   turrets: sockets.turretPads.map(([x, y, z], index) => ({
       id: `core:pad-${index + 1}`, level: 1, fullyLoaded: true,
       position: [rooms.core.centerOffset[0] + x, y, rooms.core.centerOffset[1] + z] as const

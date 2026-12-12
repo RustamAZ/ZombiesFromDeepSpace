@@ -11,6 +11,7 @@ export interface EnemyConfig {
   windup: number; recovery: number; wait: number; thinkInterval: number;
   attackVisualRecovery?:number; hitSlowFactor?:number;
 }
+export type MechanismsIn = (room:string)=>readonly (EnemyTarget & {priority:number})[];
 export interface EnemyTarget {
   feet: Vector3; eyes: Vector3;
   visibilityHeight: number; visibilityRadius: number;

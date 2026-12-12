@@ -33,8 +33,8 @@ export class SlidingDoor {
   ) {
     this.visual = new SlidingDoorVisual(scene, debris, center, yaw, passage.columns, config.panelHeight, config.voxelLayers, config.voxelSize,skin);
     this.targets = [
-      new VoxelDamageTarget(this.visual.left, 'soft', 0, undefined, () => !this.damageLocked),
-      new VoxelDamageTarget(this.visual.right, 'soft', 0, undefined, () => !this.damageLocked)
+      new VoxelDamageTarget(this.visual.left, 'soft', center.y, undefined, () => !this.damageLocked),
+      new VoxelDamageTarget(this.visual.right, 'soft', center.y, undefined, () => !this.damageLocked)
     ];
     this.initialCells=this.targets.reduce((total,target)=>total+target.model.remainingCells,0);
   }

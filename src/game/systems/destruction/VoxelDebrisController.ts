@@ -38,6 +38,7 @@ export type DebrisStats = {
 };
 
 export class VoxelDebrisController {
+  groundHeight?:(x:number,z:number)=>number|undefined;
   private readonly queue:DebrisEntry[]=[];
   private readonly physicalEntries = new Set<DebrisEntry>();
   private readonly ownerCounts = new Map<object, number>();

@@ -8,17 +8,25 @@ export interface PlacementCell {
 }
 
 export class PlacementGrid {
+  private readonly slots=new Map<string,PlacementCell[]>();
+  setSlots(roomId:string,points:readonly Vector3[]) {
+    this.slots.set(roomId,points.map((position,i)=>({roomId,id:roomId+':socket:'+i,position})));
+  }
   private readonly occupied=new Set<string>();
   private readonly roomCounts=new Map<string,number>();
 
   constructor(private readonly limits:Readonly<Record<string,number>>={}) {}
 
   candidate(point:Vector3,roomId:string,center:Vector3):PlacementCell {
+    const fixed=this.slots.get(roomId);
+    if (fixed?.length) return fixed.reduce((a,b)=>Vector3.DistanceSquared(point,b.position)<Vector3.DistanceSquared(point,a.position)?b:a);
     const x=Math.round((point.x-center.x)/cfg.cellSize),z=Math.round((point.z-center.z)/cfg.cellSize);
     return this.cell(roomId,center,x,z);
   }
 
   *cells(roomId:string,center:Vector3,extent:number):IterableIterator<PlacementCell> {
+    const fixed=this.slots.get(roomId);
+    if (fixed) { yield* fixed; return; }
     const n=Math.floor(extent/cfg.cellSize);
     for (let x=-n;x<=n;x++) for (let z=-n;z<=n;z++) yield this.cell(roomId,center,x,z);
   }

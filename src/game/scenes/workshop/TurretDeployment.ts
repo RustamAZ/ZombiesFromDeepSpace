@@ -52,8 +52,9 @@ export class TurretDeployment {
     return this.roomTurrets.get(id) ?? this.noTurrets;
   }
 
-  install(position: Vector3): void {
+  install(position: Vector3, multiplier=1, infinite=false): void {
     const turret = this.add(position, true);
+    turret.setSupply(multiplier,infinite);
     turret.reload(turret.maxAmmo);
   }
 

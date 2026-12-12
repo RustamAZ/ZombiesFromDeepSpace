@@ -1,0 +1,68 @@
+import type { AssetContainer, Ray, Vector3 } from '@babylonjs/core';
+import type { RoomLayout } from '../../levels/layout/RoomLayout';
+import type { RoomModule, RoomContext } from '../../rooms/RoomModule';
+import { roomRegistry } from '../../rooms/RoomRegistry';
+import type { InteractionActions } from '../interaction/InteractionActions';
+import type { PlacementGrid } from '../building/PlacementGrid';
+
+export class RoomManager {
+  private readonly modules=new Map<string,RoomModule>();
+  constructor(layout:RoomLayout,models:Map<string,AssetContainer>,grid:PlacementGrid,context:RoomContext) {
+    for (const [id,{module}] of layout.entries) {
+      if (!module) continue;
+      const create=roomRegistry.get(module.kind), asset=models.get(module.model);
+      if (!create || !asset) throw new Error('Unavailable room '+id);
+      const room=create({...context,asset,center:layout.center(id)});
+      this.modules.set(id,room);
+      if (room.turretSlots) grid.setSlots(id,room.turretSlots);
+    }
+  }
+  get hasObjectives() { return [...this.modules.values()].some(room=>!!room.objectives?.length); }
+  private readonly empty:readonly never[]=[];
+  objectives=(id:string)=>this.modules.get(id)?.objectives ?? this.empty;
+  supplies(position:Vector3) {
+    for (const room of this.modules.values()) if (room.supplies?.(position)) return true;
+    return false;
+  }
+  update(dt:number,combat:boolean) {
+    for (const room of this.modules.values()) room.update(dt,combat);
+  }
+  action(ray:Ray,buying:boolean) {
+    for (const room of this.modules.values()) {
+      const action=room.action?.(ray,buying);
+      if (action) return action;
+    }
+  }
+  interact(action:InteractionActions) {
+    for (const room of this.modules.values()) if (room.interact?.(action)) return true;
+    return false;
+  }
+  preview(ray:Ray) {
+    for (const room of this.modules.values()) {
+      const slot=room.preview?.(ray);
+      if (slot) return slot;
+    }
+  }
+  install(ray:Ray) {
+    for (const room of this.modules.values()) if (room.install?.(ray)) return true;
+    return false;
+  }
+  drop(position:Vector3) {
+    for (const room of this.modules.values()) if (room.drop?.(position)) return true;
+    return false;
+  }
+  repair(ray:Ray,reach:number) {
+    for (const room of this.modules.values()) if (room.repair?.(ray,reach)) return true;
+    return false;
+  }
+  repairHint(ray:Ray) {
+    for (const room of this.modules.values()) {
+      const hint=room.repairHint?.(ray);
+      if (hint) return hint;
+    }
+  }
+  dispose() {
+    for (const room of this.modules.values()) room.dispose();
+    this.modules.clear();
+  }
+}

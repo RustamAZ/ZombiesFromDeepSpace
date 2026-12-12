@@ -4,7 +4,7 @@ import { ZombieSight } from './services/ZombieSight';
 import { collapseImportedBody, poseImportedVoxels } from './view/ImportedZombieAnatomy';
 import { ZombieFace } from './view/ZombieFace';
 import { type AbstractMesh, Ray, Scene, Vector3 } from '@babylonjs/core';
-import { Enemy, type EnemyTarget } from '../../Enemy';
+import { Enemy, type EnemyTarget, type MechanismsIn } from '../../Enemy';
 import { EnemyController } from '../../services/EnemyController';
 import type { VoxelModel } from '../../../../systems/destruction/VoxelModel';
 import type { VoxelDebrisController } from '../../../../systems/destruction/VoxelDebrisController';
@@ -28,6 +28,7 @@ export interface ZombieWorld {
   crowd: CrowdIndex;
   core: EnemyTarget;
   passages:RoomPassages;
+  mechanisms?:MechanismsIn;
   turretsIn(room: string): ReadonlySet<EnemyTarget>;
   pathBuilds?: PathBuildQueue;
   profiler?: FrameMetrics;
@@ -92,7 +93,7 @@ export class VoxelZombie extends Enemy {
     this.headPivot = new Vector3(-config.cell / 2, config.cell * config.headStartRow, -config.cell / 2);
     this.visualMode = visualMode;
     this.destructionEnabled = destructionEnabled;
-    this.priority = new ZombieTargetPriority(world.passages,world.turretsIn,core);
+    this.priority = new ZombieTargetPriority(world.passages,world.turretsIn,core,undefined,world.mechanisms);
     const { procedural: model, importedModel, visual } =
       (prepared ?? new ZombieSpawnModels(scene, config, debris, importedAsset)).finish();
     this.proceduralModel = model;

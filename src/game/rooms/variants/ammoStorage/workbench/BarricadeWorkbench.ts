@@ -1,0 +1,93 @@
+import { Vector3, type Ray } from '@babylonjs/core';
+import { BarricadeKit, Barricade } from '../../../../entities/barricades/Barricade';
+import type { AmmoStorageVisual } from '../AmmoStorageVisual';
+import type { RoomContext } from '../../../RoomModule';
+import { storageConfig as cfg } from '../config';
+
+export class BarricadeWorkbench {
+  private readonly slots:Vector3[];
+  private readonly installed=new Set<Barricade>();
+  private readonly dropped=new Map<Vector3,BarricadeKit>();
+  private readonly ghost;
+  private kit?:BarricadeKit;
+  constructor(private readonly ctx:RoomContext,private readonly visual:AmmoStorageVisual,origin:Vector3) {
+    this.slots=cfg.barricadeXZ.map(([x,z])=>origin.add(new Vector3(x,-2,z)));
+    this.ghost=visual.barricade().root;
+    this.ghost.setEnabled(false);
+    for (const mesh of this.ghost.getChildMeshes()) mesh.visibility=.53;
+  }
+  private free(slot:Vector3) {
+    for (const wall of this.installed) if (wall.slot===slot && wall.health.isAlive) return false;
+    return true;
+  }
+  get available() {
+    return !this.kit && this.slots.filter(p=>this.free(p)).length>this.dropped.size;
+  }
+  buy() {
+    if (!this.available || this.ctx.carry.item || !this.ctx.spend(cfg.bench.price)) return false;
+    this.kit=new BarricadeKit(this.visual.barricade());
+    return this.ctx.carry.take(this.kit);
+  }
+  pickup(ray:Ray) {
+    for (const p of this.dropped.keys())
+      if (Vector3.Distance(ray.origin,p)<cfg.reach && this.ctx.aiming.at(ray,p,.52)) return p;
+  }
+  take(point:Vector3) {
+    const kit=this.dropped.get(point);
+    if (!kit || !this.ctx.carry.take(kit)) return false;
+    this.dropped.delete(point);
+    this.kit=kit;
+    return true;
+  }
+  drop(position:Vector3) {
+    if (!this.kit || this.ctx.carry.item!==this.kit) return false;
+    this.ctx.carry.release();
+    this.kit.place(position,.36);
+    this.dropped.set(position.add(new Vector3(0,.22,0)),this.kit);
+    this.kit=undefined;
+    this.ghost.setEnabled(false);
+    return true;
+  }
+  preview(ray:Ray) {
+    if (!this.kit) return;
+    let slot:Vector3|undefined;
+    if (this.kit && this.ctx.carry.item===this.kit) {
+      const offset=new Vector3(0,.45,0);
+      let best=Infinity;
+      for (const p of this.slots) {
+        if (!this.free(p)) continue;
+        const at=p.add(offset), delta=at.subtract(ray.origin);
+        const miss=delta.lengthSquared()-Vector3.Dot(ray.direction,delta)**2;
+        if (miss>=best || delta.length()>cfg.placementReach || !this.ctx.aiming.at(ray,at,1.25)) continue;
+        if (this.ctx.enemies.some(e=>e.state!=='dead' && Math.abs(e.position.x-p.x)<2.2 && Math.abs(e.position.z-p.z)<1.15)) continue;
+        best=miss;
+        slot=p;
+      }
+    }
+    this.ghost.setEnabled(!!slot);
+    if (slot) this.ghost.position.copyFrom(slot);
+    return slot;
+  }
+  install(ray:Ray) {
+    const slot=this.preview(ray);
+    if (!slot || !this.kit) return false;
+    this.ctx.carry.release();
+    this.kit.place(slot);
+    this.installed.add(new Barricade(this.ctx.grid,slot,this.kit.visual,cfg.bench.health));
+    this.kit=undefined;
+    this.ghost.setEnabled(false);
+    return true;
+  }
+  update(dt:number) {
+    for (const wall of this.installed) if (wall.update(dt)) {
+      wall.dispose();
+      this.installed.delete(wall);
+    }
+  }
+  dispose() {
+    this.kit?.visual.root.dispose();
+    this.ghost.dispose();
+    for (const kit of this.dropped.values()) kit.visual.root.dispose();
+    for (const wall of this.installed) wall.dispose();
+  }
+}

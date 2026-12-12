@@ -53,7 +53,8 @@ export class ZombieWallAttack {
     const feet = ai.position;
     const hit = this.attackCell && this.attackRevision === this.attackCell.door?.revision
       ? this.strikeTarget(feet, this.attackCell) : undefined;
-    if (hit) this.obstacleBreaker.break(hit, this.wallAttackDirection, {
+    if (hit?.receiveHit) hit.receiveHit(this.config.wallBreakDamage);
+    else if (hit) this.obstacleBreaker.break(hit, this.wallAttackDirection, {
       damage: this.config.wallBreakDamage, penetration: this.config.wallBreakPenetration,
       impactRadius: this.config.wallBreakRadius, forceDestruction: true,
       debrisVelocityScale: this.config.wallBreakDebrisVelocityScale

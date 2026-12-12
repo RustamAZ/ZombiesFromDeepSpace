@@ -10,6 +10,7 @@ export abstract class Turret {
   abstract readonly level: number;
   abstract readonly health: number;
   abstract readonly maxHealth: number;
+  readonly infiniteAmmo:boolean=false;
   abstract readonly ammo: number;
   abstract readonly maxAmmo: number;
   abstract readonly isDestroyed: boolean;

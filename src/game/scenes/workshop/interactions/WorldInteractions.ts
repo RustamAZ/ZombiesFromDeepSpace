@@ -16,6 +16,8 @@ import { Aiming } from '../../../systems/interaction/Aiming';
 import { ConstructionShop } from '../../../systems/building/ConstructionShop';
 import { AmmoSupply } from '../../../entities/ammo/services/AmmoSupply';
 
+import type { RoomManager } from '../../../systems/rooms/RoomManager';
+
 interface InteractionRules {
   canPurchase(): boolean;
   availableCoins(): number;
@@ -28,10 +30,15 @@ export class WorldInteractions {
     private readonly turrets: readonly Turret[], private readonly slidingDoors: readonly SlidingDoor[],
     private readonly cleanupButtons: readonly CleanupButton[], private readonly trashAirlock: TrashAirlock | undefined,
     private readonly debris: VoxelDebrisController, private readonly rules: InteractionRules,
-    private readonly onSound: (sound: GameSound) => void) { }
+    private readonly onSound: (sound: GameSound) => void, private readonly rooms:RoomManager) { }
 
   tryInteract(position: Vector3, aim: Ray, heldItem?: HandItem): boolean {
     const action = this.getInteractions(position, aim, heldItem);
+    if (action.e==='drink' || action.e==='buyWall' || action.e==='takeWall') {
+      if (!this.rooms.interact(action)) return false;
+      if (action.e!=='takeWall') this.onSound('purchase');
+      return true;
+    }
     if (action.e === 'unload' && heldItem instanceof Vacuum && this.trashAirlock) {
       const amount = heldItem.fill;
       if (!this.trashAirlock.load(amount)) return false;
@@ -77,6 +84,8 @@ export class WorldInteractions {
 
 
   getInteractions(position: Vector3, aim: Ray, heldItem?: HandItem): InteractionActions {
+    const moduleAction=this.rooms.action(aim,this.rules.canPurchase());
+    if (moduleAction) return moduleAction;
     const supply = this.ammo.interaction(position, aim);
     if (supply) return supply;
     const purchase = this.shop.interaction(position, aim, this.rules.canPurchase());
@@ -111,6 +120,8 @@ export class WorldInteractions {
       }
     }
     if (this.carry.item) {
+      const slot=this.rooms.preview(aim);
+      if (slot) { result.q='installWall'; result.qPosition=slot; }
       if (this.shop.installPosition) { result.q = 'install'; result.qPosition = this.shop.installPosition; }
       if (!this.trashAirlock?.blocksPlacement(position)) result.r = 'drop';
       return result;
@@ -129,7 +140,7 @@ export class WorldInteractions {
   }
 
   tryPurchase(position: Vector3, aim: Ray): boolean {
-    if (this.carry.item) return this.shop.install(position, aim);
+    if (this.carry.item) return this.rooms.install(aim) || this.shop.install(position, aim);
     if (!this.rules.canPurchase()) return false;
     const action = this.getInteractions(position, aim);
     if (action.q !== 'ammo' || !action.cost || !this.runProfile.spendCoins(action.cost)) return false;
@@ -142,10 +153,11 @@ export class WorldInteractions {
 
   tryAlternate(position: Vector3, aim: Ray): boolean {
     if (this.carry.item && this.trashAirlock?.blocksPlacement(position)) return false;
+    if (this.rooms.drop(position)) return true;
     const item = this.carry.release();
     if (item) {
       if (item instanceof AmmoCrate) {
-        item.place(new Vector3(position.x, 0, position.z));
+        item.place(position.clone());
         return true;
       }
       this.shop.drop(position);

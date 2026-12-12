@@ -44,7 +44,7 @@ export class WorkshopGeometry {
       if (id === 'core' && layout.reactor) {
         if (!reactorRoom) throw new Error('Missing reactor room model');
         this.reactorView = new ReactorRoomView(scene, layout.reactor, grid, reactorRoom);
-      } else this.buildRoom(id, room, index + 1);
+      } else if (!room.module) this.buildRoom(id, room, index + 1);
     });
     if (this.level.trashAirlock) this.trashAirlock = this.buildTrashAirlock(this.level.trashAirlock, airlockModel);
     for (const [a, b] of this.level.tunnels) this.buildTunnel(a, b);
@@ -53,7 +53,7 @@ export class WorkshopGeometry {
       this.boardingDoorIndex = doors.items.length;
       this.lineTunnel(port.roomId, undefined, port.origin, port.point(0, port.length), port.outward);
       const deck = port.point(0, port.length + port.cabinDepth/2);
-      const floor = this.box('floor', deck.x, -.2, deck.z, doorWidth, .4, port.cabinDepth, true, 0, true, port.yaw);
+      const floor = this.box('floor', deck.x, deck.y-.2, deck.z, doorWidth, .4, port.cabinDepth, true, 0, true, port.yaw);
       floor.isVisible = false;
       floor.metadata = { placementBlocker: true };
     }
@@ -248,6 +248,7 @@ export class WorkshopGeometry {
     if (end.z < start.z || (end.z === start.z && end.x < start.x)) {
       [a, b] = [b, a]; [start, end] = [end, start];
     }
+    start.y+=this.level.rooms[a].module?.exitHeight ?? 0;
     const axis = end.subtract(start).normalize();
     start.addInPlace(axis.scale(this.layout.radius(a)));
     end.subtractInPlace(axis.scale(this.layout.radius(b)));
@@ -259,7 +260,7 @@ export class WorkshopGeometry {
     const x = (start.x+end.x)/2, z = (start.z+end.z)/2, length = Vector3.Distance(start, end);
     const section = (color: Paint, across: number, y: number, along: number,
       w: number, h: number, d: number, solid = false) =>
-      this.box(color, x + sin * along + cos * across, y, z + cos * along - sin * across, w, h, d, solid, 0, color === 'floor', yaw);
+      this.box(color, x + sin * along + cos * across, y+start.y, z + cos * along - sin * across, w, h, d, solid, 0, color === 'floor', yaw);
 
     section('floor', 0, -0.2, 0, doorWidth, 0.4, length, true);
     // The imported jamb already lines the first metre of the corridor. Meet
@@ -274,12 +275,12 @@ export class WorkshopGeometry {
       const end = side * length / 2;
       const room = side === -1 ? a : b;
       if (room && (!this.level.singleTunnelDoor || side === -1)) {
-        const position = new Vector3(x + sin * end, 0, z + cos * end);
+        const position = new Vector3(x + sin * end, start.y, z + cos * end);
         const track = room === 'core' ? this.reactorView?.passageTrack : undefined;
         // VoxelModel centres its depth cells half a cell behind the grid origin.
         // Use the same installed track for picking, navigation and sliding.
         if (track) position.copyFrom(track).addInPlace(axis.scale(slidingDoorConfig.voxelSize / 2));
-        const skin = track ? new PassageDoorSkin(this.scene) : undefined;
+        const skin = track || this.level.rooms[room].module ? new PassageDoorSkin(this.scene) : undefined;
         const slot = this.doors.add(position, yaw, skin);
         // North/south entrance walls are solid on both sides; lateral walls can contain windows.
         const halfWidth = Math.abs(sin) < 1e-8

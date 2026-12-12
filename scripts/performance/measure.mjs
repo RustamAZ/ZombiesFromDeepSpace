@@ -34,11 +34,12 @@ if (!gameChunk) throw new Error('Cannot locate FirstPersonGame in the production
 const destruction = process.argv[3] === 'destruction';
 const frameDrops = process.argv[3] === 'frame-drops';
 const mobileFire = process.argv[3] === 'mobile-autofire';
-const scenarioName = frameDrops || destruction || mobileFire ? process.argv[3] : 'scenario';
+const storage = process.argv[3] === 'storage';
+const scenarioName = storage || frameDrops || destruction || mobileFire ? process.argv[3] : 'scenario';
 const scenario = readFileSync(new URL(`./${scenarioName}.mjs`, import.meta.url), 'utf8');
 const seed = 427;
 const cases = ['normal', 'no-glow', 'no-profiler', 'no-profiler', 'normal', 'no-glow', 'no-glow', 'no-profiler', 'normal'];
-const steps = frameDrops ? cases.length : mobileFire ? 1 : 3;
+const steps = frameDrops ? cases.length : mobileFire || storage ? 1 : 3;
 const init = `<script>
 localStorage.setItem('kubotseh-profile-v1', JSON.stringify({version:1,tutorialCompleted:true}));
 let perfSeed=${seed};Math.random=()=>{perfSeed=(Math.imul(perfSeed,1664525)+1013904223)>>>0;return perfSeed/4294967296};
@@ -129,7 +130,7 @@ try {
   }
   const git = (...args) => execFileSync('git', args, {encoding:'utf8'}).trim();
   const report = {
-    capturedAt: new Date().toISOString(), protocol: mobileFire ? 'mobile-autofire-1' : frameDrops ? 'frame-drops-2' : destruction ? 2 : 5, seed, scenarioHash: createHash('sha256').update(scenario).digest('hex'),
+    capturedAt: new Date().toISOString(), protocol: storage ? 'storage-1' : mobileFire ? 'mobile-autofire-1' : frameDrops ? 'frame-drops-2' : destruction ? 2 : 5, seed, scenarioHash: createHash('sha256').update(scenario).digest('hex'),
     revision: archived?.revision ?? git('rev-parse', 'HEAD'),
     gameFilesChanged: archived?.gameFilesChanged ?? Boolean(git('status', '--porcelain', '--', 'src', 'public', 'vite.config.ts', 'package-lock.json')),
     builtGameHash: buildHash(gameChunk),

@@ -29,7 +29,7 @@ export class WorkshopDoors {
   finishNavigation(): void {
     this.grid.build();
     for (const door of this.items)
-      this.grid.addDoorLanes(door.position.x, door.position.z, door.yaw, door.width, door.config.voxelSize);
+      this.grid.addDoorLanes(door.position.x, door.position.z, door.yaw, door.width, door.config.voxelSize, door.position.y);
     this.gridReady = true;
   }
 

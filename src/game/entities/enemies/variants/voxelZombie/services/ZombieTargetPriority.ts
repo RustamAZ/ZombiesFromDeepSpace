@@ -1,5 +1,5 @@
 import { Vector3 } from '@babylonjs/core';
-import type { EnemyTarget } from '../../../Enemy';
+import type { EnemyTarget, MechanismsIn } from '../../../Enemy';
 import type { NavigationRoom, PassageLane, RoomPassages } from '../../../../../levels/layout/RoomPassages';
 import type { NavigationScope } from '../../../../../systems/navigation/NavigationRoutes';
 import { targetingConfig as cfg } from '../targetingConfig';
@@ -11,7 +11,7 @@ export interface ZombieGoal {
 }
 
 export class ZombieTargetPriority {
-  readonly role: 'player' | 'turrets' | 'core';
+  readonly role: 'player' | 'turrets' | 'saboteur' | 'core';
   private room?: NavigationRoom;
   private lane?: PassageLane;
   private stage: 'approach' | 'middle' | 'entry' = 'approach';
@@ -21,9 +21,13 @@ export class ZombieTargetPriority {
 
   constructor(private readonly passages: RoomPassages,
     private readonly turretsIn: (id: string) => ReadonlySet<EnemyTarget>,
-    private readonly core: EnemyTarget, roll = Math.random()) {
-    if (roll < cfg.playerChance) this.role = 'player';
-    else if (roll < cfg.playerChance + cfg.turretChance) this.role = 'turrets';
+    private readonly core: EnemyTarget, roll = Math.random(), private readonly mechanisms?:MechanismsIn) {
+    const distribution=cfg.withMechanisms;
+    const player=mechanisms ? distribution.player : cfg.playerChance;
+    const turrets=mechanisms ? distribution.turrets : cfg.turretChance;
+    if (roll < player) this.role = 'player';
+    else if (roll < player+turrets) this.role = 'turrets';
+    else if (mechanisms && roll < player+turrets+distribution.saboteur) this.role='saboteur';
     else this.role = 'core';
   }
 
@@ -33,6 +37,12 @@ export class ZombieTargetPriority {
     if (inside && inside !== this.room) this.enter(inside, position);
     if (!this.room) return undefined;
 
+    if (inside && this.role==='saboteur' && this.mechanisms) {
+      let best: (EnemyTarget & {priority:number})|undefined;
+      for (const item of this.mechanisms(inside.id))
+        if (item.isAlive && (!best || item.priority>best.priority)) best=item;
+      if (best) return {target:best,destination:best.approachPoint?.(position) ?? best.feet,scope:inside.scope};
+    }
     if (inside && this.localTurrets?.size) {
       if (!this.turret?.isAlive) this.turret = this.closestTurret(position, this.localTurrets);
       if (this.turret) {

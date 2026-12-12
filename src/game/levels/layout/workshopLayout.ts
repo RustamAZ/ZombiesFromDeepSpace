@@ -1,8 +1,15 @@
+export interface ModuleDefinition {
+  kind:string; model:string; width:number; length:number; exitHeight:number; turretLimit:number;
+}
+
 type Point = readonly [x: number, z: number];
 export type Room = {
   readonly cell: Point;
   readonly accent: 'yellow' | 'coral' | 'mint';
   readonly halfSize?: number;
+  readonly halfWidth?: number;
+  readonly height?: number;
+  readonly module?: ModuleDefinition;
   readonly centerOffset?: Point;
   readonly reactorCeiling?: number;
 };

@@ -5,7 +5,7 @@ import { NavigationArea, NavigationChanges } from './NavigationChanges';
 import type { Breach } from './DoorCrossing';
 
 export type NavigationDoor = { revision: number; blocksCrossing?(from: Vector3, to: Vector3): boolean };
-export type NavigationCell = { min: Vector3; max: Vector3; door?: NavigationDoor };
+export type NavigationCell = { min: Vector3; max: Vector3; door?: NavigationDoor; receiveHit?(amount:number):void };
 type Bounds = NavigationCell;
 type Footprint = { x:number; z:number; sin:number; cos:number; halfWidth:number; halfDepth:number };
 type Solid = Bounds & { floor?: boolean; slope?: number; breakable?: boolean; footprint?:Footprint; octagonRadius?:number };
@@ -149,6 +149,14 @@ export class NavigationGrid {
     return x >= s.min.x-pad && x <= s.max.x+pad && z >= s.min.z-pad && z <= s.max.z+pad;
   }
 
+  groundHeight(x:number,z:number):number|undefined {
+    const column=this.columns.get(key(Math.floor(x),Math.floor(z)));
+    let height:number|undefined;
+    if (column) for (const s of column)
+      if (s.floor && this.over(x,z,s,.01)) height=Math.max(height ?? -Infinity,this.top(s,z));
+    return height;
+  }
+
   build(): void {
     this.routes.clearPaths();
     for (const [k, solids] of this.columns) {
@@ -280,6 +288,22 @@ export class NavigationGrid {
     }
     if (!anchor) return [];
     const center=anchor.min.add(anchor.max).scaleInPlace(0.5);
+    if (anchor.receiveHit) {
+      // Approach the near face of a wide obstacle. Its length is not the striking distance.
+      const wideX=anchor.max.x-anchor.min.x>=anchor.max.z-anchor.min.z;
+      const axis=wideX?'x':'z', face=wideX?'z':'x';
+      const edge=from[face]>center[face] ? anchor.max[face]+this.radius+.08 : anchor.min[face]-this.radius-.08;
+      const spots=[];
+      for (const offset of [0,-laneSpacing,laneSpacing]) {
+        const position=center.clone();
+        position.y=from.y;
+        position[axis]+=offset;
+        position[face]=edge;
+        if (position[axis]>=anchor.min[axis] && position[axis]<=anchor.max[axis] && this.passable(position,position))
+          spots.push({position,cell:anchor});
+      }
+      return spots;
+    }
     const cellSize=Math.max(anchor.max.x-anchor.min.x,anchor.max.z-anchor.min.z);
     const standOff=this.radius+cellSize/2+0.08;
     const spots: {position:Vector3;cell:NavigationCell}[]=[];
@@ -294,7 +318,7 @@ export class NavigationGrid {
   }
 
   // A usable gap in a voxel doorway may lie entirely between two metre-grid lanes.
-  addDoorLanes(x: number, z: number, yaw: number, width: number, cellSize: number): void {
+  addDoorLanes(x: number, z: number, yaw: number, width: number, cellSize: number, y=0): void {
     this.routes.clearPaths();
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     const lanes=Math.round(width/cellSize)*2;
@@ -302,7 +326,7 @@ export class NavigationGrid {
       const offset=(i/lanes-0.5)*width;
       if (Math.abs(offset)+this.radius>=width/2 || (yaw===0 && Number.isInteger(offset))) continue;
       const ends=[-1,1].map(side=>{
-        const p=new Vector3(x+sin*side+cos*offset,0,z+cos*side-sin*offset);
+        const p=new Vector3(x+sin*side+cos*offset,y,z+cos*side-sin*offset);
         const id='door:'+p.x+':'+p.z;
         this.graph.addNode(id,p);
         for(let gx=Math.floor(p.x-0.5);gx<=Math.ceil(p.x+0.5);gx++) {
@@ -310,7 +334,7 @@ export class NavigationGrid {
             if (((gx-x)*sin+(gz-z)*cos)*side<0.5 || (gx-p.x)**2+(gz-p.z)**2>2.25) continue;
             const k=key(gx,gz);
             for (const n of this.nodes.get(k) ?? []) {
-              if (!n.startsWith('door:') && this.graph.getNode(n)!.data.y===0) this.routes.connect(n, id);
+              if (!n.startsWith('door:') && this.graph.getNode(n)!.data.y===y) this.routes.connect(n, id);
             }
           }
         }
@@ -375,10 +399,20 @@ export class NavigationGrid {
       if (allowBreakable && s.breakable) continue;
       if (footprintDistanceSquared(p,s)>this.radius*this.radius) continue;
       const z=Math.min(s.max.z,Math.max(s.min.z,p.z));
+      // On a ramp the leading edge of the actor overlaps the landing before its centre reaches it.
+      if (s.floor && !s.slope && z!==p.z && this.meetsLanding(p,solids,z,s.max.y)) continue;
       const bottom=s.min.y+(s.slope ?? 0)*(z-s.min.z);
       if (this.top(s,z)>p.y+(s.floor?0.14:0.025) && bottom<p.y+this.height-0.01) return s;
     }
     return support ? null : undefined;
+  }
+
+  private meetsLanding(p:Vector3,solids:Set<Solid>,edge:number,height:number):boolean {
+    for (const ramp of solids) {
+      if (ramp.floor && ramp.slope && this.over(p.x,p.z,ramp,.01) && this.over(p.x,edge,ramp,.01) &&
+          Math.abs(this.top(ramp,p.z)-p.y)<.14 && Math.abs(this.top(ramp,edge)-height)<.01) return true;
+    }
+    return false;
   }
 
   private nearest(p: Vector3, scope?:NavigationScope, approach=false) {

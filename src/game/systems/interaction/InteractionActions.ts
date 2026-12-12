@@ -2,7 +2,7 @@ import { Vector3 } from '@babylonjs/core';
 
 export type ShopBlock = 'full'|'noSpace'|'kitPending';
 export type InteractionActions = {
-  e?:'cleanup'|'open'|'close'|'buy'|'take'|'unload'|'launch'|'buyAmmo'|'takeAmmo'; q?:'ammo'|'install'; r?:'upgrade'|'drop';
+  e?:'cleanup'|'open'|'close'|'buy'|'take'|'unload'|'launch'|'buyAmmo'|'takeAmmo'|'takeWall'|'buyWall'|'drink'; q?:'ammo'|'install'|'installWall'; r?:'upgrade'|'drop';
   ePosition?:Vector3; qPosition?:Vector3; rPosition?:Vector3;
   cost?:number; buyCost?:number; upgradeCost?:number; shopBlock?:ShopBlock;
 };

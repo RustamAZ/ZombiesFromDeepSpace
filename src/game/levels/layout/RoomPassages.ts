@@ -72,6 +72,7 @@ export class RoomPassages {
 
   private lanes(id: string, next: string, radius: number): PassageLane[] {
     const start = this.layout.center(id), end = this.layout.center(next);
+    if (this.layout.level.rooms[id].module) end.y=start.y;
     const forward = end.subtract(start).normalize();
     const side = new Vector3(forward.z, 0, -forward.x);
     const length = Vector3.Distance(start, end);

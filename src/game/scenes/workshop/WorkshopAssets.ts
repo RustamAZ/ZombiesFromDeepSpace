@@ -13,9 +13,11 @@ export class WorkshopAssets {
     readonly vacuum?: ModelAsset, readonly blaster?: ModelAsset, readonly hammer?: ModelAsset,
     readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset, readonly reactorRoom?: AssetContainer,
     readonly turretShop?: AssetContainer, readonly ammoShop?: AssetContainer, readonly ammoCrate?: AssetContainer,
-    readonly trashAirlock?: AssetContainer, readonly boardingShip?: AssetContainer) { }
+    readonly trashAirlock?: AssetContainer, readonly boardingShip?: AssetContainer, readonly roomModels = new Map<string,AssetContainer>()) { }
 
   static async load(scene: Scene, level: LevelDefinition): Promise<WorkshopAssets> {
+    const roomModels = new Map<string,AssetContainer>();
+    const models = new Set(Object.values(level.rooms).flatMap(room=>room.module ? [room.module.model] : []));
     const assets = await Promise.all([
       ImportedTurretAsset.load(scene),
       LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/turret-kit-mk1.glb`, scene),
@@ -42,12 +44,15 @@ export class WorkshopAssets {
         : undefined,
       level.waveBoarding
         ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/boarding-ship.glb`, scene)
-        : undefined
+        : undefined,
+      Promise.all([...models].map(async file=>roomModels.set(file,
+        await LoadAssetContainerAsync(import.meta.env.BASE_URL+'assets/models/'+file,scene)))).then(()=>roomModels)
     ] as const);
     return new WorkshopAssets(...assets);
   }
 
   dispose(): void {
+    for (const model of this.roomModels.values()) model.dispose();
     this.turret.dispose();
     this.boardingShip?.dispose();
     this.zombie?.dispose();

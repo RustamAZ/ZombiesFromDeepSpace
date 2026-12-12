@@ -42,8 +42,15 @@ export class CubeTurret extends Turret {
   get range(): number { return this.config.range; }
   get health(): number { return this.currentHealth; }
   get maxHealth(): number { return this.config.maxHealth; }
+  override infiniteAmmo=false;
+  private ammoMultiplier=1;
+  setSupply(multiplier:number,infinite:boolean) {
+    this.ammoMultiplier=multiplier;
+    this.infiniteAmmo=infinite;
+    this.currentAmmo=Math.min(this.currentAmmo,this.maxAmmo);
+  }
   get ammo(): number { return this.currentAmmo; }
-  get maxAmmo(): number { return this.config.maxAmmo; }
+  get maxAmmo(): number { return Math.round(this.config.maxAmmo*this.ammoMultiplier); }
   get isDestroyed(): boolean { return this.destroyed; }
   emptyAmmo():void { this.currentAmmo=0; this.targeting.clear(); }
   get position(): Readonly<Vector3> { return this.visual.root.position; }
@@ -58,7 +65,7 @@ export class CubeTurret extends Turret {
     if(this.profiler)this.profiler.add('turretVisual',this.profiler.stamp()-started);
     if(timeSeconds>=this.boostedUntil) this.boostMultiplier=1;
     if (this.destroyed || this.assemblyElapsed !== undefined) return;
-    if(this.currentAmmo===0) { this.turnWhileIdle(dt,timeSeconds); return; }
+    if(!this.infiniteAmmo && this.currentAmmo===0) { this.turnWhileIdle(dt,timeSeconds); return; }
     const confirmed=this.targeting.scan(timeSeconds);
     const target=this.targeting.target;
     if (!target) { this.turnWhileIdle(dt,timeSeconds); return; }
@@ -75,15 +82,17 @@ export class CubeTurret extends Turret {
     }
   }
   tryFire(timeSeconds: number): boolean {
-    if (this.destroyed || this.assemblyElapsed !== undefined || this.currentAmmo===0 || timeSeconds<this.nextShotAt) return false;
+    if (this.destroyed || this.assemblyElapsed !== undefined || (!this.infiniteAmmo && this.currentAmmo===0) || timeSeconds<this.nextShotAt) return false;
     const muzzle=this.visual.getMuzzlePosition();
-    const direction=this.visual.getFireDirection();
+    const target=this.targeting.target;
+    const direction=target && Math.abs(target.position.y-this.position.y)>.1
+      ? target.aimPoint.subtract(muzzle).normalize() : this.visual.getFireDirection();
     const level=this.config.levels[this.levelIndex];
     this.projectiles.launch(muzzle,level.createProjectile(direction,this.damageSource));
-    --this.currentAmmo;
+    if (!this.infiniteAmmo) --this.currentAmmo;
     this.visual.playAttack();
     this.nextShotAt=timeSeconds+this.config.shotIntervalSeconds/(level.fireRateMultiplier*this.boostMultiplier);
-    if (!this.currentAmmo) this.targeting.clear();
+    if (!this.infiniteAmmo && !this.currentAmmo) this.targeting.clear();
     this.onShot();
     return true;
   }

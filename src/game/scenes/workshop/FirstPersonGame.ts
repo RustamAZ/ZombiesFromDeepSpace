@@ -42,7 +42,7 @@ import { InteractionHandPoseTuner } from '../../ui/InteractionHandPoseTuner';
 import { HammerPoseTuner } from '../../ui/HammerPoseTuner';
 import type { ZombieVisualMode } from '../../entities/enemies/variants/voxelZombie/view/ZombieVisualMode';
 
-const handPressActions = new Set(['cleanup', 'open', 'close', 'buy', 'launch', 'buyAmmo']);
+const handPressActions = new Set(['cleanup', 'open', 'close', 'buy', 'launch', 'buyAmmo', 'drink']);
 
 export class FirstPersonGame {
   private readonly events = new AbortController();
@@ -363,6 +363,8 @@ export class FirstPersonGame {
         this.input.setMobileActions(interact, action.q && priced(texts.interactQ[action.q], action.cost),
           action.r && priced(texts.interactR[action.r], action.upgradeCost, this.workshop.optionalPurchaseCoins), !!action.shopBlock);
       } else this.input.setMobileActions();
+      this.hud.showBuff(this.workshop.buffs.get('ammo'),this.workshop.canMaintain ?
+        this.workshop.rooms.repairHint(this.getAimRay()) : undefined);
       this.worldLabels.update(this.player.feet, action);
       this.turretVisibilityHud?.update();
       this.zombieExperimentHud?.update(dt);

@@ -24,11 +24,25 @@ try {
     assert.equal(ship.containingRoom(hub.at(sector, 0.5)), 'core', 'Room ownership at reactor wall');
   assert.equal(ship.containingRoom(p(13, 7)), undefined, 'Outside beveled wall');
   const dock = ship.boarding;
-  assert.equal(dock.roomId, 'core');
+  assert.equal(dock.roomId, 'storage-1');
+  assert.equal(dock.origin.y,-2);
+  assert.ok(Math.abs(dock.origin.z-30.7)<1e-6);
+  const base = new RoomLayout({...thirdLevel,rooms:{core:thirdLevel.rooms.core},tunnels:[]});
+  assert.equal(base.boarding.roomId,'core');
   const landing = new RoomPassages(ship, 'core', radius).at(dock.point(0,dock.length+2));
-  assert.equal(ship.containingRoom(landing.exits[0].entry), 'core');
+  assert.equal(ship.containingRoom(landing.exits[0].entry), 'storage-1');
   assert.equal(dock.length,5);
-  const expandedShip = new RoomLayout({...thirdLevel, rooms:{...thirdLevel.rooms,defense1:{cell:[0,1]}},
+  const {connectRooms}=await load('systems/rooms/connectRooms');
+  const secondDeck=new RoomLayout({...thirdLevel,...connectRooms(thirdLevel.rooms.core,[
+    {id:'first',module:thirdLevel.rooms['storage-1'].module},
+    {id:'second',module:thirdLevel.rooms['storage-1'].module}
+  ])});
+  assert.equal(secondDeck.boarding.roomId,'second');
+  assert.equal(secondDeck.boarding.origin.y,-4);
+  const connection=new RoomPassages(secondDeck,'core',radius).at(secondDeck.center('second')).exits[0];
+  assert.equal(connection.middle.y,-2);
+  assert.equal(secondDeck.containingRoom(connection.entry),'first');
+  const expandedShip = new RoomLayout({...thirdLevel, rooms:{core:thirdLevel.rooms.core,defense1:{cell:[0,1]}},
     tunnels:[['defense1','core']]});
   assert.equal(expandedShip.boarding.roomId,'defense1');
   assert.equal(expandedShip.boarding.origin.z,29);
@@ -47,6 +61,15 @@ try {
   const create=roll=>new ZombieTargetPriority(rooms,turretsIn,core,roll);
   assert.deepEqual([0,.299,.30,.599,.60,.999].map(n=>create(n).role),['player','player','turrets','turrets','core','core']);
   const select=(brain,pos,sees=true)=>brain.choose(pos,player,rooms.at(player.feet),0,zombieConfig.attackRange,()=>sees);
+  const mechanism={...victim(2,42),priority:10};
+  const backup={...victim(1,42),priority:2};
+  const saboteur=new ZombieTargetPriority(rooms,turretsIn,core,.55,()=>[backup,mechanism]);
+  assert.equal(saboteur.role,'saboteur');
+  assert.equal(select(saboteur,p(0,40)).target,mechanism);
+  mechanism.isAlive=false;
+  assert.equal(select(saboteur,p(0,40)).target,backup);
+  backup.isAlive=false;
+  assert.equal(select(saboteur,p(0,40)).target,undefined);
   const hunter=create(.1), gunner=create(.4), runner=create(.9);
   assert.equal(select(hunter,p(1,42)).target,player);
   player.feet=p(0,21);
@@ -151,7 +174,7 @@ try {
   assert.deepEqual(doors.map(d=>damage.get(d)),[4,4,4,4],'Zombies break both doors in each tunnel');
   assert(!nearTurret.isAlive && !nextTurret.isAlive,'Turret specialists must destroy living turrets in successive rooms');
   assert(actors.every(a=>a.entered) && core.damage>0,'Nine zombies must negotiate the bend and reach the core');
-  console.log('Zombie room checks passed: three persistent roles, four doors, nine arrivals and damage to the core');
+  console.log('Zombie room checks passed: classic roles and saboteur, four doors, nine arrivals and damage to the core');
 } finally {
   await server.close();
 }

@@ -128,11 +128,14 @@ export class ConstructionShop {
     this.candidate = undefined;
     const item = this.carry.item, definition = item && this.catalog.get(item.placementType);
     if (!definition || aim.direction.y >= -0.01) return;
-    const distance = -aim.origin.y / aim.direction.y;
+    const current=this.layout.containingRoom(position);
+    const height=current ? this.layout.center(current).y : 0;
+    const distance = (height-aim.origin.y) / aim.direction.y;
     if (distance < 0 || distance > buildingConfig.reach) return;
     const point = aim.origin.add(aim.direction.scale(distance));
     const roomId = this.layout.nearestRoomId(point.x, point.z);
     const cell = this.placement.candidate(point, roomId, this.layout.center(roomId)), p = cell.position;
+    if (this.layout.level.rooms[roomId].module && Vector3.DistanceSquared(point,p)>1.25**2) return;
     const delta = p.add(new Vector3(0, 0.06, 0)).subtract(aim.origin), reach = delta.length();
     const visible = reach <= buildingConfig.reach && !this.scene.pickWithRay(new Ray(aim.origin, delta.scale(1 / reach), reach),
       mesh => mesh.isEnabled() && (mesh.metadata?.placementBlocker ||

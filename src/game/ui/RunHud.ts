@@ -22,6 +22,7 @@ export class RunHud {
   private readonly centerMain: HTMLDivElement;
   private readonly objective=document.createElement('p');
   private readonly tasks=document.createElement('ul');
+  private readonly buff=document.createElement('div');
   private readonly dropHint=document.createElement('div');
   constructor() {
     this.root=document.createElement('div'); this.root.className='run-hud';
@@ -38,7 +39,8 @@ export class RunHud {
     this.gold=document.createElement('span'); this.gold.className='run-wallet__amount';
     this.experience=document.createElement('span'); this.experience.className='run-wallet__experience';
     this.wallet.append(coin,this.gold,this.experience);
-    this.left.append(this.wallet,objective);
+    this.buff.hidden=true;
+    this.left.append(this.wallet,this.buff,objective);
     this.tasks.className='run-hud__tasks';
     this.left.append(this.tasks);
     this.core=this.createMeter(texts.core,'core',this.center);
@@ -80,6 +82,13 @@ export class RunHud {
     this.centerHeading.textContent=texts.waveProgress(s.wave,waves.totalWaves);
     this.centerMain.textContent=complete ? levelTexts.victory : cleaning ? levelTexts.tasks : counting
       ? `${Math.ceil(s.secondsRemaining)} с` : texts.enemiesRemaining(s.remaining);
+  }
+  showBuff(buff?:{bonusPercent:number;waves:number},repair?:string) {
+    const label=repair ?? (buff ? 'Боезапас +'+buff.bonusPercent+'% · волн '+buff.waves : '');
+    if (this.buff.textContent!==label) {
+      this.buff.textContent=label;
+      this.buff.hidden=!label;
+    }
   }
   showDropHint(show:boolean):void { this.dropHint.hidden=!show; }
   dispose(): void { this.root.remove(); this.dropHint.remove(); }

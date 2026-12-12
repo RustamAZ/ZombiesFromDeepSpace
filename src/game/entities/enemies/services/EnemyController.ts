@@ -154,7 +154,7 @@ export class EnemyController {
       this.stalledFor=0;
       const toward=activeAgent.waypoints[0] ?? destination;
       this.stuckDoor=this.grid.breakableAhead(this.position,toward,this.cfg.wallBreakReach);
-      if (!this.stuckDoor && (this.assault || this.agent.plannedBreakTarget)) {
+      if (!this.stuckDoor && (this.assault || this.agent.plannedBreakTarget || scope?.tunnel)) {
         this.stuckDoor=this.grid.breakableWithinReach(this.position,toward,this.cfg.wallBreakReach);
       }
     }

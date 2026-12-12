@@ -93,9 +93,10 @@ export class ModelDebris {
       mesh.computeWorldMatrix(true);
 
       const bottom = mesh.getBoundingInfo().boundingBox.minimumWorld.y;
-      if (bottom > this.floorY) return;
+      const ground=this.debrisController.groundHeight?.(mesh.position.x,mesh.position.z) ?? this.floorY;
+      if (bottom > ground) return;
 
-      mesh.position.y += this.floorY - bottom;
+      mesh.position.y += ground - bottom;
       if (mesh instanceof BatchedDebrisCube) mesh.computeWorldMatrix();
       velocity.y = 0;
       const groundDamping = Math.exp(-shooterDebrisConfig.fallbackGroundDamping * dt);
@@ -126,7 +127,8 @@ export class ModelDebris {
       if (still) {
         body.getAngularVelocityToRef(velocity);
         still = velocity.lengthSquared() < shooterDebrisConfig.fallbackSettleSpeed ** 2 &&
-          item.mesh.getBoundingInfo().boundingBox.minimumWorld.y <= this.floorY + 0.02;
+          item.mesh.getBoundingInfo().boundingBox.minimumWorld.y <=
+            (this.debrisController.groundHeight?.(item.mesh.position.x,item.mesh.position.z) ?? this.floorY) + 0.02;
       }
       restingProbes = still ? restingProbes + 1 : 0;
       return restingProbes >= 2;

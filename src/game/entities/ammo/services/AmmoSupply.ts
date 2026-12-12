@@ -67,15 +67,15 @@ export class AmmoSupply {
       .sort((a, b) => Vector3.DistanceSquared(a.position, position) - Vector3.DistanceSquared(b.position, position))[0];
   }
 
-  feedEmptyTurrets(turrets: readonly Turret[]): void {
+  feedEmptyTurrets(turrets: readonly Turret[],multiplier=1): void {
     for (const turret of turrets) {
-      if (turret.isDestroyed || turret.ammo > 0) continue;
+      if (turret.infiniteAmmo || turret.isDestroyed || turret.ammo > 0) continue;
       const crate = this.ammoCrates.filter(item => item.isPlaced &&
         Vector3.DistanceSquared(item.position, turret.position) <= item.config.feedRadius ** 2)
         .sort((a, b) => Vector3.DistanceSquared(a.position, turret.position) -
           Vector3.DistanceSquared(b.position, turret.position))[0];
       if (!crate) continue;
-      turret.reload(crate.config.ammo);
+      turret.reload(Math.round(crate.config.ammo*multiplier));
       const index = this.ammoCrates.indexOf(crate);
       if (index >= 0) this.ammoCrates.splice(index, 1);
       crate.dispose();

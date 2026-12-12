@@ -1,0 +1,39 @@
+import { Vector3 } from '@babylonjs/core';
+import { HealthComponent } from '../../../../entities/damageable/HealthComponent';
+import type { EnemyTarget } from '../../../../entities/enemies/Enemy';
+import type { AmmoStorageVisual } from '../AmmoStorageVisual';
+import { storageConfig } from '../config';
+
+export class AmmoConveyor implements EnemyTarget {
+  readonly visibilityHeight=2;
+  readonly visibilityRadius=.76;
+  readonly priority=storageConfig.conveyor.priority;
+  readonly eyes:Vector3;
+  private belt=0;
+  private idle=0;
+  private shutdown=0;
+  readonly health=new HealthComponent(storageConfig.conveyor.health,{
+    death:()=>{this.shutdown=145;},
+    restore:()=>{this.shutdown=0;this.visual.feeder(1,this.belt);}
+  });
+  constructor(readonly feet:Vector3, private readonly visual:AmmoStorageVisual) {
+    this.eyes=feet.add(new Vector3(0,1.1,0));
+  }
+  get isAlive() { return this.health.isAlive; }
+  takeDamage(amount:number) { this.health.takeDamage(amount); }
+  approachPoint() { return this.feet.add(new Vector3(0,0,.95)); }
+  repair(spend:(price:number)=>boolean) {
+    return !this.isAlive && spend(storageConfig.conveyor.repairPrice) && this.health.restore();
+  }
+  update(dt:number,combat:boolean) {
+    if (!this.isAlive) {
+      if (this.shutdown<173) this.visual.feeder(this.shutdown=Math.min(173,this.shutdown+24*dt));
+    } else if (combat) {
+      this.belt=(this.belt+24*dt)%96;
+      this.visual.feeder(Math.min(144,49+this.belt),this.belt);
+    } else {
+      this.idle=(this.idle+24*dt)%48;
+      this.visual.feeder(1+this.idle);
+    }
+  }
+}

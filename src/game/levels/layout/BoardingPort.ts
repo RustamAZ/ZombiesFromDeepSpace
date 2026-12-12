@@ -30,11 +30,12 @@ export class BoardingPort {
     const [x,z] = level.rooms[id].cell, [px,pz] = level.rooms[parent].cell;
     const outward = id === parent ? new Vector3(0,0,1) : new Vector3(x-px,0,z-pz).normalize();
     const origin = center(id).addInPlace(outward.scale(radius(id)));
+    origin.y += level.rooms[id].module?.exitHeight ?? 0;
     return new BoardingPort(id, origin, outward);
   }
 
   point(across: number, along: number, y = 0): Vector3 {
-    return new Vector3(this.origin.x + this.across.x*across + this.outward.x*along, y,
+    return new Vector3(this.origin.x + this.across.x*across + this.outward.x*along, this.origin.y+y,
       this.origin.z + this.across.z*across + this.outward.z*along);
   }
 

@@ -14,7 +14,7 @@ export class RoomLayout {
     this.entries = Object.entries(level.rooms);
     if (level.waveBoarding) this.boarding = BoardingPort.locate(level, id => this.center(id), id => this.radius(id));
     for (const [id, room] of this.entries) {
-      const center = this.center(id), radius = this.radius(id);
+      const center = this.center(id), radius = Math.max(this.radius(id),room.halfWidth ?? 0);
       for (let x = Math.round((center.x-radius)/cellSpacing); x <= Math.round((center.x+radius)/cellSpacing); ++x)
         for (let z = Math.round((center.z-radius)/cellSpacing); z <= Math.round((center.z+radius)/cellSpacing); ++z) {
           const key = x+':'+z, ids = this.roomsByCell.get(key);
@@ -38,7 +38,7 @@ export class RoomLayout {
 
   center(roomId:string):Vector3 {
     const {cell:[x,z],centerOffset} = this.level.rooms[roomId];
-    return new Vector3(x*cellSpacing+(centerOffset?.[0] ?? 0),0,z*cellSpacing+(centerOffset?.[1] ?? 0));
+    return new Vector3(x*cellSpacing+(centerOffset?.[0] ?? 0),this.level.rooms[roomId].height ?? 0,z*cellSpacing+(centerOffset?.[1] ?? 0));
   }
 
   radius(id: string): number { return this.level.rooms[id].halfSize ?? halfRoom; }
@@ -47,7 +47,7 @@ export class RoomLayout {
     const room = this.level.rooms[id], radius = this.radius(id) - inset;
     const dx = Math.abs(point.x-room.cell[0]*cellSpacing-(room.centerOffset?.[0] ?? 0));
     const dz = Math.abs(point.z-room.cell[1]*cellSpacing-(room.centerOffset?.[1] ?? 0));
-    return dx <= radius && dz <= radius && (!this.octagonal(id) || dx+dz <= radius*Math.SQRT2);
+    return dx <= (room.halfWidth === undefined ? radius : room.halfWidth-inset) && dz <= radius && (!this.octagonal(id) || dx+dz <= radius*Math.SQRT2);
   }
 
   containingRoom(position: Pick<Vector3, 'x'|'z'>): string | undefined {
