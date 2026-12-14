@@ -3,6 +3,8 @@ import { halfRoom, type Room } from '../layout/workshopLayout';
 import type { LevelDefinition } from '../LevelDefinition';
 import { connectRooms } from '../../systems/rooms/connectRooms';
 import { storageConfig } from '../../rooms/variants/ammoStorage/config';
+import { greenhouseConfig } from '../../rooms/variants/greenhouse/config';
+import { cryoConfig } from '../../rooms/variants/cryoStorage/config';
 import sockets from './reactorSockets.json';
 
 const reactorRadius = sockets.wallRadius;
@@ -18,7 +20,11 @@ export const thirdLevel:LevelDefinition = {
   trashAirlock: {roomId: 'core', side: 'reactor-bay'}, startingCoins: 100,
   maxPathBuildsPerFrame: 2, finishAfterLastWave: true,
   id:'thirdLevel',
-  ...connectRooms(rooms.core,[{id:'storage-1', module:storageConfig}]),
+  ...connectRooms(rooms.core,[
+    {id:'storage-1', module:storageConfig},
+    {id:'greenhouse-1', module:greenhouseConfig},
+    {id:'cryo-1', module:cryoConfig}
+  ]),
   waveBoarding:true,
   sideWindowRoomIds:['core'],
   turrets: sockets.turretPads.map(([x, y, z], index) => ({

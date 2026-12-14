@@ -1,5 +1,5 @@
 import { Vector3 } from '@babylonjs/core';
-import { cellSpacing, halfRoom, type Room } from './workshopLayout';
+import { cellSpacing, halfRoom, moduleHalfWidth, type Room } from './workshopLayout';
 import type { LevelDefinition } from '../LevelDefinition';
 import { ReactorRoomLayout } from './ReactorRoomLayout';
 import { BoardingPort } from './BoardingPort';
@@ -46,8 +46,10 @@ export class RoomLayout {
   contains(id: string, point: Pick<Vector3, 'x'|'z'>, inset = 0): boolean {
     const room = this.level.rooms[id], radius = this.radius(id) - inset;
     const dx = Math.abs(point.x-room.cell[0]*cellSpacing-(room.centerOffset?.[0] ?? 0));
-    const dz = Math.abs(point.z-room.cell[1]*cellSpacing-(room.centerOffset?.[1] ?? 0));
-    return dx <= (room.halfWidth === undefined ? radius : room.halfWidth-inset) && dz <= radius && (!this.octagonal(id) || dx+dz <= radius*Math.SQRT2);
+    const localZ=point.z-room.cell[1]*cellSpacing-(room.centerOffset?.[1] ?? 0);
+    const dz=Math.abs(localZ);
+    const width=room.module ? moduleHalfWidth(room.module,localZ)-inset : (room.halfWidth ?? this.radius(id))-inset;
+    return dx<=width && dz<=radius && (!this.octagonal(id) || dx+dz<=radius*Math.SQRT2);
   }
 
   containingRoom(position: Pick<Vector3, 'x'|'z'>): string | undefined {

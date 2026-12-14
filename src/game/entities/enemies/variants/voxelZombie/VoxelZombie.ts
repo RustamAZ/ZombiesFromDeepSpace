@@ -3,6 +3,7 @@ import { ZombieWallAttack, type ZombieObstacleBreaker } from './services/ZombieW
 import { ZombieSight } from './services/ZombieSight';
 import { collapseImportedBody, poseImportedVoxels } from './view/ImportedZombieAnatomy';
 import { ZombieFace } from './view/ZombieFace';
+import { ZombieChill } from './view/ZombieChill';
 import { type AbstractMesh, Ray, Scene, Vector3 } from '@babylonjs/core';
 import { Enemy, type EnemyTarget, type MechanismsIn } from '../../Enemy';
 import { EnemyController } from '../../services/EnemyController';
@@ -63,6 +64,8 @@ export class VoxelZombie extends Enemy {
   private deathLean = 0;
   private readonly ownMeshes: ReadonlySet<AbstractMesh>;
   private readonly damageMeshes: readonly AbstractMesh[];
+  private chill:0|1|2|3=0;
+  private speedMultiplier=1;
   private readonly proceduralModel: VoxelModel;
   private readonly importedModel?: VoxelModel;
   private readonly importedHitSelector?: ZombieShellHitSelector;
@@ -125,6 +128,7 @@ export class VoxelZombie extends Enemy {
       ...(this.imported?.getHitMeshes() ?? [])
     ];
     this.ownMeshes = new Set(this.damageMeshes);
+    ZombieChill.prepare(this.damageMeshes);
     for (const m of model.getIntactMeshes()) m.isPickable = m.checkCollisions = true;
     for (const m of this.importedModel?.getIntactMeshes() ?? []) m.isPickable = m.checkCollisions = true;
     for (const m of this.imported?.getHitMeshes() ?? []) { m.isPickable = true; m.checkCollisions = false; }
@@ -155,6 +159,14 @@ export class VoxelZombie extends Enemy {
   }
 
   getDamageMeshes(): readonly AbstractMesh[] { return this.damageMeshes; }
+
+  setChill(stage:0|1|2|3,speedMultiplier:number) {
+    if (this.chill===stage && this.speedMultiplier===speedMultiplier) return;
+    this.chill=stage;
+    this.speedMultiplier=speedMultiplier;
+    this.imported?.setMotionSpeed(speedMultiplier);
+    ZombieChill.setStage(this.damageMeshes,stage);
+  }
 
   dispose(): void {
     if (this.disposed) return;
@@ -210,6 +222,10 @@ export class VoxelZombie extends Enemy {
       }
       return;
     }
+    if (this.chill===3) {
+      if (this.poseSkipped && animate) this.syncPose();
+      return;
+    }
     if (this.options.stationary) {
       this.updateStationary(dt, animate);
       return;
@@ -233,7 +249,7 @@ export class VoxelZombie extends Enemy {
     const sightAfterChoice=profiler?.zombieValue('sight') ?? 0;
     const pathBefore=profiler?.zombieValue('pathBuild') ?? 0;
     started=profiler?.stamp() ?? 0;
-    this.ai.update(dt,goal?.target,player,seesPlayer,goal?.destination,goal?.scope);
+    this.ai.update(dt,goal?.target,player,seesPlayer,goal?.destination,goal?.scope,this.speedMultiplier);
     if (profiler) profiler.addZombie('controller', Math.max(0,
       profiler.stamp() - started - (profiler.zombieValue('sight') - sightAfterChoice) -
       (profiler.zombieValue('pathBuild') - pathBefore)));
@@ -262,9 +278,9 @@ export class VoxelZombie extends Enemy {
     if (this.world.profiler) this.world.profiler.add('zombieVisual', this.world.profiler.stamp() - started);
   }
 
-  private takeDamage(amount: number): void {
+  takeDamage(amount: number): void {
     if (this.state === 'dead') return;
-    this.health = Math.max(0, this.health - amount);
+    this.health = this.chill===3 && amount>0 ? 0 : Math.max(0, this.health - amount);
     if (this.health > 0) return;
     this.ai.state = 'dead';
     this.body.dispose();

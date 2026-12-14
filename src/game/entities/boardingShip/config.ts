@@ -7,5 +7,11 @@ export const boardingShipConfig = {
   approachSeconds: 12,
   sealSeconds: .9,
   departureSeconds: 6,
-  windowClearance: 24
+  // Distances in metres relative to the window and the docking collar.
+  windowClearance: 24,
+  runUp: 30,
+  turnRadius: 16,
+  standOff: 8,
+  lateralSeconds: 1.6,
+  departureDistance: 78
 } as const;

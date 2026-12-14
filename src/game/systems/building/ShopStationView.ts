@@ -2,6 +2,7 @@ import { AnimationGroup, AssetContainer, Axis, Color3, Mesh, MeshBuilder, Scene,
 import { addStaticBlocker } from '../../entities/staticBlocker';
 import { ShopPriceDisplay } from './ShopPriceDisplay';
 import { mountLocalizedSign } from '../../shared/rendering/LocalizedSign';
+import { seatPanelButton } from '../../shared/models/seatPanelButton';
 
 export class ShopStationView {
   readonly button: Vector3;
@@ -31,7 +32,7 @@ export class ShopStationView {
       const cycle = model.animationGroups[0];
       if (!button || !face || !outlet || !header || !cycle) throw new Error('Incomplete shop model: ' + product);
       cycle.stop();
-      button.computeWorldMatrix(true);
+      seatPanelButton(button);
       outlet.computeWorldMatrix(true);
       this.button = button.getBoundingInfo().boundingBox.centerWorld.clone();
       this.outlet = outlet.getAbsolutePosition().clone();

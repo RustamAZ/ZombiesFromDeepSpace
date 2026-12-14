@@ -63,6 +63,25 @@ body {
 }
 
 #workshop { position: relative; width: 100%; height: 100%; }
+.frost-edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .55s ease, visibility 0s linear .55s;
+  background: radial-gradient(ellipse at center, #2473f533 48%, #339bff80 75%, #a1edffde 100%);
+  box-shadow: inset 0 0 4vmin #a7f2ffac;
+  -webkit-backdrop-filter: blur(clamp(3px, .75vmin, 8px));
+  backdrop-filter: blur(clamp(3px, .75vmin, 8px));
+  --frost-mask:
+    linear-gradient(90deg, #000, transparent 16%, transparent 84%, #000),
+    linear-gradient(0deg, #000, transparent 18%, transparent 82%, #000),
+    radial-gradient(ellipse at center, transparent 54%, #000 96%);
+  -webkit-mask-image: var(--frost-mask);
+  mask-image: var(--frost-mask);
+}
+.frost-edges.is-cold { visibility: visible; transition-delay: 0s; }
 .main-menu {
   position: absolute; inset: 0; z-index: 2; display: grid; place-items: center;
   background-color: #223d4b;

@@ -1,0 +1,64 @@
+import { Vector3, type Ray } from '@babylonjs/core';
+import type { RoomModule, RoomMount } from '../../RoomModule';
+import type { InteractionActions } from '../../../systems/interaction/InteractionActions';
+import { greenhouseConfig as cfg } from './config';
+import { greenhouseGeometry } from './GreenhouseGeometry';
+import { GreenhouseVisual } from './GreenhouseVisual';
+import { PumpkinBed } from './PumpkinBed';
+import { PumpkinItem } from './PumpkinItem';
+
+export class GreenhouseRoom implements RoomModule {
+  readonly turretSlots;
+  readonly objectives;
+  readonly throwable;
+  private readonly visual;
+  private readonly clearGeometry;
+  constructor(private readonly ctx:RoomMount) {
+    this.visual=new GreenhouseVisual(ctx.scene,ctx.asset,ctx.center);
+    this.turretSlots=Array.from({length:cfg.turretLimit},(_,i)=>this.visual.anchor('TurretSlot_0'+(i+1)));
+    this.objectives=cfg.planter.initialAges.map((age,i)=>{
+      const position=this.visual.anchor('PlantSlot_0'+(i+1));
+      const inward=position.x>ctx.center.x ? -1 : 1;
+      const bed=new PumpkinBed(position,inward,age);
+      this.visual.plant(bed,inward);
+      return bed;
+    });
+    this.clearGeometry=greenhouseGeometry(ctx.scene,ctx.grid,ctx.center,this.objectives.map(b=>b.feet));
+    this.throwable=new PumpkinItem(this.visual,ctx.heldItemAnchor,ctx.throws,ctx.inventory,p=>this.burst(p));
+  }
+  private burst(position:Vector3) {
+    this.visual.burst(position);
+    this.ctx.blastDoors(position,cfg.fruit.radius);
+    for (const enemy of this.ctx.enemies) {
+      if (enemy.state!=='dead' && Vector3.DistanceSquared(enemy.aimPoint,position)<=cfg.fruit.radius**2)
+        enemy.takeDamage(cfg.fruit.damage);
+    }
+  }
+  completeWave() { for (const bed of this.objectives) bed.completeWave(); }
+  update(dt:number) {
+    for (const bed of this.objectives) if (bed.update(dt)) this.burst(bed.eyes);
+    this.visual.update(dt);
+  }
+  action(ray:Ray,buying:boolean):InteractionActions|undefined {
+    if (this.ctx.carry.item) return;
+    for (const bed of this.objectives) {
+      if (bed.stage!=='ripe' && (bed.isAlive || !buying)) continue;
+      const point=bed.isAlive ? bed.eyes : bed.feet.add(new Vector3(0,.42,0));
+      if (Vector3.DistanceSquared(point,ray.origin)>cfg.reach**2 || !this.ctx.aiming.at(ray,point,1.04)) continue;
+      return bed.isAlive ? {e:'harvest',ePosition:bed.eyes} :
+        {e:'replant',ePosition:bed.eyes,buyCost:cfg.planter.repairPrice};
+    }
+  }
+  interact(action:InteractionActions) {
+    const bed=this.objectives.find(b=>b.eyes===action.ePosition);
+    if (!bed || this.ctx.carry.item) return false;
+    if (action.e==='replant') return bed.repair(this.ctx.spend);
+    if (action.e!=='harvest' || !bed.harvest()) return false;
+    this.throwable.add();
+    return true;
+  }
+  dispose() {
+    this.clearGeometry();
+    this.visual.dispose();
+  }
+}

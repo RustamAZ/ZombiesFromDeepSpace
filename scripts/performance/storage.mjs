@@ -30,8 +30,8 @@ export async function runScenario(gameModule) {
   const bench=v(5,0,16.5), soda=v(-4,0,16.5);
   const entrance=p(0,29), deck=v(0,0,15);
   const path=()=>grid.path(entrance,deck);
-  expect(w.placedDoors.length===3 && w.placedDoors[2].position.y===-2,'Lower landing door');
-  expect(grid.path(p(0,37),entrance).breakTarget?.door,'Boarding to storage');
+  expect(w.placedDoors.length===7 && w.placedDoors[2].position.y===-2,'Lower landing door');
+  expect(grid.path(p(0,62),entrance).breakTarget?.door,'Freezer to greenhouse');
   expect(path().points.at(-1)?.equals(deck),'No route to upper deck');
   for (const x of [-6,6]) for(let z=26;z>=17;z-=.1) {
     const point=v(x,Math.min(0,Math.max(-2,(18.2-z)*2/7.4)),z);
@@ -81,8 +81,13 @@ export async function runScenario(gameModule) {
     return launch(muzzle,projectile);
   };
   const initialAmmo=turret.ammo;
+  // Leave one harmless sprout so saboteurs can reach the conveyor in this single-wave test.
+  const plants=w.rooms.modules.get('greenhouse-1').objectives;
+  const sprout=plants.find(b=>b.stage==='sprout');
+  for (const bed of plants) if (bed!==sprout) bed.takeDamage(100);
+  w.rooms.update(3,false,game.player);
   let fed=false, sabotaged=false;
-  for (let i=0;i<2700;i++) {
+  for (let i=0;i<5600;i++) {
     w.update(1/30,game.player,i/30);
     if (!i) expect(w.placedTurrets[0].maxAmmo===65 && !w.placedTurrets[0].infiniteAmmo,'Shipwide bonus');
     if (turret.infiniteAmmo && downhill) {
@@ -94,6 +99,8 @@ export async function runScenario(gameModule) {
       sabotaged=true;
     }
   }
+  expect(!w.rooms.modules.get('cryo-1').generator.isAlive,'No attacks on the generator');
+  expect(!sprout.isAlive,'No attacks on plants '+plants.map(b=>b.stage));
   expect(fed && sabotaged && room.bench.installed.size<5,'Incomplete assault '+JSON.stringify({fed,sabotaged,downhill}));
   expect(w.placedDoors.every(door=>door.isDamaged),'Zombies did not reach the reactor');
   expect(w.ammo.buy(w.optionalPurchaseCoins),'Crate purchase');
@@ -119,18 +126,23 @@ export async function runScenario(gameModule) {
   // Resolve real projectiles against a fresh target on the lower deck after repair.
   for (const shot of game.projectiles.active) shot.mesh.dispose();
   game.projectiles.active.length=0;
+  for (const enemy of w.zombies.enemies) enemy.takeDamage(enemy.health);
+  // Finish the death poses before tracing a shot to the isolated target.
+  w.zombies.update(2,game.player,148);
+  w.zombies.removeFinished();
+  w.debris.clear();
   const lower=w.zombies.create(p(-6,27),false);
-  const hp=lower.health;
+  const hp=lower.health, priorShots=downhill;
   turret.setSupply(w.buffs.ammoMultiplier,room.supplies(turret.position));
   game.scene.render();
   for (let i=0;i<180 && lower.health===hp;i++) {
-    w.defenses.update(1/30,91+i/30);
+    w.defenses.update(1/30,148+i/30);
     game.projectiles.update(1/30);
   }
   const muzzle=turret.visual.getMuzzlePosition();
   const trace=game.projectiles.firstHit(look(muzzle,lower.aimPoint));
   expect(lower.health<hp,'Actual shot '+JSON.stringify({
-    target:turret.targeting.target?.position.asArray(),aim:lower.aimPoint.asArray(),hp,muzzle:muzzle.asArray(),downhill,
+    shots:downhill-priorShots,active:game.projectiles.active.length,alive:lower.state,clock:turret.nextShotAt,target:turret.targeting.target?.position.asArray(),aim:lower.aimPoint.asArray(),hp,muzzle:muzzle.asArray(),downhill,
     destroyed:turret.isDestroyed, ammo:turret.ammo, trace:trace?.pickedMesh?.name,point:trace?.pickedPoint?.asArray(),hit:trace?.pickedMesh?.position.asArray()
   }));
   return {checks:{downhill,placements:5,sabotaged,repair:true,crateAmmo:turret.ammo,damage:hp-lower.health}};

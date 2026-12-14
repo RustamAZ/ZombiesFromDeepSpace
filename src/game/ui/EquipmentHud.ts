@@ -18,9 +18,14 @@ export class EquipmentHud {
   }
 
   update(equipment:PlayerEquipment,vacuumAvailable=true):void {
-    for (const [id,element] of this.slots) {
+    for (const {id,item} of equipment.slots) {
+      const element=this.slots.get(id)!;
       element.classList.toggle('is-selected',id===equipment.selectedId);
-      element.classList.toggle('is-disabled',id==='cleanup' && !vacuumAvailable);
+      element.classList.toggle('is-disabled',item.count===0 || id==='cleanup' && !vacuumAvailable);
+      if (item.count!==undefined && element.dataset.count!==String(item.count)) {
+        element.dataset.count=String(item.count);
+        element.querySelector('span')!.textContent=item.config.displayName+' ×'+item.count;
+      }
     }
   }
   dispose():void { this.root.remove(); }

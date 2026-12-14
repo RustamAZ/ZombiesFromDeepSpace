@@ -38,6 +38,19 @@ export class WorkshopDoors {
     return target?.hit(cell.min.add(cell.max).scaleInPlace(0.5), direction.negate(), impact) ?? false;
   }
 
+  blast(point: Vector3, radius: number): void {
+    // Only registered leaves block the passage. Retracted leaves are inside the walls.
+    for (const target of this.obstacles.keys()) {
+      if (!target.mayIntersectSphere(point, radius)) continue;
+      const { min, max } = target.model.getWorldBounds();
+      const outward = Vector3.Center(min, max).subtractInPlace(point).normalize();
+      // The sphere determines the cut. Enemy HP damage must not cap the number of cells.
+      target.hit(point, outward, {
+        impactRadius: radius, damage: target.model.remainingCells, penetration: 1, forceDestruction: true
+      });
+    }
+  }
+
   repair(old: SlidingDoor): SlidingDoor {
     const index = this.items.indexOf(old);
     if (index < 0) throw new Error('Cannot repair an unregistered door');

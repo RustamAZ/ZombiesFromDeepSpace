@@ -24,13 +24,21 @@ try {
     assert.equal(ship.containingRoom(hub.at(sector, 0.5)), 'core', 'Room ownership at reactor wall');
   assert.equal(ship.containingRoom(p(13, 7)), undefined, 'Outside beveled wall');
   const dock = ship.boarding;
-  assert.equal(dock.roomId, 'storage-1');
+  assert.equal(dock.roomId, 'cryo-1');
   assert.equal(dock.origin.y,-2);
-  assert.ok(Math.abs(dock.origin.z-30.7)<1e-6);
+  assert.ok(Math.abs(dock.origin.z-84.7)<1e-6);
   const base = new RoomLayout({...thirdLevel,rooms:{core:thirdLevel.rooms.core},tunnels:[]});
   assert.equal(base.boarding.roomId,'core');
   const landing = new RoomPassages(ship, 'core', radius).at(dock.point(0,dock.length+2));
-  assert.equal(ship.containingRoom(landing.exits[0].entry), 'storage-1');
+  assert.equal(ship.containingRoom(landing.exits[0].entry), 'cryo-1');
+  const freezer=new RoomPassages(ship,'core',radius).at(ship.center('cryo-1')).exits[0];
+  assert.equal(ship.containingRoom(freezer.entry),'greenhouse-1');
+  const mid=ship.center('cryo-1');
+  assert.equal(ship.containingRoom({x:8,z:mid.z+7}),undefined);
+  assert.equal(ship.containingRoom({x:8,z:mid.z-7}),'cryo-1');
+  const aisle=new RoomPassages(ship,'core',radius).at(ship.center('greenhouse-1')).exits[0];
+  assert.equal(aisle.middle.y,-2);
+  assert.equal(ship.containingRoom(aisle.entry),'storage-1');
   assert.equal(dock.length,5);
   const {connectRooms}=await load('systems/rooms/connectRooms');
   const secondDeck=new RoomLayout({...thirdLevel,...connectRooms(thirdLevel.rooms.core,[

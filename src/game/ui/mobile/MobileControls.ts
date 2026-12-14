@@ -83,6 +83,15 @@ export class MobileControls {
       button.setAttribute('aria-pressed',String(selected));
     }
   }
+  setThrowableCount(count:number):void {
+    const button=this.equipmentButtons.get('throwable');
+    if (!button || button.dataset.count===String(count)) return;
+    button.dataset.count=String(count);
+    button.disabled=count===0;
+    const label=button.querySelector('span')!;
+    label.dataset.name ??= label.textContent ?? '';
+    label.textContent=label.dataset.name+' ×'+count;
+  }
   setVacuumAvailable(available:boolean):void {
     const button=this.equipmentButtons.get('cleanup');
     if(button) button.disabled=!available;

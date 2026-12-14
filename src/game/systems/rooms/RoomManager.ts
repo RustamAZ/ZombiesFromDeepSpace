@@ -4,6 +4,7 @@ import type { RoomModule, RoomContext } from '../../rooms/RoomModule';
 import { roomRegistry } from '../../rooms/RoomRegistry';
 import type { InteractionActions } from '../interaction/InteractionActions';
 import type { PlacementGrid } from '../building/PlacementGrid';
+import type { EnemyTarget } from '../../entities/enemies/Enemy';
 
 export class RoomManager {
   private readonly modules=new Map<string,RoomModule>();
@@ -17,6 +18,12 @@ export class RoomManager {
       if (room.turretSlots) grid.setSlots(id,room.turretSlots);
     }
   }
+  get throwable() {
+    for (const room of this.modules.values()) if (room.throwable) return room.throwable;
+  }
+  completeWave() {
+    for (const room of this.modules.values()) room.completeWave?.();
+  }
   get hasObjectives() { return [...this.modules.values()].some(room=>!!room.objectives?.length); }
   private readonly empty:readonly never[]=[];
   objectives=(id:string)=>this.modules.get(id)?.objectives ?? this.empty;
@@ -24,8 +31,11 @@ export class RoomManager {
     for (const room of this.modules.values()) if (room.supplies?.(position)) return true;
     return false;
   }
-  update(dt:number,combat:boolean) {
-    for (const room of this.modules.values()) room.update(dt,combat);
+  get playerEffect() {
+    for (const room of this.modules.values()) if (room.playerEffect) return room.playerEffect;
+  }
+  update(dt:number,combat:boolean,player:EnemyTarget) {
+    for (const room of this.modules.values()) room.update(dt,combat,player);
   }
   action(ray:Ray,buying:boolean) {
     for (const room of this.modules.values()) {

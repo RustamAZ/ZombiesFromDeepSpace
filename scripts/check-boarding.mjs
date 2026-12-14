@@ -45,9 +45,39 @@ try {
       return Vector3.Dot(toHull, ray) > distance &&
         Math.abs(toHull.x * ray.z - toHull.z * ray.x) < 2;
     }
+    // The GLB loader reflects X. Check the envelope of every interchangeable
+    // part in carrier coordinates, including the longest bow and widest fins.
+    const corners = [];
+    for (const [name, mesh] of pieces) {
+      const joint = name.startsWith('Bow') ? -boardingShipConfig.jointOffset :
+        name.startsWith('Drive') ? boardingShipConfig.jointOffset : 0;
+      for (const part of mesh.primitives) {
+        const {min,max} = gltf.accessors[part.attributes.POSITION];
+        for (const x of [min[0],max[0]]) for (const z of [min[2],max[2]])
+          corners.push(new Vector3(-x-joint,0,z));
+      }
+    }
     const throughWindow = [], throughAirlock = [];
+    let lastX = -Infinity, lastYaw = -Math.PI/2;
+    function checkFlight() {
+      const x = boarding.lateral(hull.position), yaw = hull.rotation.y - boarding.yaw;
+      assert.ok(x >= lastX-1e-6 && yaw >= lastYaw-1e-6 && yaw <= 1e-6, 'Transport doubled back');
+      lastX = x;
+      lastYaw = yaw;
+      const world = hull.computeWorldMatrix(true);
+      if (boarding.along(hull.position) < boarding.length+boardingShipConfig.boardingSideOffset+boardingShipConfig.standOff-1e-5 &&
+          Math.abs(x) < reactor.radius) {
+        assert.ok(Math.abs(x)<1e-5 && Math.abs(yaw)<1e-5, 'Sliding to the lock before alignment');
+      }
+      for (const point of corners) {
+        const p = Vector3.TransformCoordinates(point, world);
+        assert.ok(Math.abs(boarding.lateral(p)) > reactor.radius || boarding.along(p) > 0,
+          'Transport crossed the station hull');
+      }
+    }
     for (let frame = 0; frame <= 360; frame++) {
       ship.pose('arrival', frame / 360);
+      checkFlight();
       if (seenThrough(window)) throughWindow.push(frame);
       if (seenThrough(reactor.airlock.position)) throughAirlock.push(frame);
     }
@@ -55,6 +85,13 @@ try {
       'Expected a pass across the port window, followed by the waste-airlock glass');
     const dock = boarding.point(0, boarding.length + boardingShipConfig.boardingSideOffset, -boardingShipConfig.sillHeight);
     assert.ok(Vector3.Distance(hull.position, dock) < 1e-5);
+    const threshold = new Vector3(0, boardingShipConfig.sillHeight, boardingShipConfig.boardingSideOffset);
+    assert.ok(Vector3.Distance(Vector3.TransformCoordinates(threshold,hull.getWorldMatrix()),
+      boarding.point(0,boarding.length)) < 1e-5, 'Bay must face the lock');
+    for (let frame = 0; frame <= 180; frame++) {
+      ship.pose('departure', frame / 180);
+      checkFlight();
+    }
     ship.dispose();
   } finally { engine.dispose(); }
   const expected = [15, 20, 25, 40, 50, 50, 50];

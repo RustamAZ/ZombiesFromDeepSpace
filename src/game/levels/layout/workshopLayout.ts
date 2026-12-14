@@ -1,5 +1,13 @@
 export interface ModuleDefinition {
+  inspectionWindow?:boolean;
+  narrowWidth?:number;
   kind:string; model:string; width:number; length:number; exitHeight:number; turretLimit:number;
+}
+
+// Local +Z points away from the core, towards the docking collar.
+export function moduleHalfWidth(module:ModuleDefinition,localZ:number) {
+  const taper=module.width-(module.narrowWidth ?? module.width);
+  return (module.width-taper*(.5+localZ/module.length))/2;
 }
 
 type Point = readonly [x: number, z: number];

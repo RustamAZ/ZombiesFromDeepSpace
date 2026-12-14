@@ -18,4 +18,5 @@ export class BuffSystem {
     for (const [id,buff] of this.active) if (--buff.waves<=0) this.active.delete(id);
   }
   get ammoMultiplier() { return 1+(this.get('ammo')?.bonusPercent ?? 0)/100; }
+  get speedMultiplier() { return 1+(this.get('speed')?.bonusPercent ?? 0)/100; }
 }

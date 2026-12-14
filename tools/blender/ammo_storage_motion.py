@@ -34,6 +34,7 @@ def soda_purchase(scene):
 
     # The dispensed copy rolls on its side. Its grip origin matches the display can.
     can = group.objects['Soda_Can'].copy()
+    direction = 1 if can.location.x < 0 else -1
     can.name = 'Soda_Dispensed'
     group.objects.link(can)
     bind(can,action)
@@ -47,6 +48,6 @@ def soda_purchase(scene):
             if start <= frame <= start+duration:
                 h = 4.905*(frame-start)*(start+duration-frame)/24**2
         roll = 1-(1-min(1,t/.91))**2
-        key(can,frame,location=(-.266+.018*roll,-.369-.107*roll,.396+h),
+        key(can,frame,location=(direction*(-.266+.018*roll),-.369-.107*roll,.396+h),
             rotation_euler=(1.10*(roll-1),math.pi/2,.04*(1-roll)))
     linear(action)

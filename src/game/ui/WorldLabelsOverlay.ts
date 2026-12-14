@@ -71,7 +71,7 @@ export class WorldLabelsOverlay {
     const isSelected=(position:Vector3|undefined,anchor:Vector3)=>
       !!position && Vector3.DistanceSquared(position,anchor)<0.01;
     const button=interaction.e;
-    if ((button==='buyWall' || button==='drink' || button==='takeWall') && interaction.ePosition) {
+    if ((button==='harvest' || button==='replant' || button==='buyWall' || button==='drink' || button==='takeWall') && interaction.ePosition) {
       const cost=interaction.buyCost;
       this.modulePanel.showFacing(interaction.ePosition,playerPosition,.48,.45,
         [{key:'E',label:texts.interactE[button],cost,affordable:cost===undefined || cost<=this.workshop.optionalPurchaseCoins}]);

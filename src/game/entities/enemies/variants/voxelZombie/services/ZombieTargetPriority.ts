@@ -40,7 +40,8 @@ export class ZombieTargetPriority {
     if (inside && this.role==='saboteur' && this.mechanisms) {
       let best: (EnemyTarget & {priority:number})|undefined;
       for (const item of this.mechanisms(inside.id))
-        if (item.isAlive && (!best || item.priority>best.priority)) best=item;
+        if (item.isAlive && (!best || item.priority>best.priority ||
+          item.priority===best.priority && Vector3.DistanceSquared(item.feet,position)<Vector3.DistanceSquared(best.feet,position))) best=item;
       if (best) return {target:best,destination:best.approachPoint?.(position) ?? best.feet,scope:inside.scope};
     }
     if (inside && this.localTurrets?.size) {

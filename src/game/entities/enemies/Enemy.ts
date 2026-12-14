@@ -20,11 +20,13 @@ export interface EnemyTarget {
   takeDamage(amount: number): void;
 }
 export abstract class Enemy {
+  setChill?(stage:0|1|2|3,speedMultiplier:number):void;
   abstract readonly config: EnemyConfig;
   abstract get state(): EnemyState;
   abstract get deathComplete(): boolean;
   abstract get position(): Readonly<Vector3>;
   abstract get aimPoint(): Vector3;
+  abstract takeDamage(amount:number):void;
   abstract ownsMesh(mesh: AbstractMesh): boolean;
   abstract update(dt: number, target: EnemyTarget, animate?:boolean): void;
 }

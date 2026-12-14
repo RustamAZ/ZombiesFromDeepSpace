@@ -46,11 +46,13 @@ import { BoardingCycle } from '../../systems/waves/BoardingCycle';
 import { BoardingShipView } from '../../entities/boardingShip/BoardingShipView';
 import { BoardingLockView } from '../../entities/boardingShip/BoardingLockView';
 
+import { ThrowSystem } from '../../systems/throwing/ThrowSystem';
 import { RoomManager } from '../../systems/rooms/RoomManager';
 import { BuffSystem } from '../../systems/buffs/BuffSystem';
 
 export class Workshop {
   readonly rooms:RoomManager;
+  private readonly throws:ThrowSystem;
   readonly buffs=new BuffSystem();
   readonly carry: CarrySlot;
   readonly runProfile = new RunProfile();
@@ -113,8 +115,11 @@ export class Workshop {
     if (reactor) grid.add({ min: corePosition.add(new Vector3(-halfBase,0,-halfBase)),
       max: corePosition.add(new Vector3(halfBase,2.5,halfBase)) });
     const activeEnemies: VoxelZombie[] = [];
+    this.throws=new ThrowSystem(scene,mesh=>damage.isEnemyHitMesh(mesh));
     this.rooms=new RoomManager(this.layout,assets.roomModels,placement,{
+      heldItemAnchor, throws:this.throws, inventory:new Map(),
       scene,grid,carry:this.carry,aiming,buffs:this.buffs,enemies:activeEnemies,
+      blastDoors:(point,radius)=>this.doors.blast(point,radius),
       spend:price=>this.optionalPurchaseCoins>=price && this.runProfile.spendCoins(price)
     });
     if (this.layout.entries.some(([,room])=>room.module))
@@ -155,7 +160,7 @@ export class Workshop {
       this.optionalPurchaseCoins, position => this.defenses.install(position,this.buffs.ammoMultiplier,this.rooms.supplies(position)), assets.turretKit, assets.turretShop);
     this.waves = new EnemyWaveController(level.waves, () => this.zombies.spawn(), {
       ready: () => this.scenario.requirements.complete,
-      completed: wave => { this.buffs.completeWave(); this.scenario.onWaveCompleted(wave); },
+      completed: wave => { this.buffs.completeWave(); this.rooms.completeWave(); this.scenario.onWaveCompleted(wave); },
       started: wave => this.scenario.onWaveStarted(wave)
     }, () => profile.addExperience(2), level.finishAfterLastWave,this.boarding);
     this.interactions = new WorldInteractions(aiming, this.carry, this.runProfile, this.shop, this.ammo,
@@ -222,6 +227,7 @@ export class Workshop {
     this.debris.update(dt);
     if (this.profiler) this.profiler.addVacuum('debrisUpdate', this.profiler.stamp() - debrisStarted);
     this.coins.update(dt, player.feet);
+    this.throws.update(dt);
     this.zombies.update(dt, player, timeSeconds);
     this.zombies.prepareSpawnModels(this.waves.modelsToPrepare);
     this.boarding?.update(dt);
@@ -238,7 +244,7 @@ export class Workshop {
     this.zombies.removeFinished();
     for (const button of this.placedCleanupButtons) button.setActive(this.needsCleaning(button.roomId));
     const phase=this.waves.status.phase;
-    this.rooms.update(dt,phase==='spawning' || phase==='clearing');
+    this.rooms.update(dt,phase==='spawning' || phase==='clearing',player);
     const multiplier=this.buffs.ammoMultiplier;
     for (const turret of this.defenses.turrets)
       turret.setSupply(multiplier,this.rooms.supplies(turret.position));
@@ -261,6 +267,7 @@ export class Workshop {
     this.boardingLock?.dispose();
     this.boardingShip?.dispose();
     this.zombies.dispose();
+    this.throws.dispose();
     this.rooms.dispose();
     this.defenses.dispose();
     this.doors.dispose();

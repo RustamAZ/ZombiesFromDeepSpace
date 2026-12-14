@@ -151,6 +151,7 @@ export class FirstPersonGame {
         assets.vacuumHand.instantiate(), vacuumButtonHandConfig, () => vacuumView.buttonWorldPosition);
     this.vacuumHandView?.update(0);
     const vacuum = new Vacuum(vacuumView, this.workshop.collector);
+    const throwable=this.workshop.rooms.throwable;
     const slots = [
       new WeaponSlot('primary', 1, new CubeBlaster(
         new ProjectileSpawner(blasterView.muzzle, this.projectiles, this.player), blasterView,
@@ -158,7 +159,8 @@ export class FirstPersonGame {
       new WeaponSlot('maintenance', 2, new Hammer(hammerView, {
         strike: (context, config) => this.workshop.hammer.strike(context, config, this.player.feet)
       })),
-      new WeaponSlot('cleanup', 3, vacuum)
+      new WeaponSlot('cleanup', 3, vacuum),
+      ...(throwable ? [new WeaponSlot('throwable',4,throwable)] : [])
     ] as const;
     this.player.setEquipment(new PlayerEquipment(slots, 'primary'));
     this.workshop.registerVacuum(vacuum);
@@ -208,6 +210,7 @@ export class FirstPersonGame {
       id: slot.id, order: slot.order, label: slot.item.config.displayName
     })));
     this.input.setSelectedEquipment(this.player.equipment.selectedId);
+    this.input.setThrowableCount(throwable?.count ?? 0);
     this.input.setVacuumAvailable(this.workshop.canMaintain);
     this.equipmentHud.update(this.player.equipment, this.workshop.canMaintain);
     this.turretStatusHud.update();
@@ -309,11 +312,13 @@ export class FirstPersonGame {
         }
         if (this.input.consume('purchase')) this.workshop.interactions.tryPurchase(this.player.feet, this.getAimRay());
         if (this.input.consume('alternate')) this.workshop.interactions.tryAlternate(this.player.feet, this.getAimRay());
+        const environment=this.workshop.rooms.playerEffect;
         this.player.move(this.input.moveX, this.input.moveZ, dt,
-          this.workshop.movementBlockers(this.player.feet));
+          this.workshop.movementBlockers(this.player.feet),
+          this.workshop.buffs.speedMultiplier*(environment?.speedMultiplier ?? 1));
         if (profiler) profiler.add('player', profiler.stamp() - started);
         started = profiler?.stamp() ?? 0;
-        this.heldItemMotion.update(dt, this.player.movementSpeedRatio);
+        this.heldItemMotion.update(dt, this.player.movementSpeedRatio, environment?.shiver);
         this.workshop.carry.item?.updateCarry?.(dt, this.player.movementSpeedRatio);
         if (profiler) profiler.add('heldItem', profiler.stamp() - started);
         started = profiler?.stamp() ?? 0;
@@ -329,6 +334,7 @@ export class FirstPersonGame {
         const trackedBefore = profiler?.worldTrackedMs ?? 0;
         started = profiler?.stamp() ?? 0;
         this.workshop.update(dt, this.player, this.time);
+        this.hud.showFrost(this.workshop.rooms.playerEffect?.frostOpacity ?? 0);
         if (profiler) profiler.add('world', profiler.stamp() - started - (profiler.worldTrackedMs - trackedBefore));
         started = profiler?.stamp() ?? 0;
         if (this.player.health < playerHealth) this.audio.play('hurt');
@@ -341,6 +347,7 @@ export class FirstPersonGame {
       } else {
         this.player.stopMovement();
         this.heldItemMotion.update(dt, 0);
+        this.hud.showFrost(0);
       }
       started = profiler?.stamp() ?? 0;
       const selectedItem = this.player.equipment.selectedSlot.item;
@@ -353,6 +360,7 @@ export class FirstPersonGame {
         this.player.equipment.selectedSlot.item);
       this.input.setSelectedEquipment(this.player.equipment.selectedId);
       this.input.setVacuumAvailable(this.workshop.canMaintain);
+      this.input.setThrowableCount(this.workshop.rooms.throwable?.count ?? 0);
       this.hud.showDropHint(this.playing && this.input.mode === 'desktop' && action.r === 'drop');
       if (this.input.mode === 'mobile' && this.playing) {
         const priced = (label: string | undefined, cost?: number, coins = this.workshop.runProfile.coins): string | undefined =>
@@ -363,7 +371,7 @@ export class FirstPersonGame {
         this.input.setMobileActions(interact, action.q && priced(texts.interactQ[action.q], action.cost),
           action.r && priced(texts.interactR[action.r], action.upgradeCost, this.workshop.optionalPurchaseCoins), !!action.shopBlock);
       } else this.input.setMobileActions();
-      this.hud.showBuff(this.workshop.buffs.get('ammo'),this.workshop.canMaintain ?
+      this.hud.showBuff(this.workshop.buffs,this.workshop.canMaintain ?
         this.workshop.rooms.repairHint(this.getAimRay()) : undefined);
       this.worldLabels.update(this.player.feet, action);
       this.turretVisibilityHud?.update();
@@ -417,7 +425,7 @@ export class FirstPersonGame {
 
   private consumeEquipmentSelection(): void {
     const commands: readonly [Parameters<InputController['consume']>[0], EquipmentSlotId][] = [
-      ['selectPrimary', 'primary'], ['selectMaintenance', 'maintenance'], ['selectCleanup', 'cleanup']
+      ['selectPrimary', 'primary'], ['selectMaintenance', 'maintenance'], ['selectCleanup', 'cleanup'], ['selectThrowable','throwable']
     ];
     for (const [command, id] of commands) {
       if (!this.input.consume(command) || id === 'cleanup' && !this.workshop.canMaintain) continue;
@@ -426,7 +434,8 @@ export class FirstPersonGame {
   }
 
   private enforceEquipmentAvailability(): void {
-    if (this.player.equipment.selectedId === 'cleanup' && !this.workshop.canMaintain)
+    if (this.player.equipment.selectedSlot.item.count===0 ||
+        this.player.equipment.selectedId === 'cleanup' && !this.workshop.canMaintain)
       this.player.selectEquipment('primary', this.input.primaryAction);
   }
 }

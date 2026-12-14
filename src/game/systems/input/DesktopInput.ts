@@ -19,8 +19,9 @@ export class DesktopInput extends GameInput {
       else if (event.code==='Digit1' && !event.repeat) this.commands.add('selectPrimary');
       else if (event.code==='Digit2' && !event.repeat) this.commands.add('selectMaintenance');
       else if (event.code==='Digit3' && !event.repeat) this.commands.add('selectCleanup');
+      else if (event.code==='Digit4' && !event.repeat) this.commands.add('selectThrowable');
       else this.keys.add(event.code);
-      if (event.code.startsWith('Arrow') || ['KeyE','KeyQ','KeyR','Digit1','Digit2','Digit3'].includes(event.code)) event.preventDefault();
+      if (event.code.startsWith('Arrow') || ['KeyE','KeyQ','KeyR','Digit1','Digit2','Digit3','Digit4'].includes(event.code)) event.preventDefault();
     },options);
     window.addEventListener('keyup',event=>this.keys.delete(event.code),options);
     document.addEventListener('mousemove',event=>{

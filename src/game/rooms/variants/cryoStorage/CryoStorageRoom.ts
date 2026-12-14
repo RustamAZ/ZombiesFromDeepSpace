@@ -1,0 +1,78 @@
+import { Ray, Vector3 } from '@babylonjs/core';
+import type { RoomModule, RoomMount } from '../../RoomModule';
+import type { EnemyTarget } from '../../../entities/enemies/Enemy';
+import type { InteractionActions } from '../../../systems/interaction/InteractionActions';
+import { ColdField } from './ColdField';
+import { CryoGenerator } from './CryoGenerator';
+import { cryoGeometry } from './CryoGeometry';
+import { CryoVisual } from './CryoVisual';
+import { FrostCola } from './FrostCola';
+import { cryoConfig as cfg } from './config';
+
+export class CryoStorageRoom implements RoomModule {
+  readonly turretSlots;
+  readonly generator;
+  readonly objectives;
+  readonly soda;
+  private readonly visual;
+  private readonly geometry;
+  private readonly field;
+  private readonly button;
+  private combat=false;
+
+  constructor(private readonly ctx:RoomMount) {
+    const {asset,scene,center,grid,enemies,buffs}=ctx;
+    this.visual=new CryoVisual(asset,center);
+    this.geometry=cryoGeometry(scene,grid,center);
+    this.turretSlots=Array.from({length:cfg.turretLimit},(_,i)=>{
+      const slot=this.visual.anchor('TurretSlot_0'+(i+1));
+      slot.y=center.y;
+      return slot;
+    });
+    this.field=new ColdField(center,enemies);
+    this.generator=new CryoGenerator(center,grid.radius,this.visual,()=>this.field.stop());
+    this.objectives=[this.generator];
+    this.soda=new FrostCola(buffs,this.visual);
+    this.button=this.visual.anchor('FrostCola_Button');
+  }
+
+  get playerEffect() { return this.field.playerEffect; }
+
+  update(dt:number,combat:boolean,player:EnemyTarget) {
+    this.combat=combat;
+    const active=combat && this.generator.isAlive;
+    this.field.update(dt,active,player);
+    this.visual.update(dt,active ? 'active' : this.generator.isAlive ? 'idle' : 'broken');
+    this.soda.update(dt);
+  }
+
+  action(ray:Ray,buying:boolean):InteractionActions|undefined {
+    if (!buying || this.ctx.carry.item || !this.soda.available) return;
+    if (Vector3.Distance(this.button,ray.origin)<cfg.reach && this.ctx.aiming.at(ray,this.button,.6))
+      return {e:'drink',ePosition:this.button,buyCost:this.soda.price};
+  }
+
+  interact(action:InteractionActions) {
+    return action.e==='drink' && action.ePosition===this.button && this.soda.buy(this.ctx.spend);
+  }
+
+  private canRepair(ray:Ray,reach:number) {
+    if (this.combat || this.generator.isAlive) return false;
+    const hit=this.ctx.scene.pickWithRay(new Ray(ray.origin,ray.direction,reach),
+      mesh=>mesh.isPickable && mesh.checkCollisions && mesh.isEnabled() && !mesh.metadata?.voxelDebris);
+    return hit?.pickedMesh===this.geometry.housing;
+  }
+  repairHint(ray:Ray) {
+    if (this.canRepair(ray,cfg.reach)) return 'Ремонт молотком · '+cfg.generator.repairPrice+' мон.';
+  }
+  repair(ray:Ray,reach:number) {
+    return this.canRepair(ray,reach) && this.generator.repair(this.ctx.spend);
+  }
+
+  dispose() {
+    this.field.stop();
+    this.soda.dispose();
+    this.geometry.dispose();
+    this.visual.dispose();
+  }
+}

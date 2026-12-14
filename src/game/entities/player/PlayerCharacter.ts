@@ -68,11 +68,11 @@ export class PlayerCharacter {
   }
 
   move(strafe: number, forward: number, dt: number,
-    blockers:readonly {position:Vector3;radius:number}[]=[]): void {
+    blockers:readonly {position:Vector3;radius:number}[]=[], speedMultiplier=1): void {
     if (dt <= 0) return;
     const yaw = this.camera.rotation.y;
     const inputLength=Math.hypot(strafe,forward);
-    const targetSpeed=config.runSpeed*Math.min(1,inputLength);
+    const targetSpeed=config.runSpeed*speedMultiplier*Math.min(1,inputLength);
     const speedDifference=targetSpeed-this.movementSpeed;
     const speedStep=(speedDifference>0 ? config.runAcceleration : config.runDeceleration)*dt;
     this.movementSpeed+=Math.sign(speedDifference)*Math.min(Math.abs(speedDifference),speedStep);

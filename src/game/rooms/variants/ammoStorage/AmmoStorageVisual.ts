@@ -1,22 +1,7 @@
 import { type AbstractMesh, Mesh, PBRMaterial, Quaternion, TransformNode, Vector3, type AssetContainer, type Scene } from '@babylonjs/core';
 
-interface Motion {start:number;poses:number[]}
-const qa=new Quaternion(), qb=new Quaternion();
-
-// GLB extras hold Blender poses at 24 fps. Interpolate locally, including short fade-in/out scales.
-function pose(mesh:AbstractMesh,motion:Motion,frame:number) {
-  const a=motion.poses;
-  const at=Math.max(0,Math.min(a.length/10-1,frame-motion.start));
-  const i=Math.floor(at)*10,j=Math.min(i+10,a.length-10),t=at%1;
-  const value=(k:number)=>a[i+k]+(a[j+k]-a[i+k])*t;
-  mesh.isVisible=value(7)>.001;
-  if (!mesh.isVisible) return;
-  mesh.position.set(value(0),value(1),value(2));
-  Quaternion.FromArrayToRef(a,i+3,qa);
-  Quaternion.FromArrayToRef(a,j+3,qb);
-  Quaternion.SlerpToRef(qa,qb,t,mesh.rotationQuaternion ??= Quaternion.Identity());
-  mesh.scaling.set(value(7),value(8),value(9));
-}
+import { pose, type Motion } from '../../../shared/models/BakedMotion';
+import { seatPanelButton } from '../../../shared/models/seatPanelButton';
 
 export class AmmoStorageVisual {
   private readonly instance;
@@ -54,6 +39,7 @@ export class AmmoStorageVisual {
     }
     if (this.belt.length!==48 || this.parts.length!==10) throw new Error('Incomplete storage model '+this.belt.length+'/'+this.parts.length);
     this.soda(0);
+    seatPanelButton(this.meshes.get('Soda_Button')!,this.meshes.get('Soda_Cabinet')!);
     this.feeder(1,0);
   }
 

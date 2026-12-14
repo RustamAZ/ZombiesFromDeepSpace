@@ -26,6 +26,7 @@ export class InputController {
   }
   setEquipmentSlots(slots:readonly MobileEquipmentSlot[]):void { this.mobile.setEquipmentSlots(slots); }
   setSelectedEquipment(id:EquipmentSlotId):void { this.mobile.setSelectedEquipment(id); }
+  setThrowableCount(count:number):void { this.mobile.setThrowableCount(count); }
   setVacuumAvailable(available:boolean):void { this.mobile.setVacuumAvailable(available); }
   consumeLook():LookDelta {
     const delta=this.active.consumeLook();

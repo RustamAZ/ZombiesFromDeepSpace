@@ -1,6 +1,6 @@
 import type { HandItem } from './HandItem';
 
-export type EquipmentSlotId = 'primary' | 'maintenance' | 'cleanup';
+export type EquipmentSlotId = 'primary' | 'maintenance' | 'cleanup' | 'throwable';
 
 export class WeaponSlot {
   constructor(

@@ -1,0 +1,15 @@
+export const greenhouseConfig = {
+  kind:'greenhouse', model:'greenhouse.glb', width:18, length:24, exitHeight:0, turretLimit:4,
+  reach:3.2,
+  planter:{
+    health:20, priority:10, repairPrice:6,
+    // Completed waves since planting, in PlantSlot order.
+    initialAges:[2,1,0,2,1,0],
+    formingAfter:1, ripeAfter:2,
+    hitReactionSeconds:.48
+  },
+  fruit:{
+    displayName:'Тыква', damage:180, radius:4.2, cooldownSeconds:.45,
+    flight:{speed:11,lift:2.4,gravity:17,radius:.24,bounce:.32,maxBounces:2,delayAfterLanding:2.5}
+  }
+} as const;

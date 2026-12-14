@@ -2,6 +2,7 @@ import { type AbstractMesh, type AssetContainer, Color3, PBRMaterial, Plane, typ
 import type { AirlockPanel } from './AirlockPanel';
 import { reactorAirlockConfig as config } from './config';
 import { mountLocalizedSign } from '../../shared/rendering/LocalizedSign';
+import { seatPanelButton } from '../../shared/models/seatPanelButton';
 
 export class ReactorAirlockPanel implements AirlockPanel {
   readonly buttonPosition:Vector3;
@@ -34,6 +35,7 @@ export class ReactorAirlockPanel implements AirlockPanel {
     this.doorTarget=anchor('InnerInteract').getAbsolutePosition().clone();
     this.sign=mountLocalizedSign(anchor('HeaderAnchor'), 'airlock');
     this.button=mesh('Button');
+    seatPanelButton(this.button);
     this.buttonPosition=this.button.getBoundingInfo().boundingBox.centerWorld.clone();
     this.restZ=this.button.position.z;
     this.lens=mesh('Ready').material as PBRMaterial;

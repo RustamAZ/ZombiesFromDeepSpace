@@ -42,7 +42,7 @@ def bolt(p, plane, front, back, mat):
                     (-.021,-.067),(-.006,-.007),(-.034,-.007)], front, back, mat)
 
 
-def soda_can(group, m):
+def soda_can(group, m, label=None):
     # Grip origin at the centre. One rotational profile for the shoulders, foot and rolled lip.
     p = Panels('Soda_Can', .0012)
     profile = [
@@ -78,6 +78,9 @@ def soda_can(group, m):
     for side in (-1,1):
         def wrap(u,v,d):
             return -side*u, side*(math.sqrt(.081**2-u**2)+d), v
+        if label:
+            label(p,wrap,m)
+            continue
         for points in [
             [(.001,.066),(.033,.066),(.007,.016),(-.024,.016)],
             [(-.024,.016),(.034,.016),(.019,-.007),(-.034,-.007)],
@@ -183,12 +186,24 @@ def window_and_tray(p, m):
         disc(p,transverse,x,.357,.017,-.513,-.499,m['steel'])
 
 
-def controls(p, m):
+def controls(p, m, logo=None):
     x = .522
     p.panel(transverse,.161,.848,.483,2.368,-.508,-.192,m['cream'],.121)
     p.panel(transverse,.284,.761,.597,2.216,-.531,-.506,m['shadow'],.083)
     p.panel(transverse,.318,.726,1.670,2.168,-.542,-.528,m['pine'],.058)
     p.panel(transverse,.337,.707,1.693,2.146,-.547,-.541,m['shadow'],.051)
+    if logo:
+        logo(p,x,m)
+    else:
+        battery_logo(p,x,m)
+    frame(p,x,BUTTON_HEIGHT,.407,.592,.060,.026,-.610,-.530,m['graphite'])
+    p.panel(transverse,x-.170,x+.170,.708,1.012,-.584,-.526,m['orange'],.033)
+    p.panel(transverse,x-.134,x+.134,.916,.977,-.594,-.580,m['gold'],.013)
+    p.panel(transverse,x-.137,x+.137,.736,.890,-.597,-.581,m['steel'],.018)
+    p.panel(transverse,x-.115,x+.115,.780,.842,-.605,-.595,m['shadow'],.012)
+
+
+def battery_logo(p,x,m):
     def tilted(u,v,d):
         return x+.92*u+.391*v,d,1.922-.391*u+.92*v
     points = [(-.071,-.128),(-.071,.095),(-.055,.119),(.055,.119),(.071,.095),
@@ -199,11 +214,6 @@ def controls(p, m):
     bolt(p,tilted,-.556,-.546,m['spark'])
     for dx,z,r in ((.119,1.809,.013),(.134,1.862,.008),(-.132,1.987,.009)):
         disc(p,transverse,x+dx,z,r,-.554,-.546,m['lime'])
-    frame(p,x,BUTTON_HEIGHT,.407,.592,.060,.026,-.610,-.530,m['graphite'])
-    p.panel(transverse,x-.170,x+.170,.708,1.012,-.584,-.526,m['orange'],.033)
-    p.panel(transverse,x-.134,x+.134,.916,.977,-.594,-.580,m['gold'],.013)
-    p.panel(transverse,x-.137,x+.137,.736,.890,-.597,-.581,m['steel'],.018)
-    p.panel(transverse,x-.115,x+.115,.780,.842,-.605,-.595,m['shadow'],.012)
 
 
 def showcase_glass(group):
@@ -235,7 +245,7 @@ def showcase_glass(group):
     obj.display_type='WIRE'
 
 
-def build_soda_machine(scene, paint):
+def build_soda_machine(scene, paint, *, palette=None, logo=None, label=None, controls_left=False):
     group = bpy.data.collections.new(COLLECTION)
     scene.collection.children.link(group)
     anchor = scene.objects['SodaStation']
@@ -246,15 +256,25 @@ def build_soda_machine(scene, paint):
         'lime':('8DF714',2.1), 'spark':('D9FF6B',3.1), 'orange':('F48C1E',0),
         'gold':('FFB522',3.9)
     }
+    if palette:
+        colors.update(palette)
     m = {name:paint('Soda | '+name,value,.56,glow) for name,(value,glow) in colors.items()}
     p = Panels('Soda_Cabinet',.009)
     cabinet(p,m)
     window_and_tray(p,m)
-    controls(p,m)
+    controls(p,m,logo)
     p.finish(group)
     showcase_glass(group)
-    button(group,m)
-    can = soda_can(group,m)
+    if controls_left:
+        # Mirror only the housing and glass. Keep the fingertip and can art upright.
+        for obj in group.objects:
+            for v in obj.data.vertices:
+                v.co.x=-v.co.x
+            obj.data.flip_normals()
+            obj.data.update()
+    direction = -1 if controls_left else 1
+    button(group,m).location.x *= direction
+    can = soda_can(group,m,label)
     for row in range(3):
         for col in range(3):
             if (row,col)==(1,1):
@@ -263,7 +283,7 @@ def build_soda_machine(scene, paint):
                 obj=can.copy()
                 obj.name=f'Soda_Display_{row+1}_{col+1}'
                 group.objects.link(obj)
-            obj.location=(-.259+(col-1)*.253,-.384,.823+.128*1.16+row*.471)
+            obj.location=(-.259*direction+(col-1)*.253,-.384,.823+.128*1.16+row*.471)
     for obj in group.objects:
         obj.parent=anchor
     return group

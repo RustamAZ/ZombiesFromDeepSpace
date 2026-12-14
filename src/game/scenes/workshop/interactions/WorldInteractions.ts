@@ -34,9 +34,9 @@ export class WorldInteractions {
 
   tryInteract(position: Vector3, aim: Ray, heldItem?: HandItem): boolean {
     const action = this.getInteractions(position, aim, heldItem);
-    if (action.e==='drink' || action.e==='buyWall' || action.e==='takeWall') {
+    if (action.e==='harvest' || action.e==='replant' || action.e==='drink' || action.e==='buyWall' || action.e==='takeWall') {
       if (!this.rooms.interact(action)) return false;
-      if (action.e!=='takeWall') this.onSound('purchase');
+      if (action.e!=='takeWall' && action.e!=='harvest') this.onSound('purchase');
       return true;
     }
     if (action.e === 'unload' && heldItem instanceof Vacuum && this.trashAirlock) {

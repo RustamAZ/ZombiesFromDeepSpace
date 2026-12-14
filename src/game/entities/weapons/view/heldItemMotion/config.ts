@@ -8,3 +8,18 @@ export const heldItemMotionConfig = {
   rollAmplitudeRadians: 0.014,
   pitchAmplitudeRadians: 0.008
 } as const;
+
+export interface Shiver {
+  intervalSeconds:number;
+  durationSeconds:number;
+  strength:number;
+}
+
+export const shiverConfig = {
+  initialDelaySeconds:.45,
+  frequencyHz:8.5,
+  sideMeters:.004,
+  verticalMeters:.005,
+  pitchRadians:.007,
+  rollRadians:.014
+} as const;

@@ -6,6 +6,7 @@ import type { EnemyWaveController } from '../systems/waves/EnemyWaveController';
 import { texts } from './texts';
 import { levelTexts } from './levelTexts';
 import type { LevelScenario } from '../levels/scenarios/LevelScenario';
+import type { BuffSystem } from '../systems/buffs/BuffSystem';
 
 type HealthMeter={track:HTMLDivElement;fill:HTMLDivElement;value:HTMLSpanElement};
 
@@ -23,8 +24,13 @@ export class RunHud {
   private readonly objective=document.createElement('p');
   private readonly tasks=document.createElement('ul');
   private readonly buff=document.createElement('div');
+  private readonly frost=document.createElement('div');
+  private frostOpacity=0;
   private readonly dropHint=document.createElement('div');
   constructor() {
+    this.frost.className='frost-edges';
+    this.frost.setAttribute('aria-hidden','true');
+    document.querySelector('#game-canvas')!.after(this.frost);
     this.root=document.createElement('div'); this.root.className='run-hud';
     this.left=document.createElement('div'); this.left.className='run-hud__left';
     this.center=document.createElement('div'); this.center.className='run-hud__center';
@@ -40,6 +46,7 @@ export class RunHud {
     this.experience=document.createElement('span'); this.experience.className='run-wallet__experience';
     this.wallet.append(coin,this.gold,this.experience);
     this.buff.hidden=true;
+    this.buff.style.whiteSpace='pre-line';
     this.left.append(this.wallet,this.buff,objective);
     this.tasks.className='run-hud__tasks';
     this.left.append(this.tasks);
@@ -83,15 +90,24 @@ export class RunHud {
     this.centerMain.textContent=complete ? levelTexts.victory : cleaning ? levelTexts.tasks : counting
       ? `${Math.ceil(s.secondsRemaining)} с` : texts.enemiesRemaining(s.remaining);
   }
-  showBuff(buff?:{bonusPercent:number;waves:number},repair?:string) {
-    const label=repair ?? (buff ? 'Боезапас +'+buff.bonusPercent+'% · волн '+buff.waves : '');
+  showBuff(buffs:BuffSystem,repair?:string) {
+    const ammo=buffs.get('ammo'),speed=buffs.get('speed');
+    let label=ammo ? 'Боезапас +'+ammo.bonusPercent+'% · волн '+ammo.waves : '';
+    if (speed) label+=(label ? '\n' : '')+'Скорость +'+speed.bonusPercent+'% · волн '+speed.waves;
+    if (repair) label=repair;
     if (this.buff.textContent!==label) {
       this.buff.textContent=label;
       this.buff.hidden=!label;
     }
   }
   showDropHint(show:boolean):void { this.dropHint.hidden=!show; }
-  dispose(): void { this.root.remove(); this.dropHint.remove(); }
+  showFrost(opacity:number):void {
+    if (this.frostOpacity===opacity) return;
+    this.frostOpacity=opacity;
+    this.frost.style.opacity=String(opacity);
+    this.frost.classList.toggle('is-cold',opacity>0);
+  }
+  dispose(): void { this.root.remove(); this.dropHint.remove(); this.frost.remove(); }
   private createMeter(label:string,kind:string,parent:HTMLElement):HealthMeter {
     const root=document.createElement('div'); root.className=`health-meter health-meter--${kind}`;
     const heading=document.createElement('div'); heading.className='health-meter__heading';

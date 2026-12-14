@@ -119,7 +119,7 @@ export class ImportedZombieVisual {
     const clip=this.clips.attack;
     if(!clip)return;
     clip.stop();
-    clip.start(false,1,clip.from,clip.to,false);
+    clip.start(false,this.clipSpeed('attack'),clip.from,clip.to,false);
   }
 
   finishDeathPose():void {
@@ -195,12 +195,25 @@ export class ImportedZombieVisual {
     );
   }
 
+  private motionSpeed=1;
+  setMotionSpeed(speed:number) {
+    this.motionSpeed=speed;
+    if (!this.activeState) return;
+    const clip=this.clips[this.activeState];
+    if (clip) clip.speedRatio=this.clipSpeed(this.activeState);
+  }
+
+  private clipSpeed(state:ImportedZombieAnimationState) {
+    if (state==='death') return 1;
+    return state==='run' || this.motionSpeed===0 ? this.motionSpeed : 1;
+  }
+
   private playState(state:ImportedZombieAnimationState):void {
     if(this.activeState===state)return;
     this.stopAnimations();
     const clip=this.clips[state];
     if(!clip)return;
-    clip.start(state==='idle'||state==='run',1,clip.from,clip.to,false);
+    clip.start(state==='idle'||state==='run',this.clipSpeed(state),clip.from,clip.to,false);
     this.activeState=state;
   }
 

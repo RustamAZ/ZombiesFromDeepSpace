@@ -70,7 +70,7 @@ export class EnemyController {
 
   update(dt: number, target: EnemyTarget|undefined, player:EnemyTarget,
     canAttackPlayer:()=>boolean=()=>this.grid.passable(this.position,player.feet),
-    destination=target?.feet, scope?:NavigationScope): void {
+    destination=target?.feet, scope?:NavigationScope, speedMultiplier=1): void {
     if (this.state==='dead') return;
     if (!destination || !scope?.tunnel || this.state !== 'chase') this.traffic.release();
     const movementFactor=this.hitSlowFor>0 ? this.cfg.hitSlowFactor ?? 1 : 1;
@@ -118,7 +118,7 @@ export class EnemyController {
     }
     const before=this.position.clone();
     this.flow.tick(dt);
-    const speed=this.cfg.chaseSpeed*movementFactor;
+    const speed=this.cfg.chaseSpeed*movementFactor*speedMultiplier;
     if (scope?.tunnel) {
       const wasReserved = this.traffic.reservation;
       if (this.traffic.move(this.position, destination, scope, dt, speed, this.flow)) {

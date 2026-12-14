@@ -280,13 +280,14 @@ export class WorkshopGeometry {
         // VoxelModel centres its depth cells half a cell behind the grid origin.
         // Use the same installed track for picking, navigation and sliding.
         if (track) position.copyFrom(track).addInPlace(axis.scale(slidingDoorConfig.voxelSize / 2));
-        const skin = track || this.level.rooms[room].module ? new PassageDoorSkin(this.scene) : undefined;
+        const module=this.level.rooms[room].module;
+        const skin = track || module ? new PassageDoorSkin(this.scene,side===1 && module?.inspectionWindow) : undefined;
         const slot = this.doors.add(position, yaw, skin);
         // North/south entrance walls are solid on both sides; lateral walls can contain windows.
         const halfWidth = Math.abs(sin) < 1e-8
           ? this.layout.radius(room) * (this.layout.octagonal(room) ? Math.tan(Math.PI/8) : 1)
           : doorWidth / 2;
-        this.doorOcclusion.add(slot, position, yaw, halfWidth);
+        if (!skin?.inspectionWindow) this.doorOcclusion.add(slot, position, yaw, halfWidth);
       }
     }
     for (const along of [-1.4, 0, 1.4]) {
