@@ -12,6 +12,9 @@ export class PlacementGrid {
   setSlots(roomId:string,points:readonly Vector3[]) {
     this.slots.set(roomId,points.map((position,i)=>({roomId,id:roomId+':socket:'+i,position})));
   }
+  *fixedSlots():IterableIterator<PlacementCell> {
+    for (const cells of this.slots.values()) yield* cells;
+  }
   private readonly occupied=new Set<string>();
   private readonly roomCounts=new Map<string,number>();
 

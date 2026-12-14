@@ -68,12 +68,18 @@ export class BarricadeWorkbench {
     if (slot) this.ghost.position.copyFrom(slot);
     return slot;
   }
+  private place(slot:Vector3,kit:BarricadeKit) {
+    kit.place(slot);
+    this.installed.add(new Barricade(this.ctx.grid,slot,kit.visual,cfg.bench.health));
+  }
+  fillSlots() {
+    for (const slot of this.slots) if (this.free(slot)) this.place(slot,new BarricadeKit(this.visual.barricade()));
+  }
   install(ray:Ray) {
     const slot=this.preview(ray);
     if (!slot || !this.kit) return false;
     this.ctx.carry.release();
-    this.kit.place(slot);
-    this.installed.add(new Barricade(this.ctx.grid,slot,this.kit.visual,cfg.bench.health));
+    this.place(slot,this.kit);
     this.kit=undefined;
     this.ghost.setEnabled(false);
     return true;

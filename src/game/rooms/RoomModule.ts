@@ -10,6 +10,7 @@ import type { Aiming } from '../systems/interaction/Aiming';
 import type { InteractionActions } from '../systems/interaction/InteractionActions';
 
 export interface RoomContext {
+  heal:(fraction:number)=>boolean;
   heldItemAnchor:TransformNode; throws:ThrowSystem; inventory:Map<string,number>;
   scene:Scene; grid:NavigationGrid; carry:CarrySlot; aiming:Aiming; buffs:BuffSystem;
   enemies:readonly Enemy[]; spend:(price:number)=>boolean;
@@ -19,8 +20,10 @@ export interface RoomMount extends RoomContext {center:Vector3; asset:AssetConta
 export interface RoomModule {
   readonly playerEffect?:{speedMultiplier:number;shiver?:Shiver;frostOpacity?:number};
   readonly throwable?:HandItem;
+  readonly consumable?:HandItem;
   completeWave?():void;
   readonly turretSlots?:readonly Vector3[];
+  prebuildDefenses?():void;
   readonly objectives?:readonly (EnemyTarget & {priority:number})[];
   supplies?(position:Vector3):boolean;
   update(dt:number,combat:boolean,player:EnemyTarget):void;

@@ -32,10 +32,10 @@ export async function runScenario(gameModule) {
     game.projectiles.impactAlong(ray,blaster.createProjectile(ray.direction));
   };
   game.scene.render();
-  // Test all six moving panel buttons on the assembled ship, including the split greenhouse mesh.
+  // Test all moving panel buttons on the assembled ship, including the split greenhouse mesh.
   const buttons=[...game.scene.meshes,...game.scene.transformNodes].filter(n=>
-    ['Airlock_Button_LP','AmmoShop_Button_LP','Shop_PurchaseButton_LP','Soda_Button','FrostCola_Button'].includes(n.name));
-  check(buttons.length===6,'Missing panel buttons');
+    ['Airlock_Button_LP','AmmoShop_Button_LP','Shop_PurchaseButton_LP','Soda_Button','FrostCola_Button','CherryCola_Button'].includes(n.name));
+  check(buttons.length===7,'Missing panel buttons');
   for (const key of buttons) {
     const normal=key.getDirection(v(0,0,1)).normalize();
     const ray=game.getAimRay();

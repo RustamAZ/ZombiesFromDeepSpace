@@ -17,6 +17,8 @@ export class BuffSystem {
   completeWave() {
     for (const [id,buff] of this.active) if (--buff.waves<=0) this.active.delete(id);
   }
+  heroDamage(amount:number) { return amount*(1+(this.get('heroDamage')?.bonusPercent ?? 0)/100); }
   get ammoMultiplier() { return 1+(this.get('ammo')?.bonusPercent ?? 0)/100; }
+  get healthMultiplier() { return 1+(this.get('health')?.bonusPercent ?? 0)/100; }
   get speedMultiplier() { return 1+(this.get('speed')?.bonusPercent ?? 0)/100; }
 }

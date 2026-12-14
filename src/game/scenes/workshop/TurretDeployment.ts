@@ -45,6 +45,14 @@ export class TurretDeployment {
       if (!placementGrid.occupy(cell)) throw new Error(`Invalid start slot for turret ${placement.id}: ${cell.id}`);
       if (placement.destroyed) turret.takeDamage(turret.maxHealth);
     }
+    if (layout.level.prebuildDefenses) {
+      for (const cell of placementGrid.fixedSlots()) {
+        if (!placementGrid.occupy(cell)) continue;
+        const turret = this.add(cell.position.clone());
+        turret.reload(turret.maxAmmo);
+        this.starting.set(cell.id, turret);
+      }
+    }
   }
 
   startingTurret(id: string): Turret | undefined { return this.starting.get(id); }

@@ -22,9 +22,9 @@ export class EquipmentHud {
       const element=this.slots.get(id)!;
       element.classList.toggle('is-selected',id===equipment.selectedId);
       element.classList.toggle('is-disabled',item.count===0 || id==='cleanup' && !vacuumAvailable);
-      if (item.count!==undefined && element.dataset.count!==String(item.count)) {
-        element.dataset.count=String(item.count);
-        element.querySelector('span')!.textContent=item.config.displayName+' ×'+item.count;
+      if (item.count!==undefined && element.dataset.status!==item.slotLabel) {
+        element.dataset.status=item.slotLabel;
+        element.querySelector('span')!.textContent=item.slotLabel;
       }
     }
   }

@@ -39,6 +39,9 @@ export class EnemyWaveController {
     this.phaseIn=this.current.preparationSeconds;
   }
   get canPurchase():boolean { return ['preparation','objectives','intermission'].includes(this.phaseValue); }
+  get endlessLimit():number|undefined {
+    return this.current?.endless ? Math.min(this.current.maxAlive,maxAliveEnemiesOnMap) : undefined;
+  }
   get modelsToPrepare():number {
     if (!this.waves.length || this.phaseValue === 'clearing' || this.phaseValue === 'complete') return 0;
     const wave = this.current;

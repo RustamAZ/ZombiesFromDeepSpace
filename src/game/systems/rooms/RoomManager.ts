@@ -16,7 +16,11 @@ export class RoomManager {
       const room=create({...context,asset,center:layout.center(id)});
       this.modules.set(id,room);
       if (room.turretSlots) grid.setSlots(id,room.turretSlots);
+      if (layout.level.prebuildDefenses) room.prebuildDefenses?.();
     }
+  }
+  get consumable() {
+    for (const room of this.modules.values()) if (room.consumable) return room.consumable;
   }
   get throwable() {
     for (const room of this.modules.values()) if (room.throwable) return room.throwable;

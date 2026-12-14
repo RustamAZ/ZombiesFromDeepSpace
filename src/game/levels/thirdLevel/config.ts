@@ -4,6 +4,7 @@ import type { LevelDefinition } from '../LevelDefinition';
 import { connectRooms } from '../../systems/rooms/connectRooms';
 import { storageConfig } from '../../rooms/variants/ammoStorage/config';
 import { greenhouseConfig } from '../../rooms/variants/greenhouse/config';
+import { canteenConfig } from '../../rooms/variants/canteen/config';
 import { cryoConfig } from '../../rooms/variants/cryoStorage/config';
 import sockets from './reactorSockets.json';
 
@@ -21,6 +22,7 @@ export const thirdLevel:LevelDefinition = {
   maxPathBuildsPerFrame: 2, finishAfterLastWave: true,
   id:'thirdLevel',
   ...connectRooms(rooms.core,[
+    {id:'canteen-1', module:canteenConfig},
     {id:'storage-1', module:storageConfig},
     {id:'greenhouse-1', module:greenhouseConfig},
     {id:'cryo-1', module:cryoConfig}
@@ -40,4 +42,16 @@ export const thirdLevel:LevelDefinition = {
     preparationSeconds: index === 0 ? 15 : 0,
     intermissionSeconds: 20
   }))
+};
+
+export const stressTest:LevelDefinition = {
+  ...thirdLevel,
+  id:'stressTest',
+  prebuildDefenses:true,
+  finishAfterLastWave:false,
+  waves:[{
+    enemyCount:0, endless:true, maxAlive:50,
+    spawnBatchSize:1, spawnIntervalSeconds:.1,
+    preparationSeconds:5, intermissionSeconds:0
+  }]
 };

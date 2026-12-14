@@ -86,14 +86,19 @@ export class RunHud {
     const cleaning=s.phase==='objectives';
     const complete=s.phase==='complete';
     this.center.classList.toggle('wave-center-status--cleanup',cleaning || complete);
-    this.centerHeading.textContent=texts.waveProgress(s.wave,waves.totalWaves);
+    this.centerHeading.textContent=waves.endlessLimit ? 'Бесконечная волна' : texts.waveProgress(s.wave,waves.totalWaves);
     this.centerMain.textContent=complete ? levelTexts.victory : cleaning ? levelTexts.tasks : counting
-      ? `${Math.ceil(s.secondsRemaining)} с` : texts.enemiesRemaining(s.remaining);
+      ? `${Math.ceil(s.secondsRemaining)} с` : waves.endlessLimit
+      ? `Зомби ${s.remaining} / ${waves.endlessLimit}` : texts.enemiesRemaining(s.remaining);
   }
   showBuff(buffs:BuffSystem,repair?:string) {
     const ammo=buffs.get('ammo'),speed=buffs.get('speed');
     let label=ammo ? 'Боезапас +'+ammo.bonusPercent+'% · волн '+ammo.waves : '';
+    const health=buffs.get('health');
+    if (health) label+=(label ? '\n' : '')+'Макс. HP +'+health.bonusPercent+'% · волн '+health.waves;
     if (speed) label+=(label ? '\n' : '')+'Скорость +'+speed.bonusPercent+'% · волн '+speed.waves;
+    const damage=buffs.get('heroDamage');
+    if (damage) label+=(label ? '\n' : '')+'Урон героя +'+damage.bonusPercent+'% · волн '+damage.waves;
     if (repair) label=repair;
     if (this.buff.textContent!==label) {
       this.buff.textContent=label;

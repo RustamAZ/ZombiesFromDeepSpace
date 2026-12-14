@@ -16,7 +16,8 @@ export async function runScenario(gameModule) {
   const game=await ready;
   const w=game.workshop, room=w.rooms.modules.get('storage-1'), grid=w.doors.grid;
   const v=(x,y,z)=>new game.player.feet.constructor(x,y,z);
-  const p=(x,z)=>v(x,-2,z);
+  const startZ=w.layout.center('storage-1').z-w.layout.radius('storage-1');
+  const at=(x,y,z)=>v(x,y,startZ+z);
   const look=(from,target)=>{
     const ray=game.getAimRay();
     ray.origin=from;
@@ -27,14 +28,16 @@ export async function runScenario(gameModule) {
   const use=(from,target)=>w.interactions.tryInteract(from,aim(from,target));
   const install=(from,target)=>w.interactions.tryPurchase(from,aim(from,target));
   const expect=(condition,label)=>{ if (!condition) throw new Error(label); };
-  const bench=v(5,0,16.5), soda=v(-4,0,16.5);
-  const entrance=p(0,29), deck=v(0,0,15);
+  const bench=at(5,0,3.5), soda=at(-4,0,3.5);
+  const entrance=at(0,-2,16), deck=at(0,0,2);
   const path=()=>grid.path(entrance,deck);
-  expect(w.placedDoors.length===7 && w.placedDoors[2].position.y===-2,'Lower landing door');
-  expect(grid.path(p(0,62),entrance).breakTarget?.door,'Freezer to greenhouse');
+  const lowerDoorZ=startZ+2*w.layout.radius('storage-1');
+  expect(w.placedDoors.length===9 && w.placedDoors.some(d=>Math.abs(d.position.z-lowerDoorZ)<.01 && d.position.y===-2),'Lower landing door');
+  const freezer=w.layout.center('cryo-1');
+  expect(grid.path(freezer.add(v(0,0,-7)),entrance).breakTarget?.door,'Freezer to greenhouse');
   expect(path().points.at(-1)?.equals(deck),'No route to upper deck');
-  for (const x of [-6,6]) for(let z=26;z>=17;z-=.1) {
-    const point=v(x,Math.min(0,Math.max(-2,(18.2-z)*2/7.4)),z);
+  for (const x of [-6,6]) for(let z=13;z>=4;z-=.1) {
+    const point=at(x,Math.min(0,Math.max(-2,(5.2-z)*2/7.4)),z);
     expect(grid.passable(point,point),'Ramp blocked at '+point);
   }
   expect(w.buffs.ammoMultiplier===1 && !room.bench.installed.size,'Initial state');
@@ -62,13 +65,13 @@ export async function runScenario(gameModule) {
   expect(turret.position.equals(pad) && turret.infiniteAmmo && turret.maxAmmo===65,'Conveyor supply');
   game.scene.render();
   // Exercise actual Havok movement on both deck transitions before the assault.
-  for (const [x,z,y,heading] of [[6,16.7,0,0],[-6,27,-2,Math.PI]]) {
+  for (const [x,z,y,heading] of [[6,3.7,0,0],[-6,14,-2,Math.PI]]) {
     const body=game.player.body;
-    body.position.copyFrom(v(x,y+.86,z));
+    body.position.copyFrom(at(x,y+.86,z));
     game.player.controller.setPosition(body.position);
     game.player.stopMovement();
     game.player.camera.rotation.y=heading;
-    for (let tick=0;tick<180 && Math.abs(game.player.feet.z-z)<9.7;tick++) game.player.move(0,1,1/60);
+    for (let tick=0;tick<180 && Math.abs(game.player.feet.z-startZ-z)<9.7;tick++) game.player.move(0,1,1/60);
     expect(Math.abs(game.player.feet.y-(y===0?-2:0))<.18,'Player ramp '+game.player.feet);
   }
   game.player.body.position.copyFrom(v(0,.86,6.4));
@@ -77,7 +80,7 @@ export async function runScenario(gameModule) {
   const launch=turret.projectiles.launch.bind(turret.projectiles);
   let downhill=0;
   turret.projectiles.launch=(muzzle,projectile)=>{
-    if (muzzle.z>14 && projectile.direction.y<-.03) downhill++;
+    if (muzzle.z>startZ+1 && projectile.direction.y<-.03) downhill++;
     return launch(muzzle,projectile);
   };
   const initialAmmo=turret.ammo;
@@ -131,7 +134,7 @@ export async function runScenario(gameModule) {
   w.zombies.update(2,game.player,148);
   w.zombies.removeFinished();
   w.debris.clear();
-  const lower=w.zombies.create(p(-6,27),false);
+  const lower=w.zombies.create(at(-6,-2,14),false);
   const hp=lower.health, priorShots=downhill;
   turret.setSupply(w.buffs.ammoMultiplier,room.supplies(turret.position));
   game.scene.render();

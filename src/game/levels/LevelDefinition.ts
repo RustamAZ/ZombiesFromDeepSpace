@@ -3,7 +3,7 @@ import type { LevelScenario, ScenarioContext } from './scenarios/LevelScenario';
 import type { Room } from './layout/workshopLayout';
 import type { WaveDefinition } from '../systems/waves/config';
 
-export type LevelId = 'tutorial' | 'firstLevel' | 'secondLevel' | 'thirdLevel';
+export type LevelId = 'tutorial' | 'firstLevel' | 'secondLevel' | 'thirdLevel' | 'stressTest';
 export interface LevelDefinition {
   readonly id: LevelId;
   readonly requiresTutorial: boolean;
@@ -19,6 +19,7 @@ export interface LevelDefinition {
     | {readonly roomId:string;readonly side:'reactor-bay'};
   readonly ammoDepotPosition?:readonly [number,number,number];
   readonly turretLimits?: Readonly<Record<string, number>>;
+  readonly prebuildDefenses?: boolean;
   readonly tunnels: readonly (readonly [string, string])[];
   readonly playerSpawn: readonly [number, number, number];
   readonly playerSpawnYaw?: number;

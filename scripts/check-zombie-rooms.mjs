@@ -26,11 +26,16 @@ try {
   const dock = ship.boarding;
   assert.equal(dock.roomId, 'cryo-1');
   assert.equal(dock.origin.y,-2);
-  assert.ok(Math.abs(dock.origin.z-84.7)<1e-6);
+  assert.ok(Math.abs(dock.origin.z-112.5)<1e-6);
   const base = new RoomLayout({...thirdLevel,rooms:{core:thirdLevel.rooms.core},tunnels:[]});
   assert.equal(base.boarding.roomId,'core');
   const landing = new RoomPassages(ship, 'core', radius).at(dock.point(0,dock.length+2));
   assert.equal(ship.containingRoom(landing.exits[0].entry), 'cryo-1');
+  const canteen=new RoomPassages(ship,'core',radius).at(ship.center('canteen-1')).exits[0];
+  assert.equal(ship.containingRoom(canteen.entry),'core');
+  const storage=new RoomPassages(ship,'core',radius).at(ship.center('storage-1')).exits[0];
+  assert.equal(ship.containingRoom(storage.entry),'canteen-1');
+  assert.equal(storage.middle.y,0);
   const freezer=new RoomPassages(ship,'core',radius).at(ship.center('cryo-1')).exits[0];
   assert.equal(ship.containingRoom(freezer.entry),'greenhouse-1');
   const mid=ship.center('cryo-1');

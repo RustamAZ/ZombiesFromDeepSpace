@@ -1,5 +1,5 @@
 export type InputCommand='interact'|'purchase'|'alternate'|'pause'|
-  'selectPrimary'|'selectMaintenance'|'selectCleanup'|'selectThrowable';
+  'selectPrimary'|'selectMaintenance'|'selectCleanup'|'selectThrowable'|'selectConsumable';
 export type LookDelta={x:number;y:number};
 
 export abstract class GameInput {

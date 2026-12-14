@@ -1,0 +1,123 @@
+export async function runScenario(gameModule) {
+  const {FirstPersonGame}=await import(gameModule);
+  const create=FirstPersonGame.create;
+  const ready=new Promise((resolve,reject)=>{
+    FirstPersonGame.create=async function(...args) {
+      try {
+        const game=await create.apply(this,args);
+        resolve(game);
+        return game;
+      } catch(error) { reject(error); throw error; }
+    };
+  });
+  const button=document.querySelector('#start-third-level');
+  button.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));
+  button.click();
+  const game=await ready;
+  const w=game.workshop,room=w.rooms.modules.get('canteen-1'),grid=w.doors.grid;
+  const {player,scene}=game, engine=scene.getEngine();
+  while (!engine.activeRenderLoops.length) await new Promise(requestAnimationFrame);
+  const tick=engine.activeRenderLoops[0];
+  engine.stopRenderLoop();
+  const check=(ok,message)=>{if (!ok) throw new Error(message);};
+  const center=room.ctx.center;
+  const at=(x,z)=>center.clone().addInPlaceFromFloats(x,0,z);
+  function aim(from,target) {
+    const ray=game.getAimRay();
+    ray.origin=from.clone().addInPlaceFromFloats(0,1.5,0);
+    ray.direction=target.subtract(ray.origin).normalize();
+    return ray;
+  }
+  const station=kind=>room.stations.find(s=>s.kind===kind).point;
+  function take(kind) {
+    const target=station(kind);
+    const from=target.clone().addInPlaceFromFloats(0,-.72,-2);
+    return w.interactions.tryInteract(from,aim(from,target));
+  }
+  scene.render();
+  check(w.placedDoors.length===9,'Ship doors');
+  const route=grid.path(at(0,9),at(0,-9)).points;
+  check(route.at(-1)?.equals(at(0,-9)),'No route through canteen');
+  for(const [z,sign] of [[5.6,-1],[0,1],[-5.6,-1]]) {
+    check(!grid.passable(at(0,z),at(0,z)),'Walkable counter '+z);
+    check(route.some(p=>Math.abs(p.z-center.z-z)<1.2 && sign*p.x>5),'Missed turn '+z);
+  }
+  const item=room.consumable;
+  check(player.equipment.slots[4]?.item===item && !item.count,'Empty fifth slot');
+  w.waves.phaseValue='clearing';
+  check(!take('Crown'),'Assembly during attack');
+  w.waves.phaseValue='objectives';
+  check(!take('Patty'),'Bun first');
+  const approach=station('Crown').clone().addInPlaceFromFloats(0,.14,-2);
+  player.body.position.copyFrom(approach);
+  player.controller.setPosition(approach);
+  player.camera.rotation.set(.36,0,0);
+  tick();
+  const press=selector=>document.querySelector(selector).dispatchEvent(
+    new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));
+  press('.mobile-control--interact');
+  tick();
+  check(player.equipment.selectedId==='consumable' && item.count===1,'Automatic selection');
+  check(!take('Crown') && !take('Heel'),'Bun order');
+  for(let i=0;i<5;i++) check(take('Patty'),'Patty '+i);
+  check(!take('Cheese') && !item.startPrimaryAction() && take('Heel'),'Filling limit');
+  for(let i=0;i<240;i++) player.equipment.updateViews(1/60,1.5,true);
+  check(item.view.flip===1 && item.view.layers.every(layer=>layer.mesh.isEnabled() &&
+    Math.abs(layer.mesh.position.y-layer.base-layer.height)<1e-6),'Stack');
+  check(!item.startPrimaryAction() && item.ready,'No waste at full health');
+  const from=room.button.clone().addInPlaceFromFloats(0,-1.36,2);
+  const buy=()=>w.interactions.tryInteract(from,aim(from,room.button));
+  const wallet=w.runProfile.coins;
+  check(buy() && !buy(),'Cola lock');
+  room.update(1,false);
+  tick();
+  check(player.maxHealth===130 && player.health===100 && w.runProfile.coins===wallet-15 && !buy(),'Cola limit only '+player.maxHealth+' '+player.health);
+  check(document.querySelector('[data-slot-id="consumable"]')?.textContent.includes('+50%'),'Mobile label');
+  check(!take('Crown'),'Already holding burger');
+  player.health=25;
+  check(item.startPrimaryAction() && player.health===90 && !take('Crown'),'Heal & round limit');
+  for (const kind of ['Lettuce','Cheese','Sauce']) {
+    w.rooms.completeWave();
+    w.buffs.completeWave();
+    tick();
+    check(take('Crown'),'New bun');
+    for(let i=0;i<5;i++) check(take(kind),kind+' '+i);
+    check(take('Heel'),'Close burger');
+    player.health=80;
+    check(item.startPrimaryAction() && player.health===player.maxHealth,'Heal cap');
+  }
+  check(player.maxHealth===100 && room.soda.available,'Three-wave expiry');
+  w.rooms.completeWave();
+  check(take('Crown') && take('Tomato') && take('Sauce') && take('Heel'),'Mixed order');
+  w.rooms.completeWave();
+  player.health=50;
+  check(!take('Crown') && item.startPrimaryAction() && player.health===70,'Keep burger between waves');
+  check(take('Crown') && take('Sauce') && take('Lettuce'),'Partial burger');
+  room.update(1,true);
+  check(!take('Tomato') && !item.startPrimaryAction(),'No assembly in combat');
+  room.completeWave();
+  room.update(1,false);
+  check(take('Tomato') && take('Cheese') && take('Patty') && take('Heel'),'Continue after attack');
+  game.updateItemStatus();
+  press('[data-slot-id="consumable"]');
+  tick();
+  check(player.equipment.selectedId==='consumable','Touch slot 5');
+  for(let i=0;i<240;i++) player.equipment.updateViews(1/60,1.5,true);
+  check(player.equipment.updatePrimaryAction(false,true,{},1) && player.health===100,'Eat selected burger');
+  check(room.turretSlots.length===4,'Four pads');
+  for(const slot of room.turretSlots) {
+    check(grid.passable(slot,slot),'Blocked pad '+slot);
+    const p=slot.clone().addInPlaceFromFloats(-Math.sign(slot.x)*2.1,0,0);
+    w.shop.kit.place(slot);
+    check(w.shop.take() && w.interactions.tryPurchase(p,aim(p,slot)),'Install '+slot);
+  }
+  const enemy=w.zombies.create(at(-3.9,2.4),false);
+  const hp=enemy.health;
+  scene.render();
+  for (let i=0;i<180 && enemy.health===hp;i++) {
+    w.defenses.update(1/30,10+i/30);
+    game.projectiles.update(1/30);
+  }
+  check(enemy.health<hp,'No hit over serving counter');
+  return {checks:{maze:true,slots:room.turretSlots.length,burger:true,cola:true,mobile:true,hit:true}};
+}

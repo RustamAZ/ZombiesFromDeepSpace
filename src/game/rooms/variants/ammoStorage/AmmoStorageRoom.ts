@@ -30,6 +30,7 @@ export class AmmoStorageRoom implements RoomModule {
     this.button=origin.add(new Vector3(-5.935,1.36,-6.714));
     this.table=origin.add(new Vector3(6.54,1.32,-5.36));
   }
+  prebuildDefenses() { this.bench.fillSlots(); }
   supplies(position:Vector3) {
     return this.conveyor.isAlive && this.turretSlots.some(p=>Vector3.DistanceSquared(p,position)<.01);
   }

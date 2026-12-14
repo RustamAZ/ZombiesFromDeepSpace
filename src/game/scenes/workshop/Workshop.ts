@@ -81,7 +81,7 @@ export class Workshop {
   constructor(scene: Scene, projectiles: ProjectileSystem, damage: WorldDamageTargets,
     profile: PlayerProfile, level: LevelDefinition, onCoreDestroyed: () => void,
     onSound: (sound: GameSound) => void, appearance: ZombieAppearance, assets: WorkshopAssets,
-    heldItemAnchor: TransformNode, private readonly profiler?: FrameMetrics) {
+    heldItemAnchor: TransformNode, heal:(fraction:number)=>boolean, private readonly profiler?: FrameMetrics) {
     this.carry = new CarrySlot(heldItemAnchor);
     this.layout = new RoomLayout(level);
     const grid = new NavigationGrid(Math.hypot(zombieConfig.width, zombieConfig.depth) * zombieConfig.cell / 2 + 0.03,
@@ -117,7 +117,7 @@ export class Workshop {
     const activeEnemies: VoxelZombie[] = [];
     this.throws=new ThrowSystem(scene,mesh=>damage.isEnemyHitMesh(mesh));
     this.rooms=new RoomManager(this.layout,assets.roomModels,placement,{
-      heldItemAnchor, throws:this.throws, inventory:new Map(),
+      heldItemAnchor, heal, throws:this.throws, inventory:new Map(),
       scene,grid,carry:this.carry,aiming,buffs:this.buffs,enemies:activeEnemies,
       blastDoors:(point,radius)=>this.doors.blast(point,radius),
       spend:price=>this.optionalPurchaseCoins>=price && this.runProfile.spendCoins(price)

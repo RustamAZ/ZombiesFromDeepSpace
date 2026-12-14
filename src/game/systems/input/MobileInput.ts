@@ -48,14 +48,14 @@ export class MobileInput extends GameInput {
   setEquipmentSlots(slots: readonly MobileEquipmentSlot[]):void {
     this.controls.setEquipmentSlots(slots);
     const commandById:Record<EquipmentSlotId,InputCommand>={
-      primary:'selectPrimary',maintenance:'selectMaintenance',cleanup:'selectCleanup',throwable:'selectThrowable'
+      primary:'selectPrimary',maintenance:'selectMaintenance',cleanup:'selectCleanup',throwable:'selectThrowable',consumable:'selectConsumable'
     };
     for (const [id,button] of this.controls.equipmentButtons) {
       this.bindCommand(button,commandById[id],{signal:this.events.signal});
     }
   }
   setSelectedEquipment(id:EquipmentSlotId):void { this.controls.setSelectedEquipment(id); }
-  setThrowableCount(count:number):void { this.controls.setThrowableCount(count); }
+  setItemStatus(id:EquipmentSlotId,count:number,label:string):void { this.controls.setItemStatus(id,count,label); }
   setVacuumAvailable(available:boolean):void { this.controls.setVacuumAvailable(available); }
   consumeLook():LookDelta { const value=this.look; this.look={x:0,y:0}; return value; }
   consume(command:InputCommand):boolean { return this.commands.delete(command); }

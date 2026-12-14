@@ -14,6 +14,7 @@ export interface HandItemActionContext {
 export abstract class HandItem<C extends HandItemConfig = HandItemConfig> {
   readonly primaryTrigger: 'press' | 'hold' = 'hold';
   get count():number|undefined { return undefined; }
+  get slotLabel() { return this.config.displayName+(this.count===undefined ? "" : " ×"+this.count); }
   abstract readonly config: C;
   abstract readonly view: HeldItemView;
   abstract startPrimaryAction(context: HandItemActionContext): boolean;

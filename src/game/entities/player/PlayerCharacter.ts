@@ -40,7 +40,17 @@ export class PlayerCharacter {
   }
 
   get feet(): Vector3 { return this.body.position.subtract(new Vector3(0,config.bodyHeight/2,0)); }
-  get maxHealth(): number { return config.maxHealth; }
+  private healthLimit:number=config.maxHealth;
+  get maxHealth(): number { return this.healthLimit; }
+  setHealthMultiplier(multiplier:number) {
+    this.healthLimit=Math.round(config.maxHealth*multiplier);
+    this.health=Math.min(this.health,this.healthLimit);
+  }
+  heal(fraction:number):boolean {
+    if (this.isDead || this.health>=this.maxHealth || fraction<=0) return false;
+    this.health=Math.min(this.maxHealth,this.health+Math.round(this.maxHealth*fraction));
+    return true;
+  }
   get isDead(): boolean { return this.health<=0; }
   get isAlive(): boolean { return !this.isDead; }
   get eyes(): Vector3 { return this.feet.add(new Vector3(0,config.eyeHeight,0)); }

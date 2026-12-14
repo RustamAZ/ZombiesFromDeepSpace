@@ -1,6 +1,7 @@
 export const greenhouseConfig = {
   kind:'greenhouse', model:'greenhouse.glb', width:18, length:24, exitHeight:0, turretLimit:4,
   reach:3.2,
+  soda:{price:15,waves:3,bonusPercent:100,dispenseSeconds:58/24},
   planter:{
     health:20, priority:10, repairPrice:6,
     // Completed waves since planting, in PlantSlot order.

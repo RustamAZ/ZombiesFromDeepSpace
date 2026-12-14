@@ -1,5 +1,6 @@
 export const levelTexts={
   thirdLevel:'Третий уровень',
+  stressTest:'Стресс-тест',
   tutorial:'Обучение', firstLevel:'Первый уровень', secondLevel:'Второй уровень', locked:'Сначала пройди обучение',
   victory:'Победа! Все волны отбиты.',
   firstFight:'Отбей первую волну. Турель сломана — пока защищай ядро сам.',

@@ -33,7 +33,7 @@ export async function runScenario(gameModule) {
   const from=ripe.approachPoint();
   game.scene.render();
   expect(beds.length===6 && room.turretSlots.length===4,'Room markers');
-  expect(w.placedDoors.length===7,'Passages '+w.placedDoors.map(d=>d.position.z));
+  expect(w.placedDoors.length===9,'Passages '+w.placedDoors.map(d=>d.position.z));
   for(const bed of beds) expect(grid.passable(bed.approachPoint(),bed.approachPoint()),'Blocked bed '+bed.feet);
   expect(!use(forming.approachPoint(),forming.eyes),'Premature harvest');
   expect(use(from,ripe.eyes) && !use(from,ripe.eyes) && item.count===1 && ripe.stage==='sprout','Harvest');
@@ -41,7 +41,7 @@ export async function runScenario(gameModule) {
   game.input.setPlaying(true);
   const slot=document.querySelector('[data-slot-id="throwable"]');
   expect(slot.disabled,'Empty inventory slot');
-  game.input.setThrowableCount(item.count);
+  game.updateItemStatus();
   slot.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));
   game.consumeEquipmentSelection();
   const equipment=game.player.equipment;
@@ -103,10 +103,63 @@ export async function runScenario(gameModule) {
   w.rooms.completeWave();
   expect(ripe.stage==='ripe' && other.stage==='ripe' && !sprout.isAlive,'Second wave');
   for(const pad of room.turretSlots) {
-    const near=pad.add(v(0,0,pad.z>47?-2:2));
+    const near=pad.add(v(0,0,pad.z>room.ctx.center.z?-2:2));
     w.shop.kit.place(pad);
     expect(w.shop.take() && !install(near,near) && install(near,pad),'Turret slot '+pad);
     expect(w.placedTurrets.at(-1).position.equals(pad),'Misplaced turret');
   }
-  return {checks:{beds:beds.length,slots:room.turretSlots.length,landing:flight.landed,bounces:flight.bounces,damage:true,doorBlast:true,repair:true}};
+  const key=room.visual.part('Soda_Button'), can=room.visual.part('Soda_Dispensed');
+  const spot=key.getAbsolutePosition().clone();
+  const customer=spot.add(v(1.35,-1.36,1.35));
+  const buy=()=>use(customer,spot);
+  for (const [x,z] of [[.5,1.9],[1.35,1.35],[1.9,.5]]) {
+    const feet=spot.add(v(x,-1.36,z));
+    const prompt=w.interactions.getInteractions(feet,aim(feet,spot));
+    expect(prompt.e==='drink' && prompt.buyCost===15,'Orange soda prompt '+feet);
+  }
+  w.waves.phaseValue='clearing';
+  expect(!buy(),'No purchase in combat');
+  w.waves.phaseValue='objectives';
+  const coins=w.runProfile.coins;
+  w.runProfile.spendCoins(coins);
+  expect(!buy() && room.soda.available,'Unaffordable soda');
+  w.runProfile.addCoins(coins);
+  const engine=game.scene.getEngine();
+  while(!engine.activeRenderLoops.length) await new Promise(requestAnimationFrame);
+  const tick=engine.activeRenderLoops[0];
+  engine.stopRenderLoop();
+  const {player}=game;
+  player.body.position.copyFrom(customer.add(v(0,.85,0)));
+  player.controller.setPosition(player.body.position);
+  player.camera.rotation.set(.08,Math.PI*1.25,0);
+  tick();
+  document.querySelector('.mobile-control--interact').dispatchEvent(
+    new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));
+  tick();
+  expect(!buy() && w.runProfile.coins===coins-15,'Mobile purchase and dispensing lock');
+  room.update(9/24);
+  key.computeWorldMatrix(true);
+  expect(spot.subtract(key.getAbsolutePosition()).length()>.035,'Button travel');
+  room.update(1);
+  expect(can.isEnabled() && !w.buffs.get('heroDamage'),'Orange soda dispensing');
+  room.update(1.1);
+  expect(!can.isEnabled() && !buy() && w.buffs.get('heroDamage')?.waves===3,'Orange soda activation');
+  const primary=equipment.slots[0].item, hammer=equipment.slots[1].item;
+  const hitTarget=game.damage.hit, strike=w.hammer.strike, amounts=[];
+  game.damage.hit=(_,impact)=>amounts.push(impact.damage);
+  w.hammer.strike=(_,config)=>amounts.push(config.damage);
+  for(const source of [player,w.placedTurrets[0]]) {
+    primary.config.createProjectile(v(0,0,1),source).onImpact({},game.projectiles.impactContext);
+  }
+  hammer.startPrimaryAction({aimRay:aim(customer,spot),timeSeconds:40});
+  game.damage.hit=hitTarget;
+  w.hammer.strike=strike;
+  expect(amounts[0]===primary.config.damage*2 && amounts[1]===primary.config.damage &&
+    amounts[2]===hammer.config.damage*2,'Player-only damage bonus '+amounts);
+  w.buffs.completeWave();
+  w.buffs.completeWave();
+  expect(!buy() && w.buffs.heroDamage(10)===20,'Active through third wave');
+  w.buffs.completeWave();
+  expect(room.soda.available && w.buffs.heroDamage(10)===10,'Orange soda expiry');
+  return {checks:{beds:beds.length,slots:room.turretSlots.length,landing:flight.landed,bounces:flight.bounces,damage:true,doorBlast:true,repair:true,orangeSoda:true}};
 }

@@ -25,7 +25,8 @@ export class SceneController {
     ['tutorial', document.querySelector<HTMLButtonElement>('#start-tutorial')!],
     ['firstLevel', document.querySelector<HTMLButtonElement>('#start-first-level')!],
     ['secondLevel', document.querySelector<HTMLButtonElement>('#start-second-level')!],
-    ['thirdLevel', document.querySelector<HTMLButtonElement>('#start-third-level')!]
+    ['thirdLevel', document.querySelector<HTMLButtonElement>('#start-third-level')!],
+    ['stressTest', document.querySelector<HTMLButtonElement>('#start-stress-test')!]
   ]);
 
   constructor() {

@@ -4,6 +4,7 @@ import type { InteractionActions } from '../../../systems/interaction/Interactio
 import { greenhouseConfig as cfg } from './config';
 import { greenhouseGeometry } from './GreenhouseGeometry';
 import { GreenhouseVisual } from './GreenhouseVisual';
+import { OrangeSoda } from './OrangeSoda';
 import { PumpkinBed } from './PumpkinBed';
 import { PumpkinItem } from './PumpkinItem';
 
@@ -11,10 +12,14 @@ export class GreenhouseRoom implements RoomModule {
   readonly turretSlots;
   readonly objectives;
   readonly throwable;
+  readonly soda;
+  private readonly button;
   private readonly visual;
   private readonly clearGeometry;
   constructor(private readonly ctx:RoomMount) {
     this.visual=new GreenhouseVisual(ctx.scene,ctx.asset,ctx.center);
+    this.soda=new OrangeSoda(ctx.buffs,this.visual);
+    this.button=this.visual.part('Soda_Button').getAbsolutePosition().clone();
     this.turretSlots=Array.from({length:cfg.turretLimit},(_,i)=>this.visual.anchor('TurretSlot_0'+(i+1)));
     this.objectives=cfg.planter.initialAges.map((age,i)=>{
       const position=this.visual.anchor('PlantSlot_0'+(i+1));
@@ -24,23 +29,28 @@ export class GreenhouseRoom implements RoomModule {
       return bed;
     });
     this.clearGeometry=greenhouseGeometry(ctx.scene,ctx.grid,ctx.center,this.objectives.map(b=>b.feet));
-    this.throwable=new PumpkinItem(this.visual,ctx.heldItemAnchor,ctx.throws,ctx.inventory,p=>this.burst(p));
+    this.throwable=new PumpkinItem(this.visual,ctx.heldItemAnchor,ctx.throws,ctx.inventory,
+      p=>this.burst(p,ctx.buffs.heroDamage(cfg.fruit.damage)));
   }
-  private burst(position:Vector3) {
+  private burst(position:Vector3,damage:number=cfg.fruit.damage) {
     this.visual.burst(position);
     this.ctx.blastDoors(position,cfg.fruit.radius);
     for (const enemy of this.ctx.enemies) {
       if (enemy.state!=='dead' && Vector3.DistanceSquared(enemy.aimPoint,position)<=cfg.fruit.radius**2)
-        enemy.takeDamage(cfg.fruit.damage);
+        enemy.takeDamage(damage);
     }
   }
   completeWave() { for (const bed of this.objectives) bed.completeWave(); }
   update(dt:number) {
+    this.soda.update(dt);
     for (const bed of this.objectives) if (bed.update(dt)) this.burst(bed.eyes);
     this.visual.update(dt);
   }
   action(ray:Ray,buying:boolean):InteractionActions|undefined {
     if (this.ctx.carry.item) return;
+    if (buying && this.soda.available && Vector3.DistanceSquared(this.button,ray.origin)<=cfg.reach**2 &&
+        this.ctx.aiming.at(ray,this.button,.6))
+      return {e:'drink',ePosition:this.button,buyCost:this.soda.price,eLabel:'Лимонад +'+cfg.soda.bonusPercent+'% урона'};
     for (const bed of this.objectives) {
       if (bed.stage!=='ripe' && (bed.isAlive || !buying)) continue;
       const point=bed.isAlive ? bed.eyes : bed.feet.add(new Vector3(0,.42,0));
@@ -50,14 +60,17 @@ export class GreenhouseRoom implements RoomModule {
     }
   }
   interact(action:InteractionActions) {
+    if (this.ctx.carry.item) return false;
+    if (action.e==='drink') return action.ePosition===this.button && this.soda.buy(this.ctx.spend);
     const bed=this.objectives.find(b=>b.eyes===action.ePosition);
-    if (!bed || this.ctx.carry.item) return false;
+    if (!bed) return false;
     if (action.e==='replant') return bed.repair(this.ctx.spend);
     if (action.e!=='harvest' || !bed.harvest()) return false;
     this.throwable.add();
     return true;
   }
   dispose() {
+    this.soda.dispose();
     this.clearGeometry();
     this.visual.dispose();
   }
