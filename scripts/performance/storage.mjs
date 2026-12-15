@@ -32,7 +32,7 @@ export async function runScenario(gameModule) {
   const entrance=at(0,-2,16), deck=at(0,0,2);
   const path=()=>grid.path(entrance,deck);
   const lowerDoorZ=startZ+2*w.layout.radius('storage-1');
-  expect(w.placedDoors.length===9 && w.placedDoors.some(d=>Math.abs(d.position.z-lowerDoorZ)<.01 && d.position.y===-2),'Lower landing door');
+  expect(w.placedDoors.length===11 && w.placedDoors.some(d=>Math.abs(d.position.z-lowerDoorZ)<.01 && d.position.y===-2),'Lower landing door');
   const freezer=w.layout.center('cryo-1');
   expect(grid.path(freezer.add(v(0,0,-7)),entrance).breakTarget?.door,'Freezer to greenhouse');
   expect(path().points.at(-1)?.equals(deck),'No route to upper deck');

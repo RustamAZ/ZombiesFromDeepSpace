@@ -1,4 +1,6 @@
 import type { RoomModule, RoomMount } from './RoomModule';
+import { ArcadeRoom } from './variants/arcade/ArcadeRoom';
+import { arcadeConfig } from './variants/arcade/config';
 import { AmmoStorageRoom } from './variants/ammoStorage/AmmoStorageRoom';
 import { storageConfig } from './variants/ammoStorage/config';
 
@@ -10,6 +12,7 @@ import { canteenConfig } from './variants/canteen/config';
 import { cryoConfig } from './variants/cryoStorage/config';
 
 export const roomRegistry=new Map<string,(mount:RoomMount)=>RoomModule>([
+  [arcadeConfig.kind, mount=>new ArcadeRoom(mount)],
   [canteenConfig.kind, mount=>new CanteenRoom(mount)],
   [cryoConfig.kind, mount=>new CryoStorageRoom(mount)],
   [greenhouseConfig.kind, mount=>new GreenhouseRoom(mount)],

@@ -1,6 +1,7 @@
 import type { Scene } from '@babylonjs/core';
 import type { CubeTurret } from '../CubeTurret';
 import { turretVisibilityConfig as cfg } from '../visibilityConfig';
+import type { RoomVisibility } from '../../../../../systems/rooms/RoomVisibility';
 
 type Detail = 'full' | 'hidden';
 
@@ -10,7 +11,7 @@ export class TurretVisualVisibility {
 
   get counts(): Readonly<{ simple: number; hidden: number; full: number }> { return this.currentCounts; }
 
-  update(scene: Scene, turrets: readonly CubeTurret[]): boolean {
+  update(scene: Scene, turrets: readonly CubeTurret[], rooms?:RoomVisibility): boolean {
     const camera = scene.activeCamera;
     if (!camera) {
       let full = 0;
@@ -42,7 +43,7 @@ export class TurretVisualVisibility {
       const maxDistance = cfg.visibleDistance +
         (this.states.get(turret) === 'full' ? cfg.distanceHysteresis : 0);
       const closeEnough = dx * dx + dy * dy + dz * dz <= maxDistance * maxDistance;
-      const detail: Detail = inView && closeEnough ? 'full' : 'hidden';
+      const detail: Detail = inView && closeEnough && (!rooms || rooms.intersects(p.z,radius)) ? 'full' : 'hidden';
       this.states.set(turret, detail);
       turret.visual.setDetail(detail);
       if (detail === 'full') ++full;

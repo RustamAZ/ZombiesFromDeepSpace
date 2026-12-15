@@ -7,6 +7,8 @@ import { GreenhouseVisual } from './GreenhouseVisual';
 import { OrangeSoda } from './OrangeSoda';
 import { PumpkinBed } from './PumpkinBed';
 import { PumpkinItem } from './PumpkinItem';
+import type { RoomVisibility } from '../../../systems/rooms/RoomVisibility';
+import type { EnemyTarget } from '../../../entities/enemies/Enemy';
 
 export class GreenhouseRoom implements RoomModule {
   readonly turretSlots;
@@ -41,10 +43,10 @@ export class GreenhouseRoom implements RoomModule {
     }
   }
   completeWave() { for (const bed of this.objectives) bed.completeWave(); }
-  update(dt:number) {
-    this.soda.update(dt);
+  update(dt:number,_combat?:boolean,_player?:EnemyTarget,view?:RoomVisibility) {
+    this.soda.update(dt,this.button,view);
     for (const bed of this.objectives) if (bed.update(dt)) this.burst(bed.eyes);
-    this.visual.update(dt);
+    this.visual.update(dt,view);
   }
   action(ray:Ray,buying:boolean):InteractionActions|undefined {
     if (this.ctx.carry.item) return;

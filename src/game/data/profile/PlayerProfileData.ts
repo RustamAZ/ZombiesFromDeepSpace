@@ -3,4 +3,5 @@ export type PlayerProfileData = {
   gold: number;
   experience: number;
   tutorialCompleted?:boolean;
+  trophies?: {slots:(string|null)[]; pending:string|null};
 };

@@ -12,6 +12,7 @@ export class AmmoConveyor implements EnemyTarget {
   private belt=0;
   private idle=0;
   private shutdown=0;
+  private skipped=false;
   readonly health=new HealthComponent(storageConfig.conveyor.health,{
     death:()=>{this.shutdown=145;},
     restore:()=>{this.shutdown=0;this.visual.feeder(1,this.belt);}
@@ -25,15 +26,18 @@ export class AmmoConveyor implements EnemyTarget {
   repair(spend:(price:number)=>boolean) {
     return !this.isAlive && spend(storageConfig.conveyor.repairPrice) && this.health.restore();
   }
-  update(dt:number,combat:boolean) {
+  update(dt:number,combat:boolean,visible=true) {
     if (!this.isAlive) {
-      if (this.shutdown<173) this.visual.feeder(this.shutdown=Math.min(173,this.shutdown+24*dt));
+      const moving=this.shutdown<173;
+      this.shutdown=Math.min(173,this.shutdown+24*dt);
+      if (visible && (moving || this.skipped)) this.visual.feeder(this.shutdown,this.skipped ? this.belt : undefined);
     } else if (combat) {
       this.belt=(this.belt+24*dt)%96;
-      this.visual.feeder(Math.min(144,49+this.belt),this.belt);
+      if (visible) this.visual.feeder(Math.min(144,49+this.belt),this.belt);
     } else {
       this.idle=(this.idle+24*dt)%48;
-      this.visual.feeder(1+this.idle);
+      if (visible) this.visual.feeder(1+this.idle,this.skipped ? this.belt : undefined);
     }
+    this.skipped=!visible;
   }
 }

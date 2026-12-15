@@ -1,7 +1,7 @@
 import type { HandItem } from '../entities/weapons/HandItem';
 import type { Shiver } from '../entities/weapons/view/heldItemMotion/config';
 import type { ThrowSystem } from '../systems/throwing/ThrowSystem';
-import type { AssetContainer, Ray, Scene, TransformNode, Vector3 } from '@babylonjs/core';
+import type { AssetContainer, FreeCamera, Ray, Scene, TransformNode, Vector3 } from '@babylonjs/core';
 import type { CarrySlot } from '../entities/carry/CarrySlot';
 import type { Enemy, EnemyTarget } from '../entities/enemies/Enemy';
 import type { BuffSystem } from '../systems/buffs/BuffSystem';
@@ -9,7 +9,21 @@ import type { NavigationGrid } from '../systems/navigation/NavigationGrid';
 import type { Aiming } from '../systems/interaction/Aiming';
 import type { InteractionActions } from '../systems/interaction/InteractionActions';
 
+import type { PlayerProfile } from '../data/profile/PlayerProfile';
+import type { VoxelDebrisController } from '../systems/destruction/VoxelDebrisController';
+import type { WorldDamageTargets } from '../systems/destruction/WorldDamageTargets';
+import type { GameSound } from '../systems/audio/config';
+import type { RoomVisibility } from '../systems/rooms/RoomVisibility';
+
+export interface RoomControl {
+  control(dt:number,input:{dx:number;dy:number;x:number;z:number;primary:boolean;confirm:boolean;exit:boolean}):void;
+}
+
 export interface RoomContext {
+  visibility?:RoomVisibility;
+  profile:PlayerProfile; saveProgress:()=>void;
+  debris:VoxelDebrisController; damage:WorldDamageTargets; sound:(id:GameSound)=>void;
+  camera:FreeCamera; health:()=>number;
   heal:(fraction:number)=>boolean;
   heldItemAnchor:TransformNode; throws:ThrowSystem; inventory:Map<string,number>;
   scene:Scene; grid:NavigationGrid; carry:CarrySlot; aiming:Aiming; buffs:BuffSystem;
@@ -18,6 +32,7 @@ export interface RoomContext {
 }
 export interface RoomMount extends RoomContext {center:Vector3; asset:AssetContainer}
 export interface RoomModule {
+  readonly activeControl?:RoomControl;
   readonly playerEffect?:{speedMultiplier:number;shiver?:Shiver;frostOpacity?:number};
   readonly throwable?:HandItem;
   readonly consumable?:HandItem;
@@ -26,7 +41,7 @@ export interface RoomModule {
   prebuildDefenses?():void;
   readonly objectives?:readonly (EnemyTarget & {priority:number})[];
   supplies?(position:Vector3):boolean;
-  update(dt:number,combat:boolean,player:EnemyTarget):void;
+  update(dt:number,combat:boolean,player:EnemyTarget,view?:RoomVisibility):void;
   action?(ray:Ray,buying:boolean):InteractionActions|undefined;
   interact?(action:InteractionActions):boolean;
   preview?(ray:Ray):Vector3|undefined;

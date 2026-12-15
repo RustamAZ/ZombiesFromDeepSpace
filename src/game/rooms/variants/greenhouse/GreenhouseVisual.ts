@@ -3,6 +3,8 @@ import { pose, type Motion } from '../../../shared/models/BakedMotion';
 import { seatPanelButton } from '../../../shared/models/seatPanelButton';
 import { plumeMaterial } from './PumpkinBurst';
 import type { PumpkinBed } from './PumpkinBed';
+import type { RoomVisibility } from '../../../systems/rooms/RoomVisibility';
+import { greenhouseConfig } from './config';
 
 export class PumpkinVisual {
   readonly root:TransformNode;
@@ -53,7 +55,8 @@ class BedVisual {
     this.fruit=new PumpkinVisual(visual,node);
     this.update(0);
   }
-  update(clock:number) {
+  update(clock:number,view?:RoomVisibility) {
+    if (view && !view.visible(this.model.eyes,1.6)) return;
     const stage=this.model.stage;
     if (stage!==this.lastStage) {
       this.lastStage=stage;
@@ -141,16 +144,20 @@ export class GreenhouseVisual {
     }
     this.bursts.push({root,frame:120,tracks});
   }
-  update(dt:number) {
+  update(dt:number,view?:RoomVisibility) {
     this.clock+=dt;
-    this.plants.forEach((p,i)=>p.update(this.clock+.61*i));
+    this.plants.forEach((p,i)=>p.update(this.clock+.61*i,view));
     for (let i=this.bursts.length-1;i>=0;i--) {
       const burst=this.bursts[i];
       burst.frame+=24*dt;
       if (burst.frame>180) {
         burst.root.dispose();
         this.bursts.splice(i,1);
-      } else for (const [node,motion] of burst.tracks) pose(node,motion,burst.frame);
+      } else {
+        const visible=view?.visible(burst.root.position,greenhouseConfig.fruit.radius+2) ?? true;
+        if (burst.root.isEnabled()!==visible) burst.root.setEnabled(visible);
+        if (visible) for (const [node,motion] of burst.tracks) pose(node,motion,burst.frame);
+      }
     }
   }
   dispose() {

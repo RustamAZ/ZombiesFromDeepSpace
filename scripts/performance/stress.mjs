@@ -16,8 +16,11 @@ export async function runScenario(gameModule) {
   const game=await ready, w=game.workshop, grid=w.doors.grid;
   const check=(ok,message)=>{ if (!ok) throw new Error(message); };
   game.scene.render();
+  const order=w.layout.level.tunnels.map(([,to])=>to);
+  check(order.join(',')==='canteen-1,storage-1,arcade-1,greenhouse-1,cryo-1','Room order '+order);
+  check(w.layout.boarding.roomId==='cryo-1','Dock after freezer');
   const turrets=Object.fromEntries(w.layout.entries.map(([id])=>[id,w.defenses.inRoom(id).size]));
-  check(w.placedTurrets.length===18 && turrets.core===4,'Starting defenses '+JSON.stringify(turrets));
+  check(w.placedTurrets.length===20 && turrets.core===4 && turrets['arcade-1']===2,'Starting defenses '+JSON.stringify(turrets));
   check(w.placedTurrets.every(t=>t.ammo===t.maxAmmo && !t.isDestroyed),'Turret readiness');
   for (const room of w.rooms.modules.values()) for (const slot of room.turretSlots)
     check(w.placedTurrets.filter(t=>t.position.equals(slot)).length===1,'Missing or duplicate turret '+slot);

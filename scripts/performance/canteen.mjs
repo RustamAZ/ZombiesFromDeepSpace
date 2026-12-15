@@ -35,7 +35,7 @@ export async function runScenario(gameModule) {
     return w.interactions.tryInteract(from,aim(from,target));
   }
   scene.render();
-  check(w.placedDoors.length===9,'Ship doors');
+  check(w.placedDoors.length===11,'Ship doors');
   const route=grid.path(at(0,9),at(0,-9)).points;
   check(route.at(-1)?.equals(at(0,-9)),'No route through canteen');
   for(const [z,sign] of [[5.6,-1],[0,1],[-5.6,-1]]) {

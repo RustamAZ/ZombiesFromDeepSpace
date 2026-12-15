@@ -18,6 +18,7 @@ export class CryoVisual {
   private mode?:'active'|'idle'|'broken';
   private frame=0;
   private clock=0;
+  private locksDirty=false;
 
   constructor(asset:AssetContainer,private readonly origin:Vector3) {
     this.instance=asset.instantiateModelsToScene(n=>n,false,{doNotInstantiate:true});
@@ -69,7 +70,7 @@ export class CryoVisual {
     for (const {node,motion} of this.dispenser) pose(node,motion,1+24*seconds);
   }
 
-  update(dt:number,mode:'active'|'idle'|'broken') {
+  update(dt:number,mode:'active'|'idle'|'broken',visible=true) {
     const active=mode==='active',broken=mode==='broken';
     if (mode!==this.mode) {
       this.frame=broken ? 143 : this.mode==='broken' ? 179 : 192;
@@ -83,10 +84,16 @@ export class CryoVisual {
         for (const puff of this.steam) puff.node.setEnabled(false);
       }
       this.clock=0;
-      for (const lock of this.locks) pose(lock.node,lock.motion,this.frame);
+      this.locksDirty=true;
     }
+    if (active) this.clock=(this.clock+dt*24)%64;
+    const end=broken ? 178 : 192;
+    if (this.frame<end) {
+      this.frame=Math.min(end,this.frame+dt*24);
+      this.locksDirty=true;
+    }
+    if (!visible) return;
     if (active) {
-      this.clock=(this.clock+dt*24)%64;
       const f=57+this.clock;
       pose(this.pump.node,this.pump.motion,f);
       for (const {node,motion} of this.steam) {
@@ -94,10 +101,9 @@ export class CryoVisual {
         node.visibility=motion.opacity[Math.floor(f)-motion.start];
       }
     }
-    const end=broken ? 178 : 192;
-    if (this.frame<end) {
-      this.frame=Math.min(end,this.frame+dt*24);
+    if (this.locksDirty) {
       for (const {node,motion} of this.locks) pose(node,motion,this.frame);
+      this.locksDirty=false;
     }
   }
 

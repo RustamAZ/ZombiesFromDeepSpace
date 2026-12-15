@@ -5,19 +5,28 @@ import { roomRegistry } from '../../rooms/RoomRegistry';
 import type { InteractionActions } from '../interaction/InteractionActions';
 import type { PlacementGrid } from '../building/PlacementGrid';
 import type { EnemyTarget } from '../../entities/enemies/Enemy';
+import { roomVisibilityConfig } from './config';
 
 export class RoomManager {
   private readonly modules=new Map<string,RoomModule>();
+  private readonly visibility;
   constructor(layout:RoomLayout,models:Map<string,AssetContainer>,grid:PlacementGrid,context:RoomContext) {
+    this.visibility=context.visibility;
     for (const [id,{module}] of layout.entries) {
       if (!module) continue;
       const create=roomRegistry.get(module.kind), asset=models.get(module.model);
       if (!create || !asset) throw new Error('Unavailable room '+id);
-      const room=create({...context,asset,center:layout.center(id)});
+      const start=context.scene.meshes.length,center=layout.center(id);
+      const room=create({...context,asset,center});
+      // Include the door reveals. Carried objects and later world effects have independent lifetimes.
+      this.visibility?.track(context.scene.meshes.slice(start),center,layout.radius(id)+roomVisibilityConfig.shellOverlap);
       this.modules.set(id,room);
       if (room.turretSlots) grid.setSlots(id,room.turretSlots);
       if (layout.level.prebuildDefenses) room.prebuildDefenses?.();
     }
+  }
+  get activeControl() {
+    for (const room of this.modules.values()) if (room.activeControl) return room.activeControl;
   }
   get consumable() {
     for (const room of this.modules.values()) if (room.consumable) return room.consumable;
@@ -39,7 +48,7 @@ export class RoomManager {
     for (const room of this.modules.values()) if (room.playerEffect) return room.playerEffect;
   }
   update(dt:number,combat:boolean,player:EnemyTarget) {
-    for (const room of this.modules.values()) room.update(dt,combat,player);
+    for (const room of this.modules.values()) room.update(dt,combat,player,this.visibility);
   }
   action(ray:Ray,buying:boolean) {
     for (const room of this.modules.values()) {

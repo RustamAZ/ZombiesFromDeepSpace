@@ -7,6 +7,8 @@ import { storageConfig as cfg } from './config';
 import { AmmoSoda } from './vendingMachine/AmmoSoda';
 import { AmmoConveyor } from './conveyor/AmmoConveyor';
 import { BarricadeWorkbench } from './workbench/BarricadeWorkbench';
+import type { RoomVisibility } from '../../../systems/rooms/RoomVisibility';
+import type { EnemyTarget } from '../../../entities/enemies/Enemy';
 
 export class AmmoStorageRoom implements RoomModule {
   readonly turretSlots;
@@ -34,10 +36,10 @@ export class AmmoStorageRoom implements RoomModule {
   supplies(position:Vector3) {
     return this.conveyor.isAlive && this.turretSlots.some(p=>Vector3.DistanceSquared(p,position)<.01);
   }
-  update(dt:number,combat:boolean) {
-    this.bench.update(dt);
-    this.soda.update(dt);
-    this.conveyor.update(dt,combat);
+  update(dt:number,combat:boolean,_player?:EnemyTarget,view?:RoomVisibility) {
+    this.bench.update(dt,view);
+    this.soda.update(dt,this.button,view);
+    this.conveyor.update(dt,combat,view?.visible(this.conveyor.eyes,cfg.conveyor.visualRadiusMeters));
   }
   action(ray:Ray,buying:boolean):InteractionActions|undefined {
     if (this.ctx.carry.item) return;

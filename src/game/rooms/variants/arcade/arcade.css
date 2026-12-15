@@ -1,0 +1,27 @@
+.arcade-playing :is(.reticle,.equipment-hud,.mobile-equipment,.turret-status-hud,.run-hud__left,.held-kit-action),
+.arcade-ui[data-mode=pilot] .arcade-claw,.arcade-ui[data-mode=claw] .arcade-bars,
+.touch-playing .arcade-ui :is(.arcade-leave,.arcade-stick,.arcade-button){display:none!important}
+.arcade-ui{position:absolute;inset:0;pointer-events:none;z-index:5;color:white;font:bold clamp(12px,1.8vh,19px) system-ui;text-align:center;text-shadow:0 2px 3px #24103d}
+.arcade-leave,.arcade-status{position:absolute;padding:.55em 1em;background:#1a102add;border:2px solid #d87cef;border-radius:12px}
+.arcade-leave{top:4%;left:3%}
+.arcade-map{position:absolute;left:4%;top:19%;width:min(17vw,24vh);aspect-ratio:1.45;border-radius:12px;background:#1a102add;box-shadow:inset 0 0 8px #852289;border:2px solid #df89ff}
+.arcade-map:before{content:"";position:absolute;left:2%;bottom:3%;width:30%;height:44%;border-radius:8px;box-shadow:inset 0 0 0 2px #72ddff;background:#142442}
+.arcade-map i,.arcade-map span{position:absolute;transform:translate(-50%,-50%);border-radius:50%;aspect-ratio:1}
+.arcade-map span{width:12%;background:#ff99ee}
+.arcade-map i{left:var(--claw-x);top:var(--claw-z);width:18%;border:2px solid #ffdc53;z-index:1;box-shadow:0 0 6px #ff8e00}
+.arcade-map i:after{content:"";position:absolute;inset:40%;background:white;border-radius:50%}
+.arcade-status,.arcade-bars{bottom:4%;left:50%;transform:translateX(-50%)}
+.arcade-bars{position:absolute;width:min(44vw,540px);padding:.4em .8em;border-radius:17px;background:#1a102af2;box-shadow:0 0 0 3px #683b79,0 6px 12px #16091788}
+.arcade-bars div{color:#ffda35;display:flex;align-items:center;gap:.45em;font-size:clamp(17px,3.8vh,32px);line-height:1.28}
+.arcade-bars div:last-child{color:#ff384e}
+.arcade-bars b{width:1em}
+.arcade-bars span{flex:1;background:#462746;border-radius:5px;overflow:hidden}
+.arcade-bars i{display:block;height:.84em;background:currentColor;box-shadow:inset 0 3px #ffffff55,inset 0 -4px #41042144;mask:repeating-linear-gradient(90deg,black 0 4.65%,transparent 4.65% 5%)}
+.arcade-bars .is-hot{color:#ff6333;animation:overheat .3s alternate infinite}
+@keyframes overheat{to{background:#e03b32}}
+.arcade-stick,.arcade-button{position:absolute;bottom:15%;width:clamp(72px,10vw,138px);aspect-ratio:1;border:5px solid #f595fc;border-radius:50%;background:radial-gradient(#0e0b21 30%,#3b214c 32% 45%,#221535 48%);box-shadow:0 0 24px #d125fb77,inset 0 -7px #130a1f}
+.arcade-stick{left:10%}.arcade-button{right:10%}
+.arcade-stick i,.arcade-button i{position:absolute;inset:12%;border-radius:50%;background:radial-gradient(circle at 32% 23%,#fff 2%,#ff7376 9%,#ff1a39 38%,#960627 78%);box-shadow:0 7px #690729,0 13px 10px #08041d;transition:transform 80ms}
+.arcade-stick i{inset:21%;top:3%;bottom:39%;background:radial-gradient(circle at 32% 22%,white,#77f6ff 12%,#337fd2 55%,#211454);box-shadow:0 10px #331967,0 20px 10px #08041d}
+.arcade-button i.pressed{transform:translateY(7px) scale(.93);box-shadow:0 2px #690729}
+.arcade-stick b,.arcade-button b{position:absolute;top:111%;left:50%;transform:translateX(-50%);white-space:nowrap;letter-spacing:1px}

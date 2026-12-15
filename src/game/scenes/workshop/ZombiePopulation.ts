@@ -17,6 +17,7 @@ import { WorldDamageTargets } from '../../systems/destruction/WorldDamageTargets
 import { TurretDeployment } from './TurretDeployment';
 import type { ZombieObstacleBreaker } from '../../entities/enemies/variants/voxelZombie/services/ZombieWallAttack';
 import type { FrameMetrics } from '../../systems/diagnostics/FrameMetrics';
+import type { RoomVisibility } from '../../systems/rooms/RoomVisibility';
 
 export interface ZombieAppearance {
   asset?: ImportedZombieAsset;
@@ -41,7 +42,7 @@ export class ZombiePopulation {
     private readonly coreTarget: EnemyTarget, readonly enemies: VoxelZombie[], private readonly defenses: TurretDeployment,
     private readonly cleanupButtons: readonly CleanupButton[], private readonly reward: (position: Vector3) => void,
     private readonly appearance: ZombieAppearance, private readonly profiler?: FrameMetrics,
-    mechanisms?:MechanismsIn) {
+    mechanisms?:MechanismsIn,private readonly visibility?:RoomVisibility) {
     this.zombieVisualMode = appearance.mode;
     this.zombieDestructionEnabled = appearance.destructionEnabled;
     const { level } = layout;
@@ -116,6 +117,7 @@ export class ZombiePopulation {
     }, zombieConfig, prepared);
     (stationary ? this.mannequins : this.enemies).push(zombie);
     this.damage.registerActor(zombie, zombie.getDamageMeshes());
+    this.visibility?.track(zombie.getDamageMeshes(),zombie.position,zombieConfig.height*zombieConfig.cell);
     return zombie;
   }
 
@@ -152,7 +154,7 @@ export class ZombiePopulation {
   private updateEnemyActors(dt: number, player: EnemyTarget, timeSeconds: number): void {
     this.pathBuilds?.beginFrame();
     let started = this.profiler?.stamp() ?? 0;
-    this.animationVisibility.update(this.scene, this.enemies, timeSeconds);
+    this.animationVisibility.update(this.scene, this.enemies, timeSeconds,this.visibility);
     if (this.profiler) {
       const elapsed = this.profiler.stamp() - started;
       this.profiler.add('zombieLogic', elapsed);

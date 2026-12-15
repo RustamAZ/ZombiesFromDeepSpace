@@ -13,7 +13,8 @@ export class DesktopInput extends GameInput {
     const options={signal:this.events.signal};
     window.addEventListener('keydown',event=>{
       if (!this.enabled) return;
-      if (event.code==='KeyE' && !event.repeat) this.commands.add('interact');
+      if (event.code==='Space' && !event.repeat) { event.preventDefault(); this.commands.add('confirm'); }
+      else if (event.code==='KeyE' && !event.repeat) this.commands.add('interact');
       else if (event.code==='KeyQ' && !event.repeat) this.commands.add('purchase');
       else if (event.code==='KeyR' && !event.repeat) this.commands.add('alternate');
       else if (event.code==='Digit1' && !event.repeat) this.commands.add('selectPrimary');

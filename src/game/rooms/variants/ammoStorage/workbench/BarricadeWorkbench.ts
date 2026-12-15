@@ -3,6 +3,7 @@ import { BarricadeKit, Barricade } from '../../../../entities/barricades/Barrica
 import type { AmmoStorageVisual } from '../AmmoStorageVisual';
 import type { RoomContext } from '../../../RoomModule';
 import { storageConfig as cfg } from '../config';
+import type { RoomVisibility } from '../../../../systems/rooms/RoomVisibility';
 
 export class BarricadeWorkbench {
   private readonly slots:Vector3[];
@@ -70,6 +71,7 @@ export class BarricadeWorkbench {
   }
   private place(slot:Vector3,kit:BarricadeKit) {
     kit.place(slot);
+    this.ctx.visibility?.track(kit.visual.root.getChildMeshes(),slot,2);
     this.installed.add(new Barricade(this.ctx.grid,slot,kit.visual,cfg.bench.health));
   }
   fillSlots() {
@@ -84,8 +86,8 @@ export class BarricadeWorkbench {
     this.ghost.setEnabled(false);
     return true;
   }
-  update(dt:number) {
-    for (const wall of this.installed) if (wall.update(dt)) {
+  update(dt:number,view?:RoomVisibility) {
+    for (const wall of this.installed) if (wall.update(dt,view)) {
       wall.dispose();
       this.installed.delete(wall);
     }

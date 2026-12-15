@@ -8,6 +8,7 @@ import { cryoGeometry } from './CryoGeometry';
 import { CryoVisual } from './CryoVisual';
 import { FrostCola } from './FrostCola';
 import { cryoConfig as cfg } from './config';
+import type { RoomVisibility } from '../../../systems/rooms/RoomVisibility';
 
 export class CryoStorageRoom implements RoomModule {
   readonly turretSlots;
@@ -38,12 +39,13 @@ export class CryoStorageRoom implements RoomModule {
 
   get playerEffect() { return this.field.playerEffect; }
 
-  update(dt:number,combat:boolean,player:EnemyTarget) {
+  update(dt:number,combat:boolean,player:EnemyTarget,view?:RoomVisibility) {
     this.combat=combat;
     const active=combat && this.generator.isAlive;
     this.field.update(dt,active,player);
-    this.visual.update(dt,active ? 'active' : this.generator.isAlive ? 'idle' : 'broken');
-    this.soda.update(dt);
+    this.visual.update(dt,active ? 'active' : this.generator.isAlive ? 'idle' : 'broken',
+      view?.visible(this.generator.eyes,cfg.generator.visualRadiusMeters));
+    this.soda.update(dt,this.button,view);
   }
 
   action(ray:Ray,buying:boolean):InteractionActions|undefined {

@@ -33,7 +33,7 @@ export async function runScenario(gameModule) {
   const from=ripe.approachPoint();
   game.scene.render();
   expect(beds.length===6 && room.turretSlots.length===4,'Room markers');
-  expect(w.placedDoors.length===9,'Passages '+w.placedDoors.map(d=>d.position.z));
+  expect(w.placedDoors.length===11,'Passages '+w.placedDoors.map(d=>d.position.z));
   for(const bed of beds) expect(grid.passable(bed.approachPoint(),bed.approachPoint()),'Blocked bed '+bed.feet);
   expect(!use(forming.approachPoint(),forming.eyes),'Premature harvest');
   expect(use(from,ripe.eyes) && !use(from,ripe.eyes) && item.count===1 && ripe.stage==='sprout','Harvest');

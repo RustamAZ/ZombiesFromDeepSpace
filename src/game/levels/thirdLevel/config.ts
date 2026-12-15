@@ -6,6 +6,7 @@ import { storageConfig } from '../../rooms/variants/ammoStorage/config';
 import { greenhouseConfig } from '../../rooms/variants/greenhouse/config';
 import { canteenConfig } from '../../rooms/variants/canteen/config';
 import { cryoConfig } from '../../rooms/variants/cryoStorage/config';
+import { arcadeConfig } from '../../rooms/variants/arcade/config';
 import sockets from './reactorSockets.json';
 
 const reactorRadius = sockets.wallRadius;
@@ -15,18 +16,18 @@ const rooms = {
 } as const satisfies Record<string,Room>;
 
 const enemiesPerWave = [15, 20, 25, 40, 50, 50, 50] as const;
+const canteen = {id:'canteen-1', module:canteenConfig};
+const storage = {id:'storage-1', module:storageConfig};
+const greenhouse = {id:'greenhouse-1', module:greenhouseConfig};
+const cryo = {id:'cryo-1', module:cryoConfig};
+const arcade = {id:'arcade-1', module:arcadeConfig};
 
 export const thirdLevel:LevelDefinition = {
   playerSpawn: [0, 0.01, 6.4], playerSpawnYaw: Math.PI, requiresTutorial: false, createScenario: createSurvivalScenario,
   trashAirlock: {roomId: 'core', side: 'reactor-bay'}, startingCoins: 100,
   maxPathBuildsPerFrame: 2, finishAfterLastWave: true,
   id:'thirdLevel',
-  ...connectRooms(rooms.core,[
-    {id:'canteen-1', module:canteenConfig},
-    {id:'storage-1', module:storageConfig},
-    {id:'greenhouse-1', module:greenhouseConfig},
-    {id:'cryo-1', module:cryoConfig}
-  ]),
+  ...connectRooms(rooms.core,[canteen, storage, greenhouse, cryo, arcade]),
   waveBoarding:true,
   sideWindowRoomIds:['core'],
   turrets: sockets.turretPads.map(([x, y, z], index) => ({
@@ -39,13 +40,14 @@ export const thirdLevel:LevelDefinition = {
     maxSpawnsPerFrame: 1,
     spawnIntervalSeconds: 0.6,
     maxAlive: Math.min(16, enemyCount),
-    preparationSeconds: index === 0 ? 15 : 0,
+    preparationSeconds: index === 0 ? 30 : 0,
     intermissionSeconds: 20
   }))
 };
 
 export const stressTest:LevelDefinition = {
   ...thirdLevel,
+  ...connectRooms(rooms.core,[canteen, storage, arcade, greenhouse, cryo]),
   id:'stressTest',
   prebuildDefenses:true,
   finishAfterLastWave:false,

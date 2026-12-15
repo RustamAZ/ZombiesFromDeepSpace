@@ -7,5 +7,5 @@ export const storageConfig = {
   reach:3.2, placementReach:5,
   soda:{price:15,waves:3,bonusPercent:30},
   bench:{price:4,health:200},
-  conveyor:{health:180,repairPrice:6,priority:10}
+  conveyor:{health:180,repairPrice:6,priority:10,visualRadiusMeters:5}
 } as const;

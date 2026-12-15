@@ -1,0 +1,97 @@
+import {Vector3,type Mesh,type TransformNode,type Ray} from '@babylonjs/core';
+import type { CarryItem } from '../../../entities/carry/CarrySlot';
+import type { RoomMount } from '../../RoomModule';
+import type { ArcadeVisual } from './ArcadeVisual';
+import {arcadeConfig,plush,type Plush} from './config';
+
+class HandPrize implements CarryItem{
+  readonly type='prize';
+  readonly placementType='trophy';
+  constructor(readonly mesh:Mesh,readonly kind:Plush){}
+  hold(anchor:TransformNode){
+    this.mesh.parent=anchor;
+    this.mesh.position.set(-.31,-.27,.62);
+    this.mesh.rotation.set(.07,Math.PI-.3,-.08);
+    this.mesh.scaling.setAll(.48);
+    this.mesh.renderingGroupId=1;
+  }
+}
+
+export class Trophies {
+  readonly slots;
+  private pending:Plush|null;
+  private held?:HandPrize;
+  private tray?:Mesh;
+  constructor(private ctx:RoomMount,private view:ArcadeVisual){
+    const saved=ctx.profile.trophies;
+    this.slots=Array.from({length:arcadeConfig.claw.slotCount},(_,i)=>{
+      const name='TrophySlot_'+String(i+1).padStart(2,'0');
+      const kind=plush(saved.slots[i]);
+      return {point:view.at(name,0,.24,.1),name,kind,
+        mesh:kind?view.toy(kind,view.node(name),.854):undefined};
+    });
+    this.pending=plush(saved.pending);
+    if(this.pending){
+      this.tray=view.toy(this.pending,view.node('Star_Catcher'),.842);
+      this.tray.position.set(0,.456,1.29);
+    }
+  }
+  get waiting(){return !!this.tray;}
+  get carrying(){return !!this.held;}
+  private save(){
+    this.ctx.profile.setTrophies(this.slots.map(slot=>slot.kind),this.pending);
+    this.ctx.saveProgress();
+  }
+  award(kind:Plush){
+    if(this.ctx.carry.item || this.held)return false;
+    this.tray?.dispose();
+    this.tray=undefined;
+    this.held=new HandPrize(this.view.toy(kind,null,1),kind);
+    this.ctx.carry.take(this.held);
+    this.pending=kind;
+    this.save();
+    return true;
+  }
+  collect(){return !!this.pending && this.waiting && this.award(this.pending);}
+  target(ray:Ray){
+    if(!this.held)return;
+    return this.slots.find(s=>Vector3.DistanceSquared(ray.origin,s.point)<arcadeConfig.reachMeters**2 &&
+      this.ctx.aiming.at(ray,s.point,.386));
+  }
+  install(point:Vector3){
+    const slot=this.slots.find(s=>s.point===point);
+    if(!this.held || !slot)return false;
+    slot.mesh?.dispose();
+    slot.kind=this.held.kind;
+    slot.mesh=this.view.toy(slot.kind,this.view.node(slot.name),.854);
+    this.ctx.visibility?.track([slot.mesh],slot.point,1);
+    this.ctx.carry.release();
+    this.held.mesh.dispose();
+    this.held=undefined;
+    this.pending=null;
+    this.save();
+    return true;
+  }
+  drop(position:Vector3){
+    if(!this.held)return false;
+    const mesh=this.held.mesh;
+    this.ctx.carry.release();
+    this.held=undefined;
+    this.pending=null;
+    this.save();
+    mesh.parent=null;
+    mesh.renderingGroupId=0;
+    mesh.position.copyFrom(position);
+    mesh.rotation.set(0,Math.random()*Math.PI*2,0);
+    mesh.metadata={voxelDebris:true};
+    this.ctx.debris.register(()=>mesh.dispose(),()=>{},()=>{},()=>mesh.isVisible,false,
+      ()=>mesh.position,(p,s)=>{mesh.position.copyFrom(p);mesh.scaling.setAll(.48*s);},this);
+    return true;
+  }
+  dispose(){
+    this.ctx.debris.evictOwner(this);
+    if(this.held){this.ctx.carry.release();this.held.mesh.dispose();}
+    this.tray?.dispose();
+    for(const slot of this.slots)slot.mesh?.dispose();
+  }
+}

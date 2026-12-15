@@ -1,4 +1,7 @@
 import type { BuffSystem, WaveBuff } from '../../systems/buffs/BuffSystem';
+import type { Vector3 } from '@babylonjs/core';
+import type { RoomVisibility } from '../../systems/rooms/RoomVisibility';
+import { roomVisibilityConfig } from '../../systems/rooms/config';
 
 export abstract class VendingMachine {
   private elapsed=0;
@@ -14,10 +17,11 @@ export abstract class VendingMachine {
     return true;
   }
   protected abstract dispense(seconds:number):void;
-  update(dt:number) {
+  update(dt:number,button:Vector3,view?:RoomVisibility) {
     if (!this.busy) return;
     this.elapsed+=dt;
-    this.dispense(Math.min(this.elapsed,this.durationSeconds));
+    if (this.elapsed>=this.durationSeconds || !view || view.visible(button,roomVisibilityConfig.dispenserRadius))
+      this.dispense(Math.min(this.elapsed,this.durationSeconds));
     if (this.elapsed>=this.durationSeconds) {
       this.busy=false;
       this.buffs.activate(this.effect);

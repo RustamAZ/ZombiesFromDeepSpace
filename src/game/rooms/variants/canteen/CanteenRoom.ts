@@ -6,6 +6,8 @@ import { CanteenVisual } from './CanteenVisual';
 import { canteenGeometry } from './CanteenGeometry';
 import { CherryCola } from './CherryCola';
 import { canteenConfig as cfg, ingredients, ingredientNames } from './config';
+import type { RoomVisibility } from '../../../systems/rooms/RoomVisibility';
+import type { EnemyTarget } from '../../../entities/enemies/Enemy';
 
 export class CanteenRoom implements RoomModule {
   readonly turretSlots;
@@ -47,7 +49,10 @@ export class CanteenRoom implements RoomModule {
     const slot=this.stations.find(s=>s.point===action.ePosition);
     return !!slot && this.consumable.add(slot.kind);
   }
-  update(dt:number,combat:boolean) { this.combat=combat; this.soda.update(dt); }
+  update(dt:number,combat:boolean,_player?:EnemyTarget,view?:RoomVisibility) {
+    this.combat=combat;
+    this.soda.update(dt,this.button,view);
+  }
   completeWave() { this.consumable.completeWave(); }
   dispose() {
     this.soda.dispose();

@@ -2,6 +2,7 @@ import { Vector3, type TransformNode } from '@babylonjs/core';
 import type { CarryItem } from '../carry/CarrySlot';
 import { HealthComponent } from '../damageable/HealthComponent';
 import type { NavigationGrid } from '../../systems/navigation/NavigationGrid';
+import type { RoomVisibility } from '../../systems/rooms/RoomVisibility';
 
 export interface BarricadeVisual {root:TransformNode; damage(frame:number):void}
 
@@ -31,6 +32,7 @@ export class Barricade {
   readonly health:HealthComponent;
   private frame=1;
   private until=1;
+  private displayed=1;
   private readonly cell;
   constructor(private readonly grid:NavigationGrid,readonly slot:Vector3,private readonly visual:BarricadeVisual,hp:number) {
     this.cell={min:slot.add(new Vector3(-1.5,0,-.37)),max:slot.add(new Vector3(1.5,1.08,.47)),
@@ -47,10 +49,13 @@ export class Barricade {
     });
     grid.replace([],[this.cell],this.cell);
   }
-  update(dt:number) {
+  update(dt:number,view?:RoomVisibility) {
     if (this.frame>1 && this.frame<this.until) {
       this.frame=Math.min(this.until,this.frame+dt*24);
+    }
+    if (this.displayed!==this.frame && (!view || view.visible(this.slot,2))) {
       this.visual.damage(this.frame);
+      this.displayed=this.frame;
     }
     return !this.health.isAlive && this.frame>=193;
   }

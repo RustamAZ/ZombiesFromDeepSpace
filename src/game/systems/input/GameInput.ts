@@ -1,4 +1,4 @@
-export type InputCommand='interact'|'purchase'|'alternate'|'pause'|
+export type InputCommand='interact'|'purchase'|'alternate'|'pause'|'confirm'|
   'selectPrimary'|'selectMaintenance'|'selectCleanup'|'selectThrowable'|'selectConsumable';
 export type LookDelta={x:number;y:number};
 

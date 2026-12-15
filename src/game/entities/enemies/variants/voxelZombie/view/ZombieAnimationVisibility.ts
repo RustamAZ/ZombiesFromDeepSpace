@@ -4,6 +4,7 @@ import { PhysicsEngine } from '@babylonjs/core/Physics/v2/physicsEngine';
 import { PhysicsMotionType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import type { Enemy } from '../../../Enemy';
 import { zombieAnimationConfig as cfg, zombieConfig } from '../config';
+import type { RoomVisibility } from '../../../../../systems/rooms/RoomVisibility';
 
 const height=zombieConfig.height*zombieConfig.cell;
 const width=zombieConfig.width*zombieConfig.cell;
@@ -17,7 +18,7 @@ export class ZombieAnimationVisibility {
   private cursor=0;
   private available=false;
 
-  update(scene:Scene,enemies:readonly Enemy[],now:number):void {
+  update(scene:Scene,enemies:readonly Enemy[],now:number,rooms?:RoomVisibility):void {
     const camera=scene.activeCamera;
     this.available=!!camera;
     if(!camera || !enemies.length)return;
@@ -36,7 +37,8 @@ export class ZombieAnimationVisibility {
       if(!state)this.states.set(enemy,state={inView:false,blockedChecks:0,next:0});
       const p=enemy.position, dx=p.x-origin.x, dy=p.y+height*0.5-origin.y, dz=p.z-origin.z;
       const z=dx*view[2]+dy*view[6]+dz*view[10];
-      const inside=z>=-radius && Math.abs(dx*view[0]+dy*view[4]+dz*view[8])<=z*tx+mx &&
+      const inside=z>=-radius && (!rooms || rooms.intersects(p.z,radius)) &&
+        Math.abs(dx*view[0]+dy*view[4]+dz*view[8])<=z*tx+mx &&
         Math.abs(dx*view[1]+dy*view[5]+dz*view[9])<=z*ty+my;
       state.inView=inside;
       if(!inside || !(physics instanceof PhysicsEngine)) {

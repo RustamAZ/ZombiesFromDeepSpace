@@ -24,13 +24,15 @@ try {
     assert.equal(ship.containingRoom(hub.at(sector, 0.5)), 'core', 'Room ownership at reactor wall');
   assert.equal(ship.containingRoom(p(13, 7)), undefined, 'Outside beveled wall');
   const dock = ship.boarding;
-  assert.equal(dock.roomId, 'cryo-1');
+  assert.equal(dock.roomId, 'arcade-1');
   assert.equal(dock.origin.y,-2);
-  assert.ok(Math.abs(dock.origin.z-112.5)<1e-6);
+  assert.ok(Math.abs(dock.origin.z-142.58)<1e-6);
   const base = new RoomLayout({...thirdLevel,rooms:{core:thirdLevel.rooms.core},tunnels:[]});
   assert.equal(base.boarding.roomId,'core');
   const landing = new RoomPassages(ship, 'core', radius).at(dock.point(0,dock.length+2));
-  assert.equal(ship.containingRoom(landing.exits[0].entry), 'cryo-1');
+  assert.equal(ship.containingRoom(landing.exits[0].entry), 'arcade-1');
+  const arcade=new RoomPassages(ship,'core',radius).at(ship.center('arcade-1')).exits[0];
+  assert.equal(ship.containingRoom(arcade.entry),'cryo-1');
   const canteen=new RoomPassages(ship,'core',radius).at(ship.center('canteen-1')).exits[0];
   assert.equal(ship.containingRoom(canteen.entry),'core');
   const storage=new RoomPassages(ship,'core',radius).at(ship.center('storage-1')).exits[0];
