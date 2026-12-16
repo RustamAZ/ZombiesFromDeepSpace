@@ -64,8 +64,8 @@ export class CryoStorageRoom implements RoomModule {
       mesh=>mesh.isPickable && mesh.checkCollisions && mesh.isEnabled() && !mesh.metadata?.voxelDebris);
     return hit?.pickedMesh===this.geometry.housing;
   }
-  repairHint(ray:Ray) {
-    if (this.canRepair(ray,cfg.reach)) return 'Ремонт молотком · '+cfg.generator.repairPrice+' мон.';
+  repairPrice(ray:Ray,reach:number=cfg.reach) {
+    if(this.canRepair(ray,reach))return cfg.generator.repairPrice;
   }
   repair(ray:Ray,reach:number) {
     return this.canRepair(ray,reach) && this.generator.repair(this.ctx.spend);

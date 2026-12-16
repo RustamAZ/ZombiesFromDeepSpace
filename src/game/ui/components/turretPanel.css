@@ -1,0 +1,55 @@
+.gc-turrets {
+  --slot:2.36em;
+  display:flex;
+  flex-direction:column;
+  width:12.5em;
+  font-size:14.4px;
+}
+.gc-turret-list {
+  overflow-y:auto;
+  padding:0 .72em;
+  scrollbar-width:thin;
+  scrollbar-color:#678ea6 transparent;
+  touch-action:pan-y;
+  overscroll-behavior:contain;
+}
+.gc-turret-track {
+  display:none; position:absolute; inset:0 0 0 auto; width:4px;
+  background:#061b30bd; border-radius:4px; pointer-events:none;
+  box-shadow:0 0 0 1px #95d7ef36;
+}
+.gc-turret-track>div {
+  background:linear-gradient(#a0ffff,#41c5ea); border-radius:inherit;
+  box-shadow:0 0 5px #46e8ff80;
+}
+.gc-turret-list section { padding:.64em 0 }
+.gc-turret-list section:first-child { padding-top:.22em }
+.gc-turret-list section:last-child { padding-bottom:0 }
+.gc-turret-list section+section { border-top:1px solid #8daccc50 }
+.gc-turrets b {
+  display:block;
+  text-align:center;
+  margin-bottom:.45em;
+  color:#b4d7ed;
+  text-shadow:0 2px #060e24,0 0 4px #060e24;
+  font-size:.96em;
+  font-variant-numeric:tabular-nums;
+}
+.gc-turret-slots { display:grid; grid-template-columns:repeat(4,minmax(0,var(--slot))); gap:.45em; justify-content:center }
+.gc-turret-slots:has(>span:nth-child(5)) { grid-template-columns:repeat(3,var(--slot)) }
+.gc-turret-slots:has(>span:last-child:nth-child(2)) { grid-template-columns:repeat(2,var(--slot)) }
+.gc-turret-slots span {
+  aspect-ratio:1;
+  min-width:0;
+  border-radius:50%;
+  border:max(2px,.18em) solid currentColor;
+  background:#0a10284d;
+  color:#52f6bc;
+  box-shadow:0 0 .45em color-mix(in srgb,currentColor 22%,transparent),inset 0 0 .45em color-mix(in srgb,currentColor 16%,transparent);
+  padding:.2em;
+}
+.gc-turret-slots .game-icon { filter:none }
+.gc-turret-slots [data-state=low] { color:#ffcb3d }
+.gc-turret-slots :is([data-state=empty],[data-state=lost]) { color:#ff416f }
+.gc-turret-slots :is([data-state=locked],[data-state=vacant]) { color:#9fa8b2; box-shadow:none }
+.gc-turret-slots [data-state=lost] { background:#741732; opacity:.72 }

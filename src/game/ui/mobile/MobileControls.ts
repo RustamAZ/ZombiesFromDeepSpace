@@ -1,99 +1,96 @@
-import { texts } from '../texts';
-import { mobileControlsConfig } from './config';
-import type { EquipmentSlotId } from '../../entities/weapons/WeaponSlot';
+import type { InteractionActions } from '../../systems/interaction/InteractionActions';
+import type { InputCommand } from '../../systems/input/GameInput';
+import { hudTexts } from '../../data/localization/hudTexts';
+import { languageSettings } from '../../data/settings/LanguageSettings';
+import { thumbstick } from './Thumbstick';
+import { actionButton,type ActionId } from './ActionButton';
 
-export interface MobileEquipmentSlot {
-  readonly id: EquipmentSlotId;
-  readonly order: number;
-  readonly label: string;
+export interface MobileActions {
+  action:InteractionActions;
+  coins:number;
+  available:number;
+  mounted:boolean;
+  repairPrice?:number;
 }
 
+interface Handlers {
+  move(x:number,y:number):void;
+  look(dx:number,dy:number):void;
+  fire(pressed:boolean):void;
+  command(id:InputCommand):void;
+}
+
+const interactions:Record<NonNullable<InteractionActions['e']>,ActionId>={
+  open:'openDoor',close:'close',cleanup:'collect',take:'take',launch:'launch',unload:'unload',
+  buy:'buy',buyWall:'buy',buyAmmo:'buy',takeWall:'take',takeAmmo:'take',drink:'buy',
+  harvest:'harvest',replant:'fix',ingredient:'add',station:'use'
+};
+
 export class MobileControls {
-  readonly root=document.createElement('div');
-  readonly joystick=document.createElement('div');
-  readonly stick=document.createElement('div');
-  readonly fire=document.createElement('button');
-  readonly interact=document.createElement('button');
-  readonly purchase=document.createElement('button');
-  readonly alternate=document.createElement('button');
+  private readonly events=new AbortController();
+  private readonly move:ReturnType<typeof thumbstick>;
+  private readonly fire:ReturnType<typeof thumbstick>;
   private readonly actions=document.createElement('div');
-  readonly equipmentButtons=new Map<EquipmentSlotId,HTMLButtonElement>();
-  private readonly equipment=document.createElement('div');
-  readonly pause=document.createElement('button');
-  constructor() {
-    this.root.className='mobile-controls';
-    this.root.style.setProperty('--mobile-joystick-size',`${mobileControlsConfig.joystickSizePixels}px`);
-    this.joystick.className='mobile-joystick'; this.joystick.hidden=true;
-    this.stick.className='mobile-joystick__stick'; this.joystick.append(this.stick);
-    this.fire.className='mobile-control mobile-control--fire';
-    this.fire.type='button'; this.fire.textContent='●'; this.fire.setAttribute('aria-label',texts.useItem);
-    this.interact.className='mobile-control mobile-control--interact'; this.interact.type='button';
-    this.purchase.className='mobile-control mobile-control--purchase'; this.purchase.type='button';
-    this.alternate.className='mobile-control mobile-control--alternate'; this.alternate.type='button';
-    this.pause.className='mobile-control mobile-control--pause'; this.pause.type='button';
-    this.pause.textContent='Ⅱ'; this.pause.setAttribute('aria-label',texts.settings);
-    this.interact.hidden=this.purchase.hidden=this.alternate.hidden=true;
-    this.actions.className='mobile-action-stack';
-    this.actions.append(this.interact,this.purchase,this.alternate);
-    this.equipment.className='mobile-equipment';
-    this.root.append(this.joystick,this.fire,this.actions,this.equipment,this.pause);
-    document.querySelector('#workshop')!.append(this.root);
-  }
-  setJoystick(x:number,y:number,dx=0,dy=0):void {
-    this.joystick.hidden=false;
-    this.joystick.style.left=`${x}px`; this.joystick.style.top=`${y}px`;
-    this.stick.style.transform=`translate(${dx}px,${dy}px)`;
-  }
-  hideJoystick():void { this.joystick.hidden=true; this.stick.style.transform='translate(0,0)'; }
-  setFireDragging(dragging:boolean):void { this.fire.classList.toggle('is-dragging',dragging); }
-  setFireOffset(x:number,y:number):void {
-    this.fire.style.setProperty('--mobile-fire-x',`${x}px`);
-    this.fire.style.setProperty('--mobile-fire-y',`${y}px`);
-  }
-  resetFirePosition():void {
-    this.setFireDragging(false);
-    this.fire.style.removeProperty('--mobile-fire-x');
-    this.fire.style.removeProperty('--mobile-fire-y');
-  }
-  setActions(interact?:string,purchase?:string,alternate?:string,interactDisabled=false):void {
-    this.interact.hidden=!interact; this.purchase.hidden=!purchase;
-    this.interact.disabled=interactDisabled;
-    if (interact) this.interact.textContent=interact;
-    if (purchase) this.purchase.textContent=purchase;
-    this.alternate.hidden=!alternate;
-    if (alternate) this.alternate.textContent=alternate;
-  }
-  setEquipmentSlots(slots: readonly MobileEquipmentSlot[]): void {
-    this.equipmentButtons.clear();
-    const buttons=slots.map(slot=>{
-      const button=document.createElement('button');
-      button.type='button'; button.className='mobile-equipment__slot';
-      button.dataset.slotId=slot.id;
-      const number=document.createElement('strong'); number.textContent=String(slot.order);
-      const label=document.createElement('span'); label.textContent=slot.label;
-      button.append(number,label); this.equipmentButtons.set(slot.id,button);
-      return button;
+  private t=hudTexts.ru;
+  private signature='';
+  private mounted=false;
+
+  constructor(private readonly root:HTMLElement,private readonly handlers:Handlers){
+    this.move=thumbstick('moveStick',this.events.signal,{
+      move:(x,y)=>handlers.move(x,y),end:()=>handlers.move(0,0)
     });
-    this.equipment.replaceChildren(...buttons);
+    this.fire=thumbstick('fireStick',this.events.signal,{
+      start:()=>handlers.fire(true),end:()=>handlers.fire(false),
+      move:(_x,_y,dx,dy)=>handlers.look(dx,dy)
+    });
+    this.actions.className='ut-context';
+    this.actions.dataset.label='actions';
+    this.actions.setAttribute('role','group');
+    root.prepend(this.fire.surface);
+    root.append(this.move.surface,this.actions);
+    const unsubscribe=languageSettings.subscribe(code=>{this.t=hudTexts[code];this.signature='';});
+    this.events.signal.addEventListener('abort',unsubscribe);
+    this.setVisible(false);
   }
-  setSelectedEquipment(id: EquipmentSlotId): void {
-    for (const [slotId,button] of this.equipmentButtons) {
-      const selected=slotId===id;
-      button.classList.toggle('is-selected',selected);
-      button.setAttribute('aria-pressed',String(selected));
+
+  setActions({action:a,coins,available,mounted,repairPrice}:MobileActions){
+    if(this.mounted!==mounted){
+      this.reset();
+      this.mounted=mounted;
     }
+    const signature=[a.e,a.shopBlock,!!a.notice,a.buyCost,a.q,a.cost,a.r,a.upgradeCost,coins,available,mounted,repairPrice].join('|');
+    if(signature===this.signature)return;
+    this.signature=signature;
+    this.actions.replaceChildren();
+    const add=(id:ActionId,command:InputCommand,cost?:number,budget=available)=>{
+      const button=actionButton(id,this.t,cost);
+      button.dataset.command=command;
+      button.disabled=cost!==undefined && cost>budget;
+      button.onpointerdown=event=>{
+        if(event.button!==0 || button.disabled)return;
+        event.preventDefault();
+        this.handlers.command(command);
+      };
+      this.actions.append(button);
+    };
+    if(mounted){add('exit','interact');return;}
+    if(a.e && !a.shopBlock && !a.notice)add(interactions[a.e],'interact',a.buyCost);
+    if(repairPrice!==undefined)add('fix','repair',repairPrice||undefined);
+    if(a.q)add(a.q==='ammo'?'refill':'install','purchase',a.cost,coins);
+    if(a.r)add(a.r==='drop'?'drop':'upgrade','alternate',a.upgradeCost);
   }
-  setItemStatus(id:EquipmentSlotId,count:number,label:string):void {
-    const button=this.equipmentButtons.get(id);
-    if (!button || button.dataset.status===label && button.disabled===(count===0)) return;
-    button.dataset.status=label;
-    button.disabled=count===0;
-    button.querySelector('span')!.textContent=label;
+
+  setTouchMode(touch:boolean){this.root.classList.toggle('touch',touch);}
+
+  setVisible(visible:boolean){
+    this.move.surface.hidden=this.fire.surface.hidden=this.actions.hidden=!visible;
+    if(!visible){this.signature='';this.actions.replaceChildren();}
   }
-  setVacuumAvailable(available:boolean):void {
-    const button=this.equipmentButtons.get('cleanup');
-    if(button) button.disabled=!available;
+  reset(){this.move.reset();this.fire.reset();}
+  dispose(){
+    this.events.abort();
+    this.move.surface.remove();
+    this.fire.surface.remove();
+    this.actions.remove();
   }
-  setVisible(visible:boolean):void { this.root.hidden=!visible; if (!visible) this.resetFirePosition(); }
-  dispose():void { this.root.remove(); }
 }

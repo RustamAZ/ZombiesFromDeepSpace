@@ -50,18 +50,20 @@ export async function runScenario(gameModule) {
   assert(shots.length === aimedShots, 'Kept firing after the crosshair moved off the target');
   door.open();
   input.setMode('desktop');
+  assert(!document.querySelector('.ut-fire-zone').getClientRects().length &&
+    !document.querySelector('.ut-context').getClientRects().length,'Touch controls visible in desktop mode');
   faceTarget();
   advance(18);
   assert(shots.length === aimedShots, 'Desktop fired without player input');
   input.setMode('mobile');
-  touch('.mobile-equipment__slot[data-slot-id="maintenance"]');
+  document.querySelector('[data-slot-id="maintenance"]').click();
   advance(18);
   assert(player.equipment.selectedId === 'maintenance' && shots.length === aimedShots, 'Fired with the hammer selected');
   door.open();
-  touch('.mobile-equipment__slot[data-slot-id="primary"]');
+  document.querySelector('[data-slot-id="primary"]').click();
   advance(24);
   assert(shots.length > aimedShots, 'Did not resume after switching back to the blaster');
-  touch('.mobile-control--pause');
+  document.querySelector('[data-icon="gear"]').click();
   const beforePause = shots.length;
   advance(18);
   assert(game.settings.isOpen && shots.length === beforePause, 'Fired while paused');
@@ -71,10 +73,10 @@ export async function runScenario(gameModule) {
   assert(zombie.state === 'dead' && shots.length === beforePause, 'Fired at a dead zombie');
   door.close();
   door.update(door.config.slideDurationSeconds+.01,()=>false);
-  const fireButton = document.querySelector('.mobile-control--fire');
+  const fireButton = document.querySelector('.ut-fire-zone');
   // Synthetic touch events have no OS pointer to capture. Keep the real button handlers.
   fireButton.setPointerCapture = () => {};
-  touch('.mobile-control--fire');
+  touch('.ut-fire-zone');
   advance(1);
   fireButton.dispatchEvent(new PointerEvent('pointerup',{pointerType:'touch',bubbles:true}));
   advance(18);
@@ -85,7 +87,25 @@ export async function runScenario(gameModule) {
   assert(!walker.position.equals(start), 'Zombie did not move from its spawn in the room');
   assert(shots.length > beforeWalker, 'Aiming at the moving zombie did not trigger the blaster');
   assert(walker.health < walker.config.maxHealth, 'Projectile missed the moving zombie');
+  // Move within hammer reach and verify both context commands use the live door.
+  walker.takeDamage(walker.health);
+  const close=center.subtract(forward.scale(1.35));
+  close.y+=player.body.position.y-player.feet.y;
+  player.controller.setPosition(close);
+  player.body.position.copyFrom(close);
+  player.camera.rotation.set(.08,door.yaw,0);
+  advance(4);
+  assert(document.querySelector('[data-command="repair"]'),'No repair action at the damaged door');
+  assert(document.querySelector('[data-command="interact"]')?.offsetWidth,'Expected open action next to repair');
+  touch('[data-command="repair"]');
+  advance(22);
+  const repaired=workshop.placedDoors[0];
+  assert(repaired!==door && !repaired.isDamaged,'Repair did not restore the door');
+  assert(!document.querySelector('[data-command="repair"]'),'Repair button remained visible');
+  touch('[data-command="interact"]');
+  advance(2);
+  assert(repaired.state==='opening' || repaired.state==='open','Door did not open');
   return {metrics:{},load:{aimedShots},checks:{closedDoor:true,openDoor:true,lookAway:true,
-    desktop:true,switchWeapon:true,pause:true,deadEnemy:true,manualTouchFire:true,movingEnemy:true},
+    desktop:true,switchWeapon:true,pause:true,deadEnemy:true,manualTouchFire:true,movingEnemy:true,repair:true,open:true},
     environment:{browser:navigator.userAgent,width:engine.getRenderWidth(),height:engine.getRenderHeight()}};
 }

@@ -4,6 +4,7 @@ import {arcadeConfig,type Plush} from './config';
 import type {ArcadeVisual} from './ArcadeVisual';
 import type {ArcadeHud} from './ArcadeHud';
 import {PrizePile} from './PrizePile';
+import {ClawConsole} from './ClawConsole';
 
 const cfg=arcadeConfig.claw;
 const ease=(t:number)=>t*t*(3-2*t);
@@ -12,37 +13,43 @@ type Stage='aim'|'lower'|'lift'|'return'|'release';
 export class ClawMachine{
   private readonly pile;
   private readonly fingers;
+  private readonly panel;
   private stage:Stage='aim';
   private time=0;
-  private x=.21;
+  private x=0;
   private z=0;
   private bottom=0;
+  private target:ReturnType<PrizePile['top']>;
   private caught:ReturnType<PrizePile['grab']>;
   private noFunds=0;
   private used=false;
   get spent(){return this.used;}
   get moving(){return this.stage!=='aim';}
   constructor(private ctx:RoomMount,private view:ArcadeVisual,private hud:ArcadeHud){
+    this.panel=new ClawConsole(view,ctx.camera,hud);
     this.pile=new PrizePile(view,ctx.visibility);
     this.fingers=[1,2,3].map(i=>view.node('Finger_'+i));
     for(const n of this.fingers)n.rotationQuaternion=null;
     this.pose(this.x,this.z,.38,0);
   }
   completeWave(){this.used=false;}
+  enter(){
+    this.noFunds=0;
+    this.time=0;
+    this.panel.enter(this.pile);
+    this.hud.grab('');
+  }
+  leave(){this.panel.reset();}
   aim(dt:number,input:Parameters<RoomControl['control']>[1]){
-    if(this.moving)return;
+    if(!this.panel.approach(dt) || this.moving)return;
     const {x,z,primary,confirm}=input;
-    const d=dt*cfg.travelMetersPerSecond;
+    this.panel.tilt(dt,x,z);
+    const d=primary || confirm ? 0 : dt*cfg.travelMetersPerSecond;
     this.x=Scalar.Clamp(this.x+x*d,cfg.left,cfg.right);
     this.z=Scalar.Clamp(this.z-z*d,cfg.back,cfg.front);
     this.pose(this.x,this.z,.38,0);
-    this.time-=dt;
-    if(this.time<=0){
-      this.pile.project((i,p)=>this.hud.markToy(i,p));
-      this.time=.12;
-    }
     this.noFunds=Math.max(0,this.noFunds-dt);
-    this.hud.grab(x,z,false,this.noFunds?'Не хватает монет':'Наведи клешню на игрушку',this.x,this.z);
+    this.hud.grab(this.noFunds?'Не хватает монет':'Помести точку целиком в жёлтое кольцо');
     if(!primary && !confirm)return;
     if(this.used || !this.ctx.spend(cfg.price)){
       this.noFunds=1.3;
@@ -50,8 +57,9 @@ export class ClawMachine{
     }
     this.ctx.sound('purchase');
     this.used=true;
-    const t=this.pile.top(this.x,this.z);
-    const y=t?this.pile.local(t).y:cfg.floor+.14;
+    // Lock the result on press so physics during descent cannot turn a miss into a win.
+    this.target=this.pile.top(this.x,this.z);
+    const y=this.target?this.pile.local(this.target).y:cfg.floor+.14;
     this.bottom=Scalar.Clamp(3.16-y-.37,.44,1.37);
     this.change('lower');
   }
@@ -65,16 +73,20 @@ export class ClawMachine{
     if(this.caught)this.caught.mesh.position.copyFrom(this.view.at('Star_Catcher',x,3.16-length-.59,z));
   }
   update(dt:number,finish:(kind?:Plush)=>void){
+    this.panel.map.update(dt,this.pile);
     if(!this.moving)return;
     this.time+=dt;
+    this.panel.tilt(dt,0,0);
     const progress=(seconds:number)=>Math.min(1,this.time/seconds);
     const {x,z}=this;
     if(this.stage==='lower'){
       const t=progress(cfg.descendSeconds);
-      this.hud.grab(0,0,true,'Захват');
+      this.panel.press(this.time);
+      this.hud.grab('Захват');
       this.pose(x,z,.38+(this.bottom-.38)*ease(Math.min(t/.76,1)),Math.max(0,(t-.76)/.24));
       if(t===1){
-        this.caught=this.pile.grab(x,z);
+        this.caught=this.pile.grab(x,z,this.target);
+        this.target=undefined;
         this.change('lift');
       }
     }else if(this.stage==='lift'){
@@ -98,7 +110,7 @@ export class ClawMachine{
     }else{
       const t=progress(cfg.dropSeconds);
       const kind=this.caught?.kind;
-      this.hud.grab(0,0,false,kind?'Приз твой!':'Мимо!');
+      this.hud.grab(kind?'Приз твой!':'Мимо!');
       this.pose(kind?cfg.chuteX:x,kind?cfg.chuteZ:z,.38,Math.max(0,1-t*6));
       if(this.caught){
         const u=Math.min(1,t/.76);

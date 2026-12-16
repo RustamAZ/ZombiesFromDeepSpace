@@ -177,7 +177,7 @@ export async function runScenario(gameModule) {
   for (const selector of ['.frame-profiler', '.turret-visibility-hud', '.zombie-experiment-hud']) {
     expect(document.querySelector(selector)?.getClientRects().length === 0, 'Expected hidden diagnostics: ' + selector);
   }
-  expect(document.querySelector('.run-hud__center')?.getBoundingClientRect().width > 0, 'Wave HUD is hidden');
+  expect(document.querySelector('.ut-wave')?.getBoundingClientRect().width > 0, 'Wave HUD is hidden');
   const startingTurrets = workshop.placedTurrets.length;
   expect(game.level.id === 'thirdLevel' && startingTurrets === game.level.turrets.length, 'Unexpected starting turrets');
   const turretRooms = workshop.placedTurrets.map(turret => workshop.layout.containingRoom(turret.position));
@@ -197,8 +197,9 @@ export async function runScenario(gameModule) {
       .filter(item => /Chromium|Edge|Chrome/.test(item.brand)) : navigator.userAgent,
     renderer: engine.getGlInfo().renderer, width: engine.getRenderWidth(), height: engine.getRenderHeight()
   };
-  document.querySelector('.desktop-settings-button').click();
-  document.querySelector('.settings-panel button:last-child').click();
+  document.querySelector('[data-icon=gear]').click();
+  document.querySelector('[data-menu]').click();
+  document.querySelector('[data-exit]').click();
   expect(!document.querySelector('#main-menu').hidden && !document.querySelector('.run-hud'), 'Session did not return to menu');
   return { ...sample, environment, checks: {
     thirdLevelTurrets: startingTurrets,

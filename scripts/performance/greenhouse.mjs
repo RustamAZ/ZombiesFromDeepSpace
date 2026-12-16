@@ -14,6 +14,7 @@ export async function runScenario(gameModule) {
   button.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));
   button.click();
   const game=await ready;
+  while(!game.engine.activeRenderLoops.length) await new Promise(requestAnimationFrame);
   const w=game.workshop, room=w.rooms.modules.get('greenhouse-1'), grid=w.doors.grid;
   const v=(x,y,z)=>new game.player.feet.constructor(x,y,z);
   const p=(x,z)=>v(x,-2,z);
@@ -37,13 +38,10 @@ export async function runScenario(gameModule) {
   for(const bed of beds) expect(grid.passable(bed.approachPoint(),bed.approachPoint()),'Blocked bed '+bed.feet);
   expect(!use(forming.approachPoint(),forming.eyes),'Premature harvest');
   expect(use(from,ripe.eyes) && !use(from,ripe.eyes) && item.count===1 && ripe.stage==='sprout','Harvest');
-  game.input.setMode('mobile');
-  game.input.setPlaying(true);
   const slot=document.querySelector('[data-slot-id="throwable"]');
   expect(slot.disabled,'Empty inventory slot');
-  game.updateItemStatus();
-  slot.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));
-  game.consumeEquipmentSelection();
+  game.equipmentHud.update(game.player.equipment,game.workshop.canMaintain);
+  slot.click();
   const equipment=game.player.equipment;
   for(let i=0;i<3;i++) equipment.updateViews(.3,16/9,true);
   expect(game.player.equipment.selectedId==='throwable','Slot four');
@@ -133,7 +131,8 @@ export async function runScenario(gameModule) {
   player.controller.setPosition(player.body.position);
   player.camera.rotation.set(.08,Math.PI*1.25,0);
   tick();
-  document.querySelector('.mobile-control--interact').dispatchEvent(
+  tick(); // Refresh the context buttons after teleporting the camera.
+  document.querySelector('[data-command="interact"]').dispatchEvent(
     new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));
   tick();
   expect(!buy() && w.runProfile.coins===coins-15,'Mobile purchase and dispensing lock');

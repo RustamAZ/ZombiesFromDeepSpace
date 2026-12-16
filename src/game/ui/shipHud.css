@@ -1,0 +1,174 @@
+/* B • Reactor panels. Use the same layout, hit areas and game state as the classic HUD. */
+.ship-art { display:none }
+.game-hud[data-style=ship] {
+  --panel:#203442;
+  --recess:#122430;
+  --steel:#587481;
+  --ceramic:#ffead2;
+  --amber:#ffaf37;
+  --aqua:#63f7ff;
+  --cut:7px;
+  --item-gap:5px;
+  --item-size:70px;
+  color:#fff9ed;
+
+  /* Resolve each cut on the element itself so small touch icons keep their corners. */
+  :is(.gc-meter,.gc-meter>span,.gc-meter>div,.ut-wallet,.ut-wave>span,.gc-assistant,.ut-inventory button,
+      .gc-button,.gc-icon-button,.gc-effects button,.gc-turret-slots span,.ut-target),
+  .gc-assistant::before,.ut-inventory button::before {
+    clip-path:polygon(var(--cut) 0,calc(100% - var(--cut)) 0,100% var(--cut),100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,var(--cut) 100%,0 calc(100% - var(--cut)),0 var(--cut));
+  }
+  .classic-art { display:none }
+  .ship-art { display:inline }
+  :is(.gc-meter,.gc-assistant,.ut-inventory button,.gc-button,.gc-icon-button) {
+    border:none; border-radius:0; box-shadow:none;
+  }
+  :is(.gc-assistant,.ut-inventory button,.gc-button,.gc-icon-button):focus-visible {
+    box-shadow:inset 0 0 0 4px white;
+  }
+
+  /* Keep the numbers clear of the moving edge of the segmented gauges. */
+  .gc-meter {
+    --cut:9px;
+    background:linear-gradient(#fff6e5 0 7%,var(--ceramic) 7% 84%,#bf9e8d 84% 91%,#243845 91%);
+    padding:.21em .27em .39em 2.45em;
+  }
+  .gc-meter.gc-heart:not(.critical) { --bright:#97ffd5; --fill:#35e8ac; --shadow:#1fa38c }
+  .gc-meter.gc-core:not(.critical) { --bright:#a6ffff; --fill:#40deef; --shadow:#229ab4 }
+  .gc-meter>span {
+    --cut:5px; left:.22em; top:.22em; width:2.08em; height:1.75em; padding:.13em;
+    filter:none; transform:none; background:#344856;
+  }
+  .gc-meter>div {
+    --cut:5px; background:var(--recess); box-shadow:none;
+    border-radius:0; height:1.75em; padding:.33em 4.77em .33em .35em;
+  }
+  .gc-meter>div::before {
+    content:""; position:absolute; inset:.33em 4.77em .33em .35em; background:#395361;
+  }
+  .gc-meter i {
+    position:relative; border-radius:0; box-shadow:none;
+    background:linear-gradient(var(--bright) 0 16%,var(--fill) 16% 78%,var(--shadow) 78%);
+  }
+  .gc-meter>div::after {
+    content:""; position:absolute; inset:.33em 4.77em .33em .35em;
+    background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),var(--recess) calc(10% - 2px) 10%);
+  }
+  .gc-meter strong {
+    inset:0 0 0 auto; width:5.4em; font-size:.86em; font-weight:850;
+    text-shadow:none; letter-spacing:-.02em;
+  }
+  .gc-meter.critical strong { color:#ff8560 }
+  .ut-wallet { margin:.3em 0; gap:0; width:max-content; background:#142938ee }
+  .ut-wallet span,.ut-wave>span,.ut-wave-row strong,.ut-enemies {
+    background:none; box-shadow:none; text-shadow:none; border:none; border-radius:0;
+  }
+  .ut-wallet span { padding:.28em .84em }
+  .ut-wallet span+span { border-left:1px solid var(--steel) }
+  .ut-wallet .game-icon { width:1.35em; height:1.35em }
+  .ut-wallet span:first-child { color:#ffca59 }
+  .ut-wave-row {
+    --cut:9px;
+    display:flex; justify-content:center; align-items:center;
+    width:max-content; max-width:100%; margin-top:-1px; background:var(--panel);
+    clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,var(--cut) 100%,0 calc(100% - var(--cut)));
+    border-bottom:3px solid #289eaa;
+  }
+  .ut-wave-row strong { padding:.35em 1em .45em; font-size:.97em }
+  .ut-enemies { margin:0; padding:0 .9em; border-left:2px solid var(--steel); color:#ffca59 }
+  .ut-enemies .game-icon { width:1.4em; height:1.4em }
+  .ut-wave>span {
+    margin-top:.26em; font-weight:800;
+    background:#132634e8; padding:.35em .88em;
+  }
+  .ut-wave b { color:#ffbd41 }
+  .gc-icon-button,.gc-button {
+    background:linear-gradient(#536c79 0 6%,var(--panel) 6% 85%,#122532 85% 92%,#3fb9c2 92%);
+  }
+  .gc-icon-button[data-icon=exit] { background:linear-gradient(#536c79 0 6%,var(--panel) 6% 85%,#122532 85% 92%,#ff9126 92%) }
+  .ut-actions { gap:6px }
+  &>.gc-assistant {
+    --cut:10px;
+    top:calc(var(--pad) + 5.85em); isolation:isolate; padding:.8em 1.1em .8em .84em;
+    background:linear-gradient(90deg,#ff9e25 0 6px,#42717e 6px);
+  }
+  &>.gc-assistant::before {
+    content:""; position:absolute; inset:2px 2px 2px 6px;
+    z-index:-1; background:var(--panel);
+  }
+  .gc-assistant strong { font-size:.8em; letter-spacing:.08em; color:var(--aqua); text-transform:uppercase; text-shadow:none }
+  .gc-assistant span { text-shadow:none }
+  .gc-assistant .game-icon { filter:none }
+
+  /* The equipped item has an amber rim and a raised edge. */
+  .ut-inventory { bottom:var(--pad); filter:drop-shadow(0 3px 1px #0f18296b) }
+  .ut-inventory button {
+    --cut:10px; isolation:isolate; background:linear-gradient(#8aa6a9 0 4%,#466571 4% 91%,#142633 91%);
+  }
+  .ut-inventory button::before {
+    --cut:8px;
+    content:""; position:absolute; inset:3px 3px 6px;
+    background:linear-gradient(135deg,#324858 0 46%,#243542 46%); z-index:-1;
+  }
+  .ut-inventory button[aria-pressed=true] {
+    transform:translateY(-.3em); background:linear-gradient(#fff1bb 0 5%,var(--amber) 5% 91%,#a45123 91%);
+  }
+  .ut-inventory button[aria-pressed=true]::before { background:linear-gradient(135deg,#485160 0 46%,#323c4a 46%) }
+  .ut-inventory button[aria-pressed=true]::after {
+    content:""; position:absolute; inset:auto 30% 3% 30%; height:5%;
+    background:#ffe9a5; transform:skewX(-30deg);
+  }
+  .ut-inventory .game-icon { inset:8% 12% 16%; width:76%; height:76%; stroke-width:1.75 }
+  .ut-inventory kbd,.ut-inventory b { bottom:10%; border:none; border-radius:0; min-width:1.25em; height:1.25em }
+  .ut-inventory kbd { color:#e4f2ee; background:#121f2c; clip-path:polygon(0 0,76% 0,100% 24%,100% 100%,24% 100%,0 76%) }
+  .ut-inventory b { right:8%; padding-inline:.18em; border-radius:3px; background:#122430d9 }
+  .ut-inventory button[aria-pressed=true] kbd { color:#312719; background:#ffbd3c }
+  .ut-inventory .item-info { top:6%; right:6%; border-radius:2px }
+  .gc-effects button {
+    --cut:5px; border:0; border-bottom:3px solid currentColor; border-radius:0;
+    background:var(--panel); box-shadow:none;
+  }
+  .gc-effects b { bottom:0; right:0; border:0; border-radius:3px }
+  &:not(.touch)>.gc-turrets { --slot:29px; width:150px; right:calc(var(--pad) - 8px) }
+  &:not(.touch) .gc-turret-list { padding-inline:8px }
+  &:not(.touch) .gc-turret-list section { padding-block:.45em }
+  &:not(.touch) .gc-turret-slots { gap:5px }
+  .gc-turret-slots span {
+    --cut:5px; border:0; border-radius:0; padding:.24em;
+    background:#172a38ed; box-shadow:inset 0 -3px currentColor;
+  }
+  .gc-turret-slots [data-state=lost] { background:#672337 }
+  .gc-turrets b {
+    padding:0 .72em; background:#142935ec; color:#fff9eb; text-shadow:none;
+    margin:0 auto .24em; width:max-content; clip-path:polygon(0 0,100% 0,calc(100% - 5px) 100%,5px 100%);
+  }
+  .ut-target { border-radius:0; background:#162b38ed; border:0; border-bottom:2px solid #5ec8cc }
+  .ut-target span { color:var(--aqua) }
+  .gc-turret-list section+section { border-color:#a1edf16b }
+  .ut-stick { background:#193441b8; color:#ffebd4; border-color:#d6e8dfb0; box-shadow:inset 0 0 0 4px #1a2e3a8c }
+  .ut-stick i { border-color:#9bffff; background:linear-gradient(#428998,#225060); box-shadow:0 3px #152b36 }
+  .ut-fire-zone .ut-stick i { border-color:var(--amber); background:#273844 }
+  .ut-stick.active { border-color:var(--aqua); color:var(--aqua) }
+  .ut-context i { border-radius:28%; box-shadow:0 2px #122430,0 0 0 2px #243a47 }
+  .gc-dialog {
+    background:var(--ceramic); border-radius:8px; border:3px solid #fff4e7;
+    box-shadow:0 5px #bf9e8d,0 9px #19344a,0 0 0 4px #0f2237;
+  }
+  .gc-dialog h2 { text-transform:uppercase; font-size:1.24em; letter-spacing:.04em }
+  .gc-dialog header::after { background:repeating-linear-gradient(90deg,#ff9728 0 .58em,transparent .58em .93em) }
+  .gc-body { background:var(--panel); border-radius:5px }
+  .ut-setting select { border-radius:4px; background:var(--recess) }
+  .gc-button.primary { background:linear-gradient(#ffda79 0 8%,var(--amber) 8% 88%,#d16b1a 88%) }
+  .gc-dialog [data-icon=close] { background:#b24535 }
+  &.touch {
+    --item-size:48px;
+    .gc-turret-slots span { --cut:3px; padding:.15em; box-shadow:inset 0 -2px currentColor }
+    .gc-effects button { border-width:2px }
+    .ut-wave-row strong { padding-inline:.62em }
+    .ut-enemies { padding-inline:.5em }
+    .ut-inventory button { --cut:7px }
+    .ut-inventory button::before { --cut:5px; inset:2px 2px 4px }
+    &>.gc-assistant { top:calc(var(--pad) + 6.35em); padding:.56em .7em }
+  }
+}

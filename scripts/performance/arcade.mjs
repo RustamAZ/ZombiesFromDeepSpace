@@ -32,6 +32,29 @@ export async function runScenario(gameModule) {
   check(w.placedDoors.length===11 && w.layout.boarding.roomId==='arcade-1','Dock');
   check(room.turretSlots.length===2 && room.turretSlots.every(p=>grid.passable(p,p)),'Pads');
   check(grid.path(at(0,10),at(0,-10)).points.at(-1)?.equals(at(0,-10)),'No path around pilot');
+  const decor=[...room.view.decorBlockers()];
+  check(decor.length===12,'Expected 8 plants and 4 stools');
+  const cleared=at(3.5475,9.064);
+  check(grid.passable(cleared,cleared),'Blocked aisle beside the boarding door');
+  const spawn=player.body.position.clone(),spawnYaw=player.camera.rotation.y;
+  for(const {name,position,radius} of decor){
+    const x=position.x-center.x,z=position.z-center.z;
+    check(!grid.passable(at(x,z),at(x,z)),name+' missing from navigation');
+    // Approach the stools and the plants by the central aisle with the real character capsule.
+    if(name.startsWith('Planter') && Math.abs(x)>4)continue;
+    const sign=Math.sign(z);
+    player.body.position.copyFrom(at(x,z-sign*2.6)).y+=.86;
+    player.controller.setPosition(player.body.position);
+    player.stopMovement();
+    player.camera.rotation.y=sign>0?0:Math.PI;
+    for(let i=0;i<45;i++)player.move(0,1,1/60);
+    const clearance=sign*(position.z-player.feet.z)-radius;
+    check(clearance>.28 && clearance<.5,name+' approach clearance '+clearance);
+  }
+  player.body.position.copyFrom(spawn);
+  player.controller.setPosition(spawn);
+  player.camera.rotation.y=spawnYaw;
+  player.stopMovement();
   const use=(from,p)=>w.interactions.tryInteract(from,aim(from,p));
   const command=(input={})=>room.control(1/60,{dx:0,dy:0,x:0,z:0,primary:false,confirm:false,exit:false,...input});
   const parent=player.camera.parent;
@@ -103,19 +126,61 @@ export async function runScenario(gameModule) {
   cam.rotation.copyFrom(oldRotation);
   check(!use(at(0,-5),room.seat),'Distant seat access');
   check(!use(at(0,-3),at(0,-6)),'Seat behind player');
-  const booth=()=>use(at(-6.48,1.7),room.booth);
+  const booth=()=>use(at(-5.55,1.67),room.booth);
   const coins=w.runProfile.coins;
+  const stick=room.view.node('Catcher_Stick'),buttonCap=room.view.node('Catcher_Button');
+  const map=scene.getMeshByName('Catcher_Map'),idle=room.view.node('Catcher_Pixels');
+  check(map?.parent===room.view.node('Catcher_Display') && !map.isEnabled() && idle.isEnabled(),'Idle display');
+  const buttonY=buttonCap.position.y;
+  cam.getViewMatrix(true);
+  const start=cam.globalPosition.clone();
   check(booth() && room.mode==='claw','Enter claw');
+  check(map.isEnabled() && !idle.isEnabled() && !document.querySelector('.arcade-map'),'Map on cabinet');
+  check(cam.position.equalsWithEpsilon(start) && !document.querySelector('.arcade-stick,.arcade-button'),'3D controls');
+  for(let i=0;i<12;i++)command();
+  check(cam.position.subtract(start).length()>.1 && cam.position.subtract(room.booth).length()>4,'Camera flight');
   command({exit:true});
+  check(cam.parent===parent && cam.fov===oldFov && cam.rotation.equalsWithEpsilon(oldRotation),'Cancel camera flight');
+  check(!map.isEnabled() && idle.isEnabled(),'Restore display on cancel');
   check(w.runProfile.coins===coins && booth(),'Cancel without charge');
+  for(let i=0;i<42;i++)command();
+  check(cam.position.subtract(room.booth).length()<3 && !cam.rotation.z,'Front view');
+  const width=engine.getRenderWidth(),height=engine.getRenderHeight();
+  const host=document.querySelector('#workshop');
+  for(const [w,h] of [[1280,720],[960,720],[1560,720],[width,height]]){
+    engine.setSize(w,h);
+    command();
+    const x=parseFloat(host.style.getPropertyValue('--claw-button-x'))/100;
+    const y=parseFloat(host.style.getPropertyValue('--claw-button-y'))/100;
+    check(x>.5 && x<.85 && y>.64 && y<.95,'Button position '+[w,h,x,y]);
+    const ray=scene.createPickingRay(x*w/engine.getHardwareScalingLevel(),y*h/engine.getHardwareScalingLevel(),null,cam);
+    check(ray.intersectsMesh(buttonCap).hit,'Touch misses button '+[w,h,x,y]);
+  }
+  for(let i=0;i<9;i++)command({x:1,z:1});
+  check(stick.rotation.z<-.2 && stick.rotation.x<-.2,'Lever did not tilt');
+  for(let i=0;i<25;i++)command();
+  check(stick.rotation.length()<.001,'Lever did not center');
   const pile=room.claw.pile;
   for(let i=0;i<100;i++)scene.getPhysicsEngine()._step(1/60);
   const positions=pile.toys.map(t=>pile.local(t));
-  check(positions.every(p=>p.y>1.25 && p.y<3.12 && Math.abs(p.x)<1.17),'Escaped prize '+positions);
+  check(positions.length===24 && positions.every(p=>p.y>1.25 && p.y<3.12 && Math.abs(p.x)<1.67),'Escaped prize '+positions);
+  const isolated=positions.findIndex(p=>positions.every(q=>p===q || Math.hypot(p.x-q.x,p.z-q.z)>.15));
+  check(isolated>=0,'No isolated prize to test the ring edge');
+  const dot=positions[isolated];
+  // The 142 mm dot fits inside the 198 mm ring with up to 56 mm of center offset.
+  for(const [dx,dz] of [[1,0],[0,-1],[.6,.8]]){
+    check(pile.top(dot.x+dx*.056,dot.z+dz*.056)===pile.toys[isolated],'Tangent dot should fit');
+    check(!pile.top(dot.x+dx*.0561,dot.z+dz*.0561),'Partly covered dot should miss');
+  }
   const target=positions.filter(p=>Math.abs(p.x)<.8 && p.z>-.39 && p.z<.46).sort((a,b)=>b.y-a.y)[0];
   for(let i=0;i<90;i++)command({x:Math.sign(target.x-room.claw.x),z:Math.sign(room.claw.z-target.z)});
   command({confirm:true});
-  for(let i=0;i<190;i++)room.update(1/60,false);
+  for(let i=0;i<6;i++)room.update(1/60,false);
+  check(buttonCap.position.y<buttonY-.06,'Button did not depress');
+  check(map.isEnabled() && !idle.isEnabled(),'Map during grab');
+  for(let i=6;i<190;i++)room.update(1/60,false);
+  check(buttonCap.position.y===buttonY && stick.rotation.length()===0,'Console reset');
+  check(!map.isEnabled() && idle.isEnabled(),'Restore display after grab');
   check(!room.mode && w.carry.item?.type==='prize' && coins-w.runProfile.coins===1,'Prize');
   const kind=w.carry.item.kind;
   const profile=()=>JSON.parse(localStorage.getItem('kubotseh-profile-v1')).trophies;
@@ -154,11 +219,13 @@ export async function runScenario(gameModule) {
   cabinet.dispose();
   w.runProfile.spendCoins(w.runProfile.coins);
   check(booth(),'Enter empty');
+  for(let i=0;i<42;i++)command();
   command({confirm:true});
   check(!room.claw.spent && !room.claw.moving,'No free grab');
   command({exit:true});
   w.runProfile.addCoins(1);
   check(booth(),'Enter before miss');
+  for(let i=0;i<42;i++)command();
   for(let i=0;i<90;i++)command({x:-1,z:-1});
   command({confirm:true});
   for(let i=0;i<190;i++)room.update(1/60,false);

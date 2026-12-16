@@ -1,0 +1,276 @@
+/* Layout units are scaled together to fit the 16:9 game frame. */
+.game-hud {
+  --pad:22px;
+  --item-size:79px;
+  --item-gap:10px;
+  --menu-size:40px;
+  position:absolute; inset:0 auto auto 0; width:1280px; aspect-ratio:16 / 9;
+  transform-origin:top left; transform:scale(var(--hud-scale,1));
+  color:#f8feff; font:750 15px/1.22 "Segoe UI",system-ui,sans-serif;
+  text-size-adjust:none; -webkit-text-size-adjust:none;
+}
+.ui-test { background:#17343d url('./reactor-preview.jpg') center / cover no-repeat }
+.ut-compare {
+  position:absolute; bottom:var(--pad); right:calc(var(--pad) + 122px); display:flex;
+  background:#102333; padding:3px; border-radius:8px;
+}
+.ut-compare button {
+  width:40px; height:40px; cursor:pointer; font:inherit;
+  color:#fff; border:0; border-radius:6px; background:none;
+}
+.ut-compare [aria-pressed=true] { background:#ffb33a; color:#152b3c }
+.touch .ut-compare { right:calc(var(--pad) + 103px) }
+.touch .ut-compare button { width:34px; height:34px }
+.game-hud :focus-visible { outline:3px solid #fff; outline-offset:4px }
+.ut-player,.ut-wave,.ut-actions { position:absolute; top:var(--pad) }
+.ut-player { left:var(--pad); width:22% }
+.ut-wallet,.ut-actions,.ut-inventory,.ut-tools { display:flex; align-items:center; gap:.68em }
+.ut-wallet { margin:.74em 0 0 .1em }
+.ut-wallet span,.ut-wave>span,.ut-tools {
+  display:flex; align-items:center; gap:.4em; border-radius:.6em;
+  background:#0b1c2edb; border:1px solid #4d7186; box-shadow:0 2px #07172988; text-shadow:0 2px #090f27;
+  padding:.28em .62em; white-space:nowrap; font-variant-numeric:tabular-nums;
+}
+.ut-wallet .game-icon { width:1.55em; height:1.55em; margin-left:-.32em }
+.ut-wallet span:first-child { color:#ffe387 }
+.ut-wave { left:50%; transform:translateX(-50%); width:23%; display:grid; justify-items:center; container:wave / inline-size }
+.ut-wave-row {
+  display:grid; width:100%; grid-template-columns:1fr auto 1fr;
+  white-space:nowrap; align-items:start;
+}
+.ut-wave-row strong {
+  grid-column:2;
+  padding:.4em 1.4em .5em; background:linear-gradient(#284d63,#122c43);
+  border:2px solid #6892a4; border-top:0; border-radius:0 0 .94em .94em;
+  text-shadow:0 2px #03142f; letter-spacing:.04em; font-weight:900; text-transform:uppercase;
+}
+.ut-enemies {
+  display:flex; align-items:center; justify-self:start; gap:.3em; margin-left:.4em;
+  padding:.2em .57em .26em .4em; border:2px solid #cf7892; border-top:0; border-radius:0 0 .85em .85em;
+  background:linear-gradient(#753553,#3b213c); color:#fff6e8;
+  font-variant-numeric:tabular-nums; font-weight:900; text-shadow:0 2px #1c1028;
+}
+.ut-enemies .game-icon { width:1.66em; height:1.66em }
+.ut-enemies [data-text] { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.ut-wave>span { margin-top:.4em; font-size:.86em }
+.ut-wave b { color:#ffce5e; font-weight:900 }
+.ut-actions { right:var(--pad); gap:.7em }
+.ut-actions .gc-icon-button { padding:calc(var(--menu-size) * .15) }
+.game-hud>.gc-assistant {
+  position:absolute;
+  left:var(--pad);
+  top:calc(var(--pad) + 6.7em);
+  width:24%;
+}
+.game-hud>.gc-effects {
+  position:absolute;
+  bottom:calc(var(--pad) + 4px);
+  left:var(--pad);
+  max-width:calc(50% - 2.5 * var(--item-size) - 2 * var(--item-gap) - var(--pad) - 12px);
+}
+.game-hud>.gc-turrets {
+  position:absolute; right:var(--pad);
+  --start:calc(var(--pad) + var(--menu-size) + 1.15em);
+  top:var(--start); max-height:calc(100% - var(--start) - var(--pad) - 60px);
+}
+.ut-inventory {
+  position:absolute; bottom:calc(var(--pad) + 6px); left:50%; transform:translateX(-50%);
+  gap:var(--item-gap);
+}
+.ut-inventory button {
+  position:relative; border:3px solid #7e9aaa; font:inherit; color:white; cursor:pointer;
+  width:var(--item-size); aspect-ratio:1; padding:0; border-radius:21%;
+  background:linear-gradient(150deg,#335675,#16283e 75%);
+  box-shadow:0 0 0 3px #081c2e,inset 0 3px 4px #0e23356b,0 5px #0c1a2e;
+  transition:transform .13s ease-out; touch-action:manipulation;
+}
+.ut-inventory .game-icon { position:absolute; inset:10%; width:80%; height:80% }
+.ut-inventory button[aria-pressed=true] {
+  transform:translateY(-.44em); border-color:#ffdc5d;
+  background:linear-gradient(#8d5734,#47313b);
+  box-shadow:0 0 0 3px #472839,0 4px #f8882b,0 0 22px #ffa72b70,inset 0 0 14px #ffa22380;
+}
+.ut-inventory button:enabled:hover { filter:brightness(1.2) }
+.ut-inventory kbd,.ut-inventory b {
+  position:absolute; z-index:1; bottom:6%; display:grid; place-items:center; min-width:1.4em; height:1.4em;
+  font:900 var(--number-size,14px)/1 "Segoe UI",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.ut-inventory kbd { left:7%; color:#e7f7ff; background:#152f47; border:2px solid #7e9aaa; border-radius:.4em }
+.ut-inventory button[aria-pressed=true] kbd { color:#4b2514; background:#ffcb3e; border-color:#ffec96 }
+.ut-inventory b { right:7%; text-shadow:0 2px #12233d,1px 0 #12233d,-1px 0 #12233d }
+.ut-tools { position:absolute; bottom:var(--pad); right:var(--pad); padding:0; gap:0 }
+.ut-tools button {
+  width:44px; height:44px; border:0; background:none; cursor:pointer;
+  color:#8eece9; font-size:22px; font-weight:800; touch-action:manipulation;
+}
+.ut-tools button:disabled { opacity:.35; cursor:default }
+.ut-tools button:enabled:hover { color:#ffdc87 }
+.ut-tools span { font-size:.82em }
+.ut-aim { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:6px; height:6px; border-radius:50%; background:#fff; box-shadow:0 0 0 2px #092537aa }
+.ut-setting { display:flex; align-items:center; justify-content:space-between; gap:.5em; min-height:36px }
+.ut-setting select { background:#10263b; color:#fff; border:2px solid #607f96; border-radius:.55em; font:inherit; padding:.45em; cursor:pointer }
+@container wave (max-width:19em) {
+  .ut-wave-row { grid-template-columns:auto auto; justify-content:center; font-size:min(1em,7.6cqw) }
+  .ut-wave-row strong { grid-column:1; padding-inline:.65em }
+  .ut-enemies { margin-left:.25em; padding-inline:.35em }
+}
+.ut-target,.ut-context { display:none; position:absolute; font-size:12px; text-align:center }
+.ut-target {
+  top:calc(50% + 15px); left:50%;
+  transform:translateX(-50%);
+  width:174px; grid-template-columns:32px 1fr 32px; align-items:center;
+  padding:1px; border:1px solid #6394af; border-radius:14px;
+  background:linear-gradient(#1b4059ed,#0d2136ed); box-shadow:0 3px #071729a8;
+}
+.ut-target strong,.ut-target span:not(:empty) { display:block }
+.ut-target span { color:#91ecfa; font-size:11px; margin-top:2px }
+.ut-target button,.ut-context button {
+  font:inherit; color:inherit; border:0; background:none; padding:0;
+  display:grid; justify-items:center; cursor:pointer; touch-action:manipulation; user-select:none;
+}
+.ut-target button { height:42px; place-items:center }
+.ut-target button::after {
+  content:""; width:8px; height:8px; border:solid #8cf5ff; border-width:3px 3px 0 0;
+  transform:rotate(45deg); border-radius:1px;
+}
+.ut-target button:first-child::after { transform:rotate(-135deg) }
+.ut-target button:active::after { border-color:#ffdc5d }
+.ut-context {
+  --diameter:40px;
+  right:calc(var(--stick-inset) + var(--stick-size) / 2);
+  bottom:calc(var(--stick-bottom) + var(--stick-size) / 2);
+  font-size:11px; pointer-events:none;
+}
+.ut-context button {
+  /* Place each icon on the arc, keeping its label horizontal. */
+  --angle:0deg;
+  position:absolute; top:calc(var(--diameter) / -2); left:-30px;
+  transform-origin:50% calc(var(--diameter) / 2);
+  transform:rotate(var(--angle)) translateX(calc(-1 * var(--stick-size))) rotate(calc(-1 * var(--angle)));
+  --rim:#82ffff; --light:#30c2e0; --dark:#166197;
+  width:60px; gap:6px; border-radius:14px; text-shadow:0 2px 2px #041327,0 0 4px #041327;
+  font-weight:850; pointer-events:auto;
+}
+.ut-context button:nth-child(2) { --angle:47deg }
+.ut-context button:nth-child(2) span { transform:translateX(-5px) }
+.ut-context [data-tone=orange] { --rim:#ffcc90; --light:#ff9b37; --dark:#bb381c }
+.ut-context [data-tone=gold] { --rim:#fff19b; --light:#ffcc38; --dark:#be680d }
+.ut-context i {
+  display:grid; place-items:center; position:relative; width:var(--diameter); aspect-ratio:1;
+  border:2px solid var(--rim); border-radius:50%;
+  background:linear-gradient(165deg,var(--light) 8%,var(--dark) 88%);
+  box-shadow:inset 0 3px #ffffff57,inset 0 -4px #0718324d,0 0 0 3px #0a1c30,0 5px #071729,0 0 13px color-mix(in srgb,var(--light) 48%,transparent);
+}
+.ut-context i>.game-icon { width:73%; height:73% }
+.ut-context b {
+  position:absolute; bottom:-4px; right:-7px; display:flex; gap:2px; align-items:center;
+  background:#182037; padding:1px 4px 1px 2px; font:900 10px/1 system-ui,sans-serif;
+  border:1px solid #ffc852; color:#ffe88c; border-radius:10px;
+}
+.ut-context b .game-icon { width:12px; height:12px }
+.ut-context button:active i { transform:translateY(3px) scale(.94) }
+.ut-fire-zone { display:none; position:absolute; inset:0 0 0 50%; touch-action:none; user-select:none }
+.ut-stick {
+  display:none; position:absolute; bottom:var(--stick-bottom);
+  width:var(--stick-size); aspect-ratio:1; border-radius:50%;
+  color:#9cefff; border:2px solid #8bcaddab;
+  background:radial-gradient(circle,#0c263e99 46%,#619ebe4d 47% 49%,#081d338c 50%);
+  box-shadow:inset 0 0 12px #80dbff35,0 2px 6px #04122477;
+  touch-action:none; user-select:none;
+}
+.ut-stick[data-label=moveStick] { left:var(--stick-inset) }
+.ut-fire-zone .ut-stick { right:var(--stick-inset); pointer-events:none }
+.ut-stick>svg { position:absolute; inset:0; pointer-events:none }
+.ut-stick i {
+  display:grid; place-items:center;
+  width:44%; aspect-ratio:1; border-radius:50%; border:2px solid currentColor;
+  background:linear-gradient(#548aa1,#27516c 54%,#16344e);
+  box-shadow:0 3px #0b1c32,0 0 8px #48dfff55,inset 0 2px #c5faff80;
+  transition:transform .12s ease-out;
+}
+.ut-stick.active { color:#57ffff; border-color:currentColor }
+.ut-stick.active i { transition:none }
+.ut-fire-zone .game-icon { width:82%; height:82% }
+.ut-fire-zone .ut-stick.active { color:#ffd572; box-shadow:inset 0 0 14px #ff9a4059,0 0 12px #ffb23370 }
+.game-hud.touch {
+  width:672px; --pad:12px; --item-gap:7px; --item-size:49px; --menu-size:36px; --number-size:10px;
+  --stick-size:98px;
+  --stick-bottom:calc(var(--pad) + 58px);
+  --stick-inset:calc(var(--pad) + 15px);
+  font-size:14px;
+  .ut-player,.ut-wave { width:30% }
+  .ut-inventory button { border-width:2px }
+  &>.gc-assistant { font-size:12px; width:30%; top:calc(var(--pad) + 96px); padding:.55em .68em }
+  .ut-actions { gap:8px }
+  .ut-wallet { font-size:12px; gap:.44em }
+  .ut-fire-zone { display:block }
+  .ut-target { display:grid }
+  .ut-context { display:block }
+  .ut-stick { display:grid; place-items:center }
+  .ut-tools button { width:38px; height:38px; font-size:19px }
+  &>.gc-effects {
+    --effect-size:24px;
+    gap:3px; font-size:13px;
+  }
+  .gc-effects b { font-size:9px }
+  &>.gc-turrets {
+    --slot:20px;
+    --available:calc(100% - var(--start) - var(--stick-bottom) - var(--stick-size) - 10px);
+    --row:calc(var(--slot) + 2em);
+    --extra:calc(var(--slot) + 4px);
+    right:4px;
+    width:calc(4 * var(--slot) + 24px);
+    font-size:11px;
+    max-height:var(--available);
+    /* Fit whole groups, including the extra line of slots in the reactor. */
+    max-height:calc(var(--extra) + round(down, var(--available) - var(--extra), var(--row)));
+  }
+  &>.gc-turrets:not(:has([data-state]:nth-child(5))) { --extra:0px }
+  .gc-turret-list { padding:0 4px; scrollbar-width:none; scroll-snap-type:y proximity }
+  .gc-turret-track:not([hidden]) { display:block }
+  .gc-turret-list:has(+.gc-turret-track:not([hidden])) { padding-inline:3px 9px }
+  .gc-turret-list section {
+    height:var(--row); display:grid; align-content:center; padding:0; scroll-snap-align:start;
+  }
+  .gc-turret-list section:has([data-state]:nth-child(5)) { height:calc(var(--row) + var(--extra)) }
+  .gc-turrets b { margin-bottom:.2em }
+  .gc-turret-slots { gap:4px }
+  .gc-turret-slots span { padding:.1em; border-width:2px }
+}
+@media (prefers-reduced-motion:reduce) { .ut-inventory button,.ut-stick i { transition:none } }
+
+.run-hud { z-index:3; pointer-events:none; user-select:none }
+.run-hud :is(dialog,button,.gc-turrets,.ut-fire-zone,.ut-stick[data-label=moveStick]) { pointer-events:auto }
+.run-hud [hidden] { display:none!important }
+.run-hud .ut-inventory button:disabled,.ut-context button:disabled { opacity:.55; cursor:default }
+.run-hud .ut-context button:disabled b { color:#ffa49b; border-color:currentColor }
+.run-hud .ut-context button:nth-child(3) { --angle:-43deg }
+.run-hud .ut-context button:nth-child(4) { --angle:22deg; transform:rotate(var(--angle)) translateX(-169px) rotate(-22deg) }
+.run-hud .ut-context span { max-width:76px; line-height:1.04 }
+.run-hud .ut-wave>span { white-space:normal; text-align:center }
+.run-hud .ut-wave-row strong { text-align:center }
+.run-hud .gc-assistant span { overflow-wrap:anywhere }
+.run-hud.touch .gc-assistant { max-height:96px; overflow:auto }
+.run-hud .held-kit-action {
+  position:absolute; left:50%; transform:translateX(-50%);
+  bottom:calc(var(--pad) + var(--item-size) + 26px);
+  background:#111820d9; color:white; padding:6px 12px; border-radius:4px;
+}
+.ut-inventory .item-info {
+  position:absolute; top:3%; right:3%; font-size:.8em; padding:2px 4px; border-radius:6px;
+  color:#baffbd; background:#0b2238eb; font-weight:900; line-height:1;
+}
+.run-hud .gc-turret-slots span { background-color:#0b192cbb }
+.run-hud .gc-turret-slots [data-state=lost] { background-color:#690c25 }
+.run-hud .gc-turrets b { color:#fff; text-shadow:0 1px 3px #000,0 -1px 2px #0f172a }
+.run-hud .ut-stick { background-color:#0b233cb3 }
+.arcade-playing .run-hud :is(.ut-player,.ut-inventory,.gc-assistant,.gc-effects,.gc-turrets) { display:none }
+.arcade-playing:not(.claw-playing) .run-hud .ut-stick[data-label=moveStick] { display:none }
+.claw-playing .run-hud .ut-wave { left:var(--pad); transform:none }
+.claw-playing .run-hud :is(.gc-core,.ut-wave-row,.ut-fire-zone .ut-stick) { display:none }
+.claw-playing .run-hud .ut-fire-zone {
+  inset:var(--claw-button-y,-100%) auto auto var(--claw-button-x,-100%);
+  width:16%; height:16%; transform:translate(-50%,-50%)
+}
+.claw-playing .run-hud .ut-context { bottom:46%; right:0 }

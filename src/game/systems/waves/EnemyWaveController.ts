@@ -52,6 +52,13 @@ export class EnemyWaveController {
   get totalWaves():number|undefined {
     return this.waves.length ? (this.finishAfterLastWave ? this.waves.length : undefined) : 0;
   }
+  get enemiesRemaining():number {
+    if (!this.waves.length || this.phaseValue==='complete') return 0;
+    if (this.canPurchase) return this.current.endless ? 0 : this.current.enemyCount;
+    let count=this.current.endless ? 0 : this.queued;
+    for(const enemy of this.tracked) if(enemy.state!=='dead') ++count;
+    return count;
+  }
   get status(): WaveStatus {
     return {
       phase: this.phaseValue,

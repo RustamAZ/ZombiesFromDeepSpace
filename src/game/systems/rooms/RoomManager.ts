@@ -78,10 +78,10 @@ export class RoomManager {
     for (const room of this.modules.values()) if (room.repair?.(ray,reach)) return true;
     return false;
   }
-  repairHint(ray:Ray) {
+  repairPrice(ray:Ray,reach?:number) {
     for (const room of this.modules.values()) {
-      const hint=room.repairHint?.(ray);
-      if (hint) return hint;
+      const price=room.repairPrice?.(ray,reach);
+      if(price!==undefined)return price;
     }
   }
   dispose() {

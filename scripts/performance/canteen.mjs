@@ -53,9 +53,10 @@ export async function runScenario(gameModule) {
   player.controller.setPosition(approach);
   player.camera.rotation.set(.36,0,0);
   tick();
+  tick(); // Refresh the context buttons after teleporting the camera.
   const press=selector=>document.querySelector(selector).dispatchEvent(
     new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));
-  press('.mobile-control--interact');
+  press('[data-command="interact"]');
   tick();
   check(player.equipment.selectedId==='consumable' && item.count===1,'Automatic selection');
   check(!take('Crown') && !take('Heel'),'Bun order');
@@ -73,6 +74,9 @@ export async function runScenario(gameModule) {
   tick();
   check(player.maxHealth===130 && player.health===100 && w.runProfile.coins===wallet-15 && !buy(),'Cola limit only '+player.maxHealth+' '+player.health);
   check(document.querySelector('[data-slot-id="consumable"]')?.textContent.includes('+50%'),'Mobile label');
+  check(document.querySelector('.gc-heart strong')?.textContent==='100 / 130','Cola HUD health limit');
+  check(document.querySelector('[data-effect="cola"] b')?.textContent==='3','Cola duration');
+  check(document.querySelector('.ut-wallet b')?.textContent===String(wallet-15),'Wallet after purchase');
   check(!take('Crown'),'Already holding burger');
   player.health=25;
   check(item.startPrimaryAction() && player.health===90 && !take('Crown'),'Heal & round limit');
@@ -87,6 +91,7 @@ export async function runScenario(gameModule) {
     check(item.startPrimaryAction() && player.health===player.maxHealth,'Heal cap');
   }
   check(player.maxHealth===100 && room.soda.available,'Three-wave expiry');
+  check(!document.querySelector('[data-effect="cola"]'),'Expired cola still visible');
   w.rooms.completeWave();
   check(take('Crown') && take('Tomato') && take('Sauce') && take('Heel'),'Mixed order');
   w.rooms.completeWave();
@@ -98,8 +103,8 @@ export async function runScenario(gameModule) {
   room.completeWave();
   room.update(1,false);
   check(take('Tomato') && take('Cheese') && take('Patty') && take('Heel'),'Continue after attack');
-  game.updateItemStatus();
-  press('[data-slot-id="consumable"]');
+  game.equipmentHud.update(game.player.equipment,game.workshop.canMaintain);
+  document.querySelector('[data-slot-id="consumable"]').click();
   tick();
   check(player.equipment.selectedId==='consumable','Touch slot 5');
   for(let i=0;i<240;i++) player.equipment.updateViews(1/60,1.5,true);

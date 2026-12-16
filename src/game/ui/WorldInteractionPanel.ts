@@ -111,6 +111,11 @@ export class WorldInteractionPanel {
   }
 
   private showActions(actions:readonly InteractionAction[]):void {
+    // Shops and deployable items also share this keyboard prompt.
+    if(document.body.classList.contains('touch-playing')){
+      this.root.setEnabled(false);
+      return;
+    }
     this.reverseFace.setEnabled(false);
     const signature=actions.map(action=>
       `${action.key}:${action.label}:${action.cost ?? ''}:${action.affordable ?? ''}`).join('|');

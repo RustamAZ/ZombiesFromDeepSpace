@@ -3,6 +3,8 @@ import { Matrix, Scene, Vector3, type Viewport } from '@babylonjs/core';
 import type { Workshop } from '../scenes/workshop/Workshop';
 import { WorldInteractionPanel, type InteractionAction } from './WorldInteractionPanel';
 import { texts } from './texts';
+import { languageSettings } from '../data/settings/LanguageSettings';
+import { hudTexts } from '../data/localization/hudTexts';
 
 const maxLabelDistance=16;
 const closeLabelDistance=2.5;
@@ -17,6 +19,8 @@ type Projection={
   roomId:string;
 };
 export class WorldLabelsOverlay {
+  private t=hudTexts.ru;
+  private readonly unsubscribe=languageSettings.subscribe(code=>{this.t=hudTexts[code];});
   private readonly ammoLabels:HTMLDivElement[];
   private readonly coreLabel:HTMLDivElement;
   private readonly doorPanels:WorldInteractionPanel[];
@@ -48,7 +52,11 @@ export class WorldLabelsOverlay {
     }
   }
 
-  update(playerPosition:Vector3,interaction:InteractionActions):void {
+  update(playerPosition:Vector3,interaction:InteractionActions,touch=false):void {
+    if(touch){
+      const {ePosition,eLabel,notice}=interaction;
+      interaction={notice:notice ?? (ePosition && eLabel?{position:ePosition,label:eLabel}:undefined)};
+    }
     while(this.ammoLabels.length<this.workshop.placedTurrets.length) {
       this.ammoLabels.push(this.createLabel('turret-ammo'));
       this.turretPanels.push(new WorldInteractionPanel(this.scene));
@@ -87,7 +95,7 @@ export class WorldLabelsOverlay {
         affordable:interaction.cost===undefined || this.workshop.runProfile.coins>=interaction.cost} : undefined;
 
     this.workshop.placedTurrets.forEach((turret,i)=>{
-      this.place(this.ammoLabels[i],`${texts.turretLevel(turret.level)} · ${turret.infiniteAmmo ? '∞' : turret.ammo+'/'+turret.maxAmmo}`,
+      this.place(this.ammoLabels[i],`${this.t.levelShort+' '+turret.level} · ${turret.infiniteAmmo ? '∞' : turret.ammo+'/'+turret.maxAmmo}`,
         turret.position.add(new Vector3(0,1.6,0)),projection);
       const action=!isSelected(interaction.qPosition,turret.position) &&
         !isSelected(interaction.rPosition,turret.position)
@@ -127,7 +135,7 @@ export class WorldLabelsOverlay {
       this.airlockDoorPanel?.showFacing(airlock.innerDoor.position,playerPosition,1.05,0.35,
         door && eAction ? [eAction] : []);
     }
-    this.place(this.coreLabel,this.workshop.core.isDestroyed ? undefined : texts.defendMe,
+    this.place(this.coreLabel,this.workshop.core.isDestroyed ? undefined : this.t.defendMe,
       this.workshop.core.visual.labelPosition,projection);
     const doorActions=canPurchase && (interaction.e==='open' || interaction.e==='close') && eAction ? [eAction] : [];
     const doorAnchor=interaction.e==='open' || interaction.e==='close' ? interaction.ePosition : undefined;
@@ -154,6 +162,7 @@ export class WorldLabelsOverlay {
   }
 
   dispose():void {
+    this.unsubscribe();
     for (const label of this.ammoLabels) label.remove();
     this.coreLabel.remove();
     for (const panel of [...this.doorPanels,...this.turretPanels,...this.cleanupPanels,

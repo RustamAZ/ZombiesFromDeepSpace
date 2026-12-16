@@ -66,8 +66,8 @@ export class AmmoStorageRoom implements RoomModule {
   repair(ray:Ray,reach:number) {
     return this.canRepair(ray,reach) && this.conveyor.repair(this.ctx.spend);
   }
-  repairHint(ray:Ray) {
-    if (this.canRepair(ray,cfg.reach)) return 'Ремонт молотком · '+cfg.conveyor.repairPrice+' мон.';
+  repairPrice(ray:Ray,reach:number=cfg.reach) {
+    if(this.canRepair(ray,reach))return cfg.conveyor.repairPrice;
   }
   dispose() {
     this.bench.dispose();

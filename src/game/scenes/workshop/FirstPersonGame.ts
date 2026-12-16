@@ -9,6 +9,7 @@ import { CubeBlaster } from '../../entities/weapons/variants/cubeBlaster/CubeBla
 import { CubeBlasterView } from '../../entities/weapons/variants/cubeBlaster/view/CubeBlasterView';
 import { InteractionHandView } from '../../entities/player/interactionHand/InteractionHandView';
 import { vacuumButtonHandConfig } from '../../entities/player/interactionHand/config';
+import { hammerConfig } from '../../entities/weapons/variants/hammer/config';
 import { Hammer } from '../../entities/weapons/variants/hammer/Hammer';
 import { HammerView } from '../../entities/weapons/variants/hammer/view/HammerView';
 import { Vacuum } from '../../entities/weapons/variants/vacuum/Vacuum';
@@ -91,7 +92,7 @@ export class FirstPersonGame {
   private readonly turretStatusHud: TurretStatusHud;
   private readonly worldLabels: WorldLabelsOverlay;
   private readonly settings: SettingsScreen;
-  private readonly settingsButton: HTMLButtonElement;
+  private repairPending=false;
   private readonly input: InputController;
   private readonly zombieExperimentHud?: ZombieExperimentHud;
   private readonly turretVisibilityHud?: TurretVisibilityHud;
@@ -128,20 +129,7 @@ export class FirstPersonGame {
     this.frameProfiler?.attach(this.workshop.statistics);
     this.hud = new RunHud();
     this.worldLabels = new WorldLabelsOverlay(scene, this.workshop);
-    this.input = new InputController(canvas);
-    this.settings = new SettingsScreen(audio, this.input.sensitivity, () => {
-      audio.unlock();
-      void this.play(this.pausedFromTouch).catch(() => {
-        document.querySelector<HTMLElement>('#status')!.textContent = texts.pointerLockError;
-      });
-    }, onMenu);
-    this.settingsButton = document.createElement('button');
-    this.settingsButton.className = 'desktop-settings-button';
-    this.settingsButton.type = 'button';
-    this.settingsButton.textContent = '⚙';
-    this.settingsButton.setAttribute('aria-label', texts.settings);
-    this.settingsButton.addEventListener('click', () => this.openSettings(), { signal: this.events.signal });
-    document.querySelector('#workshop')!.append(this.settingsButton);
+    this.input = new InputController(canvas,this.hud.root);
     if (assets.hand)
       this.handView = new InteractionHandView(scene, this.heldItemMotion.anchor, assets.hand.instantiate());
     const blasterView = new CubeBlasterView(scene, this.heldItemMotion.anchor, assets.blaster?.instantiate());
@@ -169,8 +157,17 @@ export class FirstPersonGame {
     ] as const;
     this.player.setEquipment(new PlayerEquipment(slots, 'primary'));
     this.workshop.registerVacuum(vacuum);
-    this.equipmentHud = new EquipmentHud(this.player.equipment);
-    this.turretStatusHud = new TurretStatusHud(this.workshop.placedTurrets);
+    this.equipmentHud = new EquipmentHud(this.hud.root,this.player.equipment,id=>{
+      if(this.playing && !this.workshop.rooms.activeControl && (id!=='cleanup'||this.workshop.canMaintain))
+        this.player.selectEquipment(id,this.input.primaryAction);
+    });
+    this.turretStatusHud = new TurretStatusHud(this.hud.root,this.workshop.placedTurrets,this.workshop.layout);
+    this.settings = new SettingsScreen(this.hud.root,audio,this.input.sensitivity,exit=>this.openSettings(exit),()=>{
+      audio.unlock();
+      void this.play(this.pausedFromTouch).catch(()=>{
+        document.querySelector<HTMLElement>('#status')!.textContent=texts.pointerLockError;
+      });
+    },onMenu);
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('turretDebug'))
       this.turretVisibilityHud = new TurretVisibilityHud(this.workshop.defenses);
     if (experimentEnabled)
@@ -188,7 +185,6 @@ export class FirstPersonGame {
       }, this.events.signal);
       const select = (id: EquipmentSlotId) => {
         this.player.equipment.select(id, false);
-        this.input.setSelectedEquipment(id);
         this.equipmentHud.update(this.player.equipment, this.workshop.canMaintain);
       };
       if (assets.vacuum) tuning.register('F7', (open, close) => new VacuumPoseTuner(vacuumView, open, close));
@@ -211,12 +207,7 @@ export class FirstPersonGame {
           preview: enabled => vacuumHand.setPreview(enabled)
         });
     }
-    this.input.setEquipmentSlots(slots.map(slot => ({
-      id: slot.id, order: slot.order, label: slot.item.config.displayName
-    })));
-    this.input.setSelectedEquipment(this.player.equipment.selectedId);
-    this.updateItemStatus();
-    this.input.setVacuumAvailable(this.workshop.canMaintain);
+    this.hud.update(this.player,this.workshop.core,this.profile,this.workshop.runProfile,this.workshop.waves,this.workshop.scenario);
     this.equipmentHud.update(this.player.equipment, this.workshop.canMaintain);
     this.turretStatusHud.update();
     const opts = { signal: this.events.signal };
@@ -261,20 +252,21 @@ export class FirstPersonGame {
 
   private syncInput(): void {
     this.player.cancelPrimaryAction();
+    this.repairPending=false;
     this.input.reset();
     this.input.setPlaying(this.playing);
     document.body.classList.toggle('playing', this.playing);
     document.body.classList.toggle('touch-playing', this.touchPlaying);
   }
 
-  private openSettings(): void {
+  private openSettings(exit=false): void {
     if (this.defeat || this.settings.isOpen) return;
     this.tuning?.hide();
     this.pausedFromTouch = this.touchPlaying;
     this.touchPlaying = false;
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     this.syncInput();
-    this.settings.open();
+    this.settings.open(exit);
   }
 
   start(): void {
@@ -305,7 +297,16 @@ export class FirstPersonGame {
           return;
         }
         this.consumeEquipmentSelection(!!control);
-        const presses=this.input.consumePrimaryPresses();
+        let presses=this.input.consumePrimaryPresses();
+        if(this.input.consume('repair') && !control && this.repairPrice()!==undefined){
+          this.player.selectEquipment('maintenance',false);
+          this.repairPending=true;
+        }
+        // Wait for the normal equip animation, then recheck the aim before striking.
+        if(this.repairPending && !this.player.equipment.switching){
+          this.repairPending=false;
+          if(!control && this.player.equipment.selectedId==='maintenance' && this.repairPrice()!==undefined)++presses;
+        }
         const confirm=this.input.consume('confirm');
         const interact=this.input.consume('interact');
         if (control) {
@@ -354,10 +355,11 @@ export class FirstPersonGame {
         started = profiler?.stamp() ?? 0;
         if (this.player.health < playerHealth) this.audio.play('hurt');
         this.player.setHealthMultiplier(this.workshop.buffs.healthMultiplier);
-        this.hud.update(this.player, this.workshop.core, this.profile, this.workshop.runProfile, this.workshop.waves, this.workshop.scenario);
         this.enforceEquipmentAvailability();
         this.equipmentHud.update(this.player.equipment, this.workshop.canMaintain);
         this.turretStatusHud.update();
+        this.hud.update(this.player,this.workshop.core,this.profile,this.workshop.runProfile,this.workshop.waves,
+          this.workshop.scenario,this.turretStatusHud.ammoNotice);
         if (this.player.isDead) this.lose();
         if (profiler) profiler.add('ui', profiler.stamp() - started);
       } else {
@@ -376,22 +378,16 @@ export class FirstPersonGame {
       this.heldItemMotion.anchor.setEnabled(!mounted);
       const action = mounted ? {} : this.workshop.updateBuilding(this.playing ? dt : 0, this.player.feet, this.getAimRay(),
         this.player.equipment.selectedSlot.item);
-      this.input.setSelectedEquipment(this.player.equipment.selectedId);
-      this.input.setVacuumAvailable(this.workshop.canMaintain);
-      this.updateItemStatus();
-      this.hud.showDropHint(this.playing && this.input.mode === 'desktop' && action.r === 'drop');
-      if (this.input.mode === 'mobile' && this.playing) {
-        const priced = (label: string | undefined, cost?: number, coins = this.workshop.runProfile.coins): string | undefined =>
-          !label || cost === undefined ? label :
-            `${label} · ${cost} ${texts.coinsShort}${coins < cost ? ` (${texts.notEnough})` : ''}`;
-        const interact = action.e ? priced(action.eLabel ?? texts.interactE[action.e], action.buyCost, this.workshop.optionalPurchaseCoins) :
-          action.shopBlock ? texts.shopBlock[action.shopBlock] : undefined;
-        this.input.setMobileActions(mounted?'Выйти':interact, action.q && priced(texts.interactQ[action.q], action.cost),
-          action.r && priced(texts.interactR[action.r], action.upgradeCost, this.workshop.optionalPurchaseCoins), !!action.shopBlock);
-      } else this.input.setMobileActions();
-      this.hud.showBuff(this.workshop.buffs,this.workshop.canMaintain ?
-        this.workshop.rooms.repairHint(this.getAimRay()) : undefined);
-      this.worldLabels.update(this.player.feet, action);
+      const mobile=this.input.mode==='mobile';
+      this.hud.showDropHint(this.playing && !mobile && action.r==='drop');
+      if(mobile && this.playing){
+        this.input.setMobileActions({action,mounted,coins:this.workshop.runProfile.coins,
+          available:this.workshop.optionalPurchaseCoins,repairPrice:mounted?undefined:this.repairPrice()});
+      }
+      const effect=this.workshop.rooms.playerEffect;
+      this.hud.showBuff(this.workshop.buffs,!mobile && this.workshop.canMaintain ?
+        this.workshop.rooms.repairPrice(this.getAimRay()) : undefined,(effect?.speedMultiplier ?? 1)<1,action.shopBlock);
+      this.worldLabels.update(this.player.feet,action,mobile);
       this.turretVisibilityHud?.update();
       this.zombieExperimentHud?.update(dt);
       if (profiler) profiler.add('ui', profiler.stamp() - started);
@@ -410,7 +406,7 @@ export class FirstPersonGame {
     this.frameProfiler?.dispose();
     this.zombieExperimentHud?.dispose();
     this.tuning?.dispose();
-    this.worldLabels.dispose(); this.settings.dispose(); this.settingsButton.remove(); this.defeat?.dispose();
+    this.worldLabels.dispose(); this.settings.dispose(); this.defeat?.dispose();
     this.player.equipment.dispose();
     this.handView?.dispose();
     this.vacuumHandView?.dispose();
@@ -441,9 +437,11 @@ export class FirstPersonGame {
     return this.player.camera.getForwardRay(undefined, undefined, this.player.camera.globalPosition);
   }
 
-  private updateItemStatus() {
-    for (const {id,item} of this.player.equipment.slots)
-      if (item.count!==undefined) this.input.setItemStatus(id,item.count,item.slotLabel);
+  private repairPrice(){
+    if(!this.workshop.canMaintain || this.workshop.carry.item)return;
+    const ray=this.getAimRay();
+    if(this.workshop.hammer.canRepairFixture(ray,hammerConfig.meleeRange))return 0;
+    return this.workshop.rooms.repairPrice(ray,hammerConfig.meleeRange);
   }
 
   private consumeEquipmentSelection(blocked:boolean): void {

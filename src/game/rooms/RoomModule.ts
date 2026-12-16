@@ -48,6 +48,6 @@ export interface RoomModule {
   install?(ray:Ray):boolean;
   drop?(position:Vector3):boolean;
   repair?(ray:Ray,reach:number):boolean;
-  repairHint?(ray:Ray):string|undefined;
+  repairPrice?(ray:Ray,reach?:number):number|undefined;
   dispose():void;
 }

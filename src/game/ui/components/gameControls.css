@@ -1,0 +1,112 @@
+.game-icon { display:block; width:100%; height:100%; filter:drop-shadow(0 .09em .025em #06182780); pointer-events:none }
+.gc-meter {
+  --bright:#a6f53e; --fill:#53c72a; --shadow:#2d951f;
+  display:flex; align-items:center; width:100%; font-size:17px;
+  position:relative; isolation:isolate; color:white; padding:.46em .48em .46em 1.94em;
+  background:linear-gradient(#2c5666,#132d43); border:2px solid #78a7af; border-radius:1.55em .75em .75em 1.55em;
+  box-shadow:0 .19em #071a2c,inset 0 2px #bdefff40,0 .36em .55em #04122870;
+}
+.gc-meter.gc-core { --bright:#56ffff; --fill:#19d7dc; --shadow:#0999af }
+.gc-meter.critical { --bright:#ff9173; --fill:#ff524c; --shadow:#c32943 }
+.gc-meter>span {
+  position:absolute; left:-.08em; z-index:1; width:2.48em; height:2.48em;
+  transform:rotate(-9deg); filter:drop-shadow(0 .1em #101734);
+}
+.gc-core>span { transform:none }
+.gc-meter>div {
+  background:#102436; border-radius:.4em; height:1.22em; width:100%; position:relative;
+  box-shadow:0 0 0 3px #081929,0 2px 0 3px #739197; overflow:hidden;
+}
+.gc-meter i {
+  display:block; height:100%; width:var(--remaining); border-radius:0 .25em .25em 0; transition:width .22s ease-out;
+  background:linear-gradient(var(--bright),var(--bright) 42%,var(--fill) 43%,var(--fill) 80%,var(--shadow) 81%);
+  box-shadow:inset 0 2px #ffffff80,inset -2px 0 #ffffff66;
+}
+.gc-meter strong {
+  position:absolute; inset:0; display:grid; place-items:center; line-height:1; font-weight:950;
+  font-size:.88em; color:white; text-shadow:0 2px #092037,1px 0 #092037,-1px 0 #092037,0 -1px #092037;
+  font-variant-numeric:tabular-nums;
+}
+.gc-icon-button,.gc-button {
+  --cap:#41667b; --base:#295068; --edge:#163249; --rim:#80b1be;
+  font:inherit; font-weight:850; cursor:pointer; touch-action:manipulation; color:#fff9eb;
+  background:linear-gradient(var(--cap),var(--cap) 47%,var(--base) 48%,var(--base));
+  border:2px solid var(--rim); border-radius:.72em; position:relative;
+  box-shadow:inset 0 2px #ffffff40,0 4px var(--edge),0 0 0 2px #071a2b,0 4px 0 2px #071a2b,0 8px 10px #01061560;
+}
+.gc-icon-button { width:var(--menu-size,48px); aspect-ratio:1; padding:.48em; display:grid; place-items:center }
+.gc-button { padding:.68em .7em; min-height:44px }
+.gc-button.primary {
+  --cap:#ffcb45; --base:#ff9c22; --edge:#c05723; --rim:#ffea92;
+  color:#55270e; text-shadow:0 1px #ffffff82;
+}
+.gc-icon-button[data-icon=close] { --cap:#ff775e; --base:#d84847; --edge:#9c3441; --rim:#ffba8d }
+:is(.gc-button,.gc-icon-button):hover { filter:brightness(1.13) }
+:is(.gc-button,.gc-icon-button):active { transform:translateY(3px); box-shadow:0 1px var(--edge),0 0 0 2px #071a2b }
+.gc-dialog {
+  /* Modal dialogs live in the top layer, outside the HUD transform. */
+  position:fixed; inset:50% auto auto 50%; margin:0;
+  translate:-50% -50%; scale:var(--hud-scale,1);
+  font:inherit; font-size:15px; color:#f8feff;
+  width:25em; max-width:none; max-height:690px; padding:.75em;
+  overflow:auto; background:linear-gradient(140deg,#ffe9cf,#f2b79e);
+  border:3px solid #fff4de; border-radius:1.45em;
+  box-shadow:0 5px #b47770,0 9px #19344a,0 0 0 4px #0f2237,0 20px 60px #031426b0;
+}
+.gc-dialog::backdrop { background:#04101f9c; backdrop-filter:blur(5px) }
+.gc-dialog[open] { animation:gc-open .18s ease-out }
+@keyframes gc-open { from { opacity:.2; transform:scale(.94) translateY(10px) } }
+.gc-dialog header {
+  display:flex; align-items:center; justify-content:space-between; color:#193650;
+  gap:.6em; padding:0 .1em .82em .4em;
+}
+.gc-dialog h2 { font-size:1.55em; line-height:1; font-weight:900; margin:0; text-shadow:0 2px #fff3da }
+.gc-dialog header::after {
+  content:""; flex:1; height:.58em; max-width:4.7em; margin:0 .7em 0 auto; border-radius:2px;
+  background:repeating-linear-gradient(90deg,#c88357 0 .58em,transparent .58em .93em);
+  transform:skewX(-28deg);
+}
+.gc-dialog header button { order:1 }
+.gc-dialog .gc-icon-button { width:44px; padding:6px; border-radius:12px }
+.gc-body {
+  padding:1.2em; background:linear-gradient(135deg,#203f56,#10293e);
+  border-radius:.94em; border:3px solid #385464; box-shadow:inset 0 3px 6px #091732a0,0 2px #fff7db;
+  display:grid; gap:1.18em; font-weight:650;
+}
+.gc-body footer { display:grid; grid-template-columns:1fr 1.25fr; gap:1em; margin:.25em 0 .36em }
+.gc-body p { margin:0 }
+.gc-range { display:grid; grid-template-columns:1fr auto; gap:.3em }
+.gc-range output { font-weight:850; color:#8bf9f1 }
+.gc-range input {
+  grid-column:1/-1; margin:0; appearance:none; width:100%; height:30px; background:transparent;
+  cursor:pointer; touch-action:none;
+}
+.gc-range input::-webkit-slider-runnable-track {
+  height:13px; border:2px solid #091b2b; border-radius:10px; box-shadow:0 1px #568098;
+  background:linear-gradient(90deg,#35ddd2 var(--amount),#132738 var(--amount));
+}
+.gc-range input::-webkit-slider-thumb {
+  appearance:none; margin-top:-9px; width:26px; height:26px; border-radius:9px;
+  background:linear-gradient(#fff4d6,#ffb75a); border:3px solid #fff0bf;
+  box-shadow:0 0 0 2px #13263c,0 3px #102236;
+}
+.gc-range input::-moz-range-track { height:10px; border-radius:10px; background:linear-gradient(90deg,#35ddd2 var(--amount),#132738 var(--amount)) }
+.gc-range input::-moz-range-thumb { width:23px; height:23px; border-radius:9px; background:#ffbe61; border:3px solid #fff0bf }
+.gc-toggle {
+  appearance:none; margin:0; width:3.3em; height:1.8em; font:inherit; cursor:pointer;
+  background:#0b1c2f; border:2px solid #597488; padding:.12em; border-radius:2em;
+}
+.gc-toggle:before { content:""; display:block; height:100%; aspect-ratio:1; border-radius:100%; background:#bacddb; transition:transform .15s }
+.gc-toggle:checked { background:#108580; border-color:#4fe9d8 }
+.gc-toggle:checked:before { background:white; transform:translateX(1.5em) }
+.game-hud.touch {
+  .gc-meter { font-size:14px }
+  .gc-dialog { width:630px; max-height:348px; font-size:14px; padding:9px }
+  .gc-body { gap:.7em; padding:.85em }
+  .gc-body:has(.gc-range) { grid-template-columns:1fr 1fr; column-gap:1.7em }
+  .gc-body footer { grid-column:1/-1 }
+}
+@media (prefers-reduced-motion:reduce) {
+  .gc-dialog[open] { animation:none }
+  .gc-meter i,.gc-toggle:before { transition:none }
+}

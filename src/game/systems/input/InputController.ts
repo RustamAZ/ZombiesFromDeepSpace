@@ -2,8 +2,7 @@ import { DesktopInput } from './DesktopInput';
 import { MobileInput } from './MobileInput';
 import type { InputCommand,LookDelta } from './GameInput';
 import { LookSensitivity,type InputMode } from './LookSensitivity';
-import type { MobileEquipmentSlot } from '../../ui/mobile/MobileControls';
-import type { EquipmentSlotId } from '../../entities/weapons/WeaponSlot';
+import type { MobileActions } from '../../ui/mobile/MobileControls';
 
 export class InputController {
   readonly sensitivity=new LookSensitivity();
@@ -11,23 +10,18 @@ export class InputController {
   private readonly mobile:MobileInput;
   private modeValue:InputMode='desktop';
   private playing=false;
-  constructor(canvas:HTMLCanvasElement) { this.desktop=new DesktopInput(canvas); this.mobile=new MobileInput(canvas); }
+  constructor(canvas:HTMLCanvasElement,hud:HTMLElement) { this.desktop=new DesktopInput(canvas); this.mobile=new MobileInput(canvas,hud); }
   get mode():InputMode { return this.modeValue; }
   get moveX():number { return this.active.moveX; }
   get moveZ():number { return this.active.moveZ; }
   get primaryAction():boolean { return this.active.primaryAction; }
   consumePrimaryPresses():number { return this.active.consumePrimaryPresses(); }
   setMode(mode:InputMode):void {
+    this.mobile.controls.setTouchMode(mode==='mobile');
     this.desktop.reset(); this.mobile.reset(); this.modeValue=mode; this.applyEnabled();
   }
   setPlaying(playing:boolean):void { this.playing=playing; this.applyEnabled(); }
-  setMobileActions(interact?:string,purchase?:string,alternate?:string,interactDisabled=false):void {
-    this.mobile.setActions(interact,purchase,alternate,interactDisabled);
-  }
-  setEquipmentSlots(slots:readonly MobileEquipmentSlot[]):void { this.mobile.setEquipmentSlots(slots); }
-  setSelectedEquipment(id:EquipmentSlotId):void { this.mobile.setSelectedEquipment(id); }
-  setItemStatus(id:EquipmentSlotId,count:number,label:string):void { this.mobile.setItemStatus(id,count,label); }
-  setVacuumAvailable(available:boolean):void { this.mobile.setVacuumAvailable(available); }
+  setMobileActions(actions:MobileActions){ this.mobile.controls.setActions(actions); }
   consumeLook():LookDelta {
     const delta=this.active.consumeLook();
     const scale=this.sensitivity.scale(this.modeValue);

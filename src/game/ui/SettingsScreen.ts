@@ -1,95 +1,73 @@
 import type { GameAudio } from '../systems/audio/GameAudio';
-import isMobile from 'is-mobile';
-import { inputConfig } from '../systems/input/config';
 import type { LookSensitivity } from '../systems/input/LookSensitivity';
-import { texts } from './texts';
-import { levelTexts } from './levelTexts';
 import { graphicsSettings } from '../data/settings/GraphicsSettings';
-import { languages, languageSettings } from '../data/settings/LanguageSettings';
-
-function percentSlider(id:string, caption:string, initial:number, range:{min:number;max:number;step:number},
-  onInput:(value:number)=>void, onChange?:()=>void):HTMLDivElement {
-  const row=document.createElement('div'); row.className='settings-range';
-  const label=document.createElement('label'); label.htmlFor=id; label.textContent=caption;
-  const slider=document.createElement('input'); slider.id=id; slider.type='range';
-  slider.min=String(range.min); slider.max=String(range.max); slider.step=String(range.step);
-  slider.value=String(initial);
-  const output=document.createElement('output'); output.htmlFor.add(id);
-  const showValue=()=>{ output.textContent=slider.value+'%'; slider.setAttribute('aria-valuetext',output.textContent); };
-  showValue();
-  slider.addEventListener('input',()=>{ showValue(); onInput(slider.valueAsNumber); });
-  if (onChange) slider.addEventListener('change',onChange);
-  row.append(label,output,slider);
-  return row;
-}
+import { languages,languageSettings } from '../data/settings/LanguageSettings';
+import { gameDialogs } from './components/GameDialogs';
+import { bindHudStyle,translateHud } from './components/HudLayout';
+import { hudStyle } from '../data/settings/HudStyle';
 
 export class SettingsScreen {
-  private readonly root=document.createElement('div');
-  private readonly resume=document.createElement('button');
-  private readonly unsubscribeGraphics: () => void;
-  private readonly unsubscribeLanguage: () => void;
+  private readonly settings:HTMLDialogElement;
+  private readonly exit:HTMLDialogElement;
+  private readonly unsubscribeGraphics:()=>void;
+  private readonly unsubscribeLanguage:()=>void;
 
-  constructor(audio:GameAudio, sensitivity:LookSensitivity, onContinue:()=>void, onMenu?:()=>void) {
-    this.root.className='settings-screen';
-    this.root.hidden=true;
-    const panel=document.createElement('section');
-    panel.className='settings-panel';
-    panel.setAttribute('role','dialog');
-    panel.setAttribute('aria-modal','true');
-    panel.setAttribute('aria-label',texts.settings);
-    const title=document.createElement('h2'); title.textContent=texts.settings;
-    panel.append(title,percentSlider('sound-volume',texts.volume,Math.round(audio.volume*100),
-      {min:0,max:100,step:1},v=>audio.setVolume(v/100),()=>audio.play('coin')));
-    const mode=isMobile({tablet:true,featureDetect:true})?'mobile':'desktop';
-    panel.append(percentSlider('look-'+mode,mode==='mobile'?texts.touchSensitivity:texts.mouseSensitivity,
-      sensitivity.percent(mode),inputConfig.lookSensitivity.ranges[mode],
-      value=>sensitivity.setPercent(mode,value)));
-    const graphicsRow=document.createElement('label');
-    graphicsRow.className='settings-toggle';
-    const toggle=document.createElement('input');
-    toggle.type='checkbox'; toggle.id='simplified-graphics'; toggle.setAttribute('role','switch');
-    this.unsubscribeGraphics=graphicsSettings.subscribe(simplified=>{ toggle.checked=simplified; });
-    toggle.addEventListener('change',()=>graphicsSettings.setSimplified(toggle.checked));
-    graphicsRow.append(texts.simplifiedGraphics,toggle);
-    panel.append(graphicsRow);
-    const languageRow = document.createElement('label');
-    languageRow.className = 'settings-language';
-    const select = document.createElement('select');
-    select.id = 'sign-language';
-    for (const language of languages) {
-      const option = new Option(language.name, language.code);
-      option.lang = language.code;
-      select.add(option);
-    }
-    this.unsubscribeLanguage = languageSettings.subscribe(language => { select.value = language; });
-    select.addEventListener('change', () => {
-      const choice = languages.find(language => language.code === select.value);
-      if (choice) languageSettings.set(choice.code);
+  constructor(root:HTMLElement,audio:GameAudio,sensitivity:LookSensitivity,
+    pause:(exit:boolean)=>void,onContinue:()=>void,onMenu:()=>void) {
+    const touch=root.classList.contains('touch');
+    const mode=touch?'mobile':'desktop';
+    const {settings,exit}=gameDialogs(touch,Math.round(audio.volume*100),sensitivity.percent(mode));
+    this.settings=settings;
+    this.exit=exit;
+    root.append(settings,exit);
+    bindHudStyle(root,hudStyle.current,style=>hudStyle.set(style));
+    const [volume,look]=settings.querySelectorAll<HTMLInputElement>('input[type=range]');
+    volume.id='sound-volume';
+    volume.addEventListener('input',()=>audio.setVolume(volume.valueAsNumber/100));
+    volume.onchange=()=>audio.play('coin');
+    look.id='look-'+mode;
+    look.addEventListener('input',()=>sensitivity.setPercent(mode,look.valueAsNumber));
+    const toggle=settings.querySelector<HTMLInputElement>('.gc-toggle')!;
+    toggle.id='simplified-graphics';
+    this.unsubscribeGraphics=graphicsSettings.subscribe(value=>{toggle.checked=value;});
+    toggle.onchange=()=>graphicsSettings.setSimplified(toggle.checked);
+    const language=settings.querySelector('select')!;
+    language.id='sign-language';
+    language.onchange=()=>languageSettings.set(languages[language.selectedIndex].code);
+    this.unsubscribeLanguage=languageSettings.subscribe(code=>{
+      language.value=code;
+      translateHud(root,code);
     });
-    languageRow.append(texts.signLanguage, select);
-    panel.append(languageRow);
-    this.resume.type='button'; this.resume.textContent=texts.continue;
-    this.resume.addEventListener('click',onContinue);
-    panel.append(this.resume);
-    if (onMenu) {
-      const menu=document.createElement('button'); menu.textContent=levelTexts.menu;
-      menu.addEventListener('click',onMenu); panel.append(menu);
-    }
-    this.root.append(panel);
-    document.querySelector('#workshop')!.append(this.root);
+
+    root.querySelector<HTMLButtonElement>('[data-icon=gear]')!.onclick=()=>pause(false);
+    root.querySelector<HTMLButtonElement>('[data-icon=exit]')!.onclick=()=>pause(true);
+    const resume=()=>{this.close();onContinue();};
+    settings.querySelector<HTMLButtonElement>('[data-continue]')!.onclick=resume;
+    settings.querySelector<HTMLButtonElement>('[data-icon=close]')!.onclick=resume;
+    settings.oncancel=event=>{event.preventDefault();resume();};
+    settings.querySelector<HTMLButtonElement>('[data-menu]')!.onclick=()=>this.open(true);
+    exit.querySelector<HTMLButtonElement>('[data-exit]')!.onclick=()=>{this.close();onMenu();};
+    exit.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>this.open();
+    exit.querySelector<HTMLButtonElement>('[data-icon=close]')!.onclick=()=>this.open();
+    exit.oncancel=event=>{event.preventDefault();this.open();};
   }
 
-  get isOpen():boolean { return !this.root.hidden; }
-  open():void {
-    this.root.hidden=false;
+  get isOpen(){return this.settings.open||this.exit.open;}
+  open(confirm=false){
     document.body.classList.add('settings-open');
-    this.resume.focus();
+    (confirm?this.settings:this.exit).close();
+    (confirm?this.exit:this.settings).showModal();
   }
-  close():void { this.root.hidden=true; document.body.classList.remove('settings-open'); }
-  dispose():void {
+  close(){
+    this.settings.close();
+    this.exit.close();
+    document.body.classList.remove('settings-open');
+  }
+  dispose(){
+    this.close();
     this.unsubscribeGraphics();
     this.unsubscribeLanguage();
-    document.body.classList.remove('settings-open');
-    this.root.remove();
+    this.settings.remove();
+    this.exit.remove();
   }
 }

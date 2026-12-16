@@ -24,15 +24,30 @@ export class HammerStrike {
     private readonly damage: WorldDamageTargets, private readonly canMaintain: () => boolean,
     private readonly repairModule?:(ray:Ray,reach:number)=>boolean) { }
 
-  strike(context: HandItemActionContext, config: HammerConfig, playerFeet: Vector3): boolean {
-    const candidates: StrikeHit[] = [];
+  private fixtures(ray:Ray,reach:number){
+    const candidates: (Fixture & {along:number})[] = [];
     const consider = (fixture: Fixture, center: Vector3, radius: number) => {
-      const offset = center.subtract(context.aimRay.origin);
-      const along = Vector3.Dot(offset, context.aimRay.direction);
-      if (along <= 0 || along > config.meleeRange) return;
-      if (offset.lengthSquared() - along * along > radius * radius || !this.aiming.at(context.aimRay, center, radius)) return;
+      const offset = center.subtract(ray.origin);
+      const along = Vector3.Dot(offset, ray.direction);
+      if (along <= 0 || along > reach) return;
+      if (offset.lengthSquared() - along * along > radius * radius || !this.aiming.at(ray, center, radius)) return;
       candidates.push({ ...fixture, along });
     };
+    for (const turret of this.turrets)
+      consider({ kind: 'turret', target: turret }, turret.position.add(new Vector3(0, 0.65, 0)), 0.75);
+    for (const door of this.doors)
+      consider({ kind: 'door', target: door }, door.position.add(new Vector3(0, 1.35, 0)), 1.05);
+    return candidates;
+  }
+
+  canRepairFixture(ray:Ray,reach:number){
+    const hit=this.fixtures(ray,reach).sort((a,b)=>a.along-b.along)[0];
+    if(!hit)return false;
+    return hit.kind==='door'?hit.target.isDamaged:hit.target.isDestroyed || hit.target.health<hit.target.maxHealth;
+  }
+
+  strike(context: HandItemActionContext, config: HammerConfig, playerFeet: Vector3): boolean {
+    const candidates: StrikeHit[] = [];
     const zombies = [...this.enemies, ...this.mannequins]
       .filter(enemy => enemy.state !== 'dead');
     for (const enemy of zombies) {
@@ -60,10 +75,7 @@ export class HammerStrike {
       if (Vector3.Dot(normal, context.aimRay.direction) > 0) normal.negateInPlace();
       candidates.push({ along: distance, kind: 'enemy', target: enemy, point: point.clone(), normal });
     }
-    for (const turret of this.turrets)
-      consider({ kind: 'turret', target: turret }, turret.position.add(new Vector3(0, 0.65, 0)), 0.75);
-    for (const door of this.doors)
-      consider({ kind: 'door', target: door }, door.position.add(new Vector3(0, 1.35, 0)), 1.05);
+    candidates.push(...this.fixtures(context.aimRay,config.meleeRange));
     const hit = candidates.sort((a, b) => a.along - b.along)[0];
     if (!hit) return this.canMaintain() && !!this.repairModule?.(context.aimRay,config.meleeRange);
     if (hit.kind === 'enemy') {

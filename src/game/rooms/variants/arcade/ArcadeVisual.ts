@@ -32,6 +32,12 @@ export class ArcadeVisual {
   at(id:string,x=0,y=0,z=0) {
     return Vector3.TransformCoordinates(new Vector3(x,y,z),this.node(id).computeWorldMatrix(true));
   }
+  *decorBlockers() {
+    for (const [name,node] of this.nodes) {
+      if (!name.startsWith('PlanterBlocker') && !name.startsWith('StoolBlocker')) continue;
+      yield {name,position:this.at(name),radius:node.scaling.x,height:node.scaling.y};
+    }
+  }
   toy(kind:Plush,parent:TransformNode|null,scale:number) {
     const mesh=(this.node('Plush_'+kind) as Mesh).clone('toy-'+kind,parent,true);
     mesh.parent=parent;

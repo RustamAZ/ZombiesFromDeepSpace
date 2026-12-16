@@ -23,24 +23,27 @@ export class PrizePile {
       m.rotationQuaternion=Quaternion.FromEulerAngles(0,this.yaw,0);
       this.walls.push(this.body(m,false));
     };
-    panel(0,cfg.floor-.05,0,2.4,.1,1.63);
-    panel(0,3.3,0,2.4,.12,1.63);
+    const width=cfg.glassHalfWidthMeters*2+.16;
+    panel(0,cfg.floor-.05,0,width,.1,1.63);
+    panel(0,3.3,0,width,.12,1.63);
     for(const s of [-1,1]){
-      panel(1.17*s,2.2,0,.1,2.4,1.75);
-      panel(0,2.2,.77*s+.064,2.4,2.4,.08);
+      panel((cfg.glassHalfWidthMeters+.05)*s,2.2,0,.1,2.4,1.75);
+      panel(0,2.2,.77*s+.064,width,2.4,.08);
     }
-    panel(-.385,1.61,.4,.04,.77,.77);
-    panel(-.757,1.61,.008,.74,.77,.04);
+    panel(cfg.chuteX+.375,1.61,.4,.04,.77,.77);
+    panel(cfg.chuteX,1.61,.008,.74,.77,.04);
     // Stagger the drops so repeated types settle in different orientations.
-    const kinds=[...plushKinds,...plushKinds];
+    const kinds=[...plushKinds,...plushKinds,...plushKinds];
     for(let i=0;i<kinds.length;i++){
       const j=i+Math.floor(Math.random()*(kinds.length-i));
       [kinds[i],kinds[j]]=[kinds[j],kinds[i]];
     }
-    const grid=[[-.82,-.34],[-.28,-.34],[.26,-.34],[.8,-.34],[-.11,.36],[.4,.36],[.88,.36],[.16,.02]];
+    const grid=[[-1.37,-.34],[-.82,-.34],[-.28,-.34],[.26,-.34],[.8,-.34],[1.35,-.34],
+      [-.66,.36],[-.11,.36],[.4,.36],[.88,.36],[1.39,.36],[.16,.02]];
     kinds.forEach((kind,i)=>{
-      const [x,z]=grid[i%8];
-      this.add(kind,x,1.63+.65*Math.floor(i/8)+(i%8===7?.44:0),z);
+      const cell=i%grid.length;
+      const [x,z]=grid[cell];
+      this.add(kind,x,1.63+.65*Math.floor(i/grid.length)+(cell===grid.length-1?.44:0),z);
     });
   }
   private body(mesh:Mesh,dynamic:boolean){
@@ -64,21 +67,21 @@ export class PrizePile {
     toy.mesh.computeWorldMatrix(true);
     return Vector3.TransformCoordinates(toy.mesh.getBoundingInfo().boundingBox.centerWorld,this.inverse);
   }
-  project(mark:(index:number,pos:Vector3)=>void){
-    this.toys.forEach((toy,i)=>mark(i,this.local(toy)));
+  project(mark:(pos:Vector3)=>void){
+    for(const toy of this.toys)mark(this.local(toy));
   }
   top(x:number,z:number){
     let best:Prize|undefined,highest=0;
     for(const toy of this.toys){
       const p=this.local(toy);
-      if(Math.hypot(p.x-x,p.z-z)<=cfg.grabRadiusMeters && p.y>highest){
+      const outerEdge=Math.hypot(p.x-x,p.z-z)+cfg.toyMarkerRadiusMeters;
+      if(outerEdge<=cfg.grabRadiusMeters+Number.EPSILON && p.y>highest){
         best=toy;highest=p.y;
       }
     }
     return best;
   }
-  grab(x:number,z:number){
-    const winner=this.top(x,z);
+  grab(x:number,z:number,winner:Prize|undefined){
     for(const toy of this.toys){
       if(toy===winner)continue;
       const p=this.local(toy);

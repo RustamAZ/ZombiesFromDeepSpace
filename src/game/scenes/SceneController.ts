@@ -6,6 +6,7 @@ import { levelTexts } from '../ui/levelTexts';
 import { texts } from '../ui/texts';
 import { GameAudio } from '../systems/audio/GameAudio';
 import { FullscreenController } from '../platform/FullscreenController';
+import type { UiTestScene } from './UiTestScene';
 
 export class SceneController {
   private readonly menu = document.querySelector<HTMLElement>('#main-menu')!;
@@ -18,7 +19,9 @@ export class SceneController {
   private readonly events = new AbortController();
   private readonly fullscreen = new FullscreenController(this.events.signal);
   private readonly audio = new GameAudio();
-  private state: 'menu' | 'loading' | 'workshop' = 'menu';
+  private state: 'menu' | 'loading' | 'workshop' | 'ui-test' = 'menu';
+  private uiTest?: UiTestScene;
+  private readonly uiTestButton = document.querySelector<HTMLButtonElement>('#start-ui-test')!;
   private game?: LevelSession;
   private readonly store = new ProfileStore();
   private readonly levelButtons = new Map<LevelId, HTMLButtonElement>([
@@ -36,6 +39,8 @@ export class SceneController {
     this.canvas.setAttribute('aria-label',texts.canvasLabel);
     document.querySelector<HTMLButtonElement>('#play-button')!.textContent=texts.continue;
     this.showMenu();
+    this.bindButton(this.uiTestButton, () => this.openUiTest());
+    if (location.hash === '#ui-test') void this.openUiTest();
     this.bindButton(this.startButton, touch => this.start(touch));
     for (const [id, button] of this.levelButtons) this.bindButton(button, touch => this.start(touch, id));
     window.addEventListener('pagehide',()=>this.store.save(),{signal:this.events.signal});
@@ -79,12 +84,36 @@ export class SceneController {
     this.menu.hidden = false;
     this.workshop.hidden = true;
     this.startButton.disabled = false;
+    this.uiTestButton.disabled = false;
     this.startButton.textContent = texts.start;
     for (const [id, button] of this.levelButtons) {
       button.disabled = levels[id].requiresTutorial && !this.store.player.tutorialCompleted;
       button.textContent = id === 'firstLevel' && button.disabled ? levelTexts.locked : levelTexts[id];
     }
     this.menuStatus.textContent = this.status.textContent = '';
+  }
+
+  private async openUiTest(): Promise<void> {
+    if (this.state !== 'menu') return;
+    this.state = 'loading';
+    this.uiTestButton.disabled = true;
+    try {
+      const { UiTestScene } = await import('./UiTestScene');
+      if (this.events.signal.aborted) return;
+      this.uiTest = new UiTestScene(this.frame, () => {
+        this.uiTest?.dispose();
+        this.uiTest = undefined;
+        if (location.hash === '#ui-test') history.replaceState(history.state, '', location.pathname + location.search);
+        this.showMenu();
+        this.uiTestButton.focus();
+      });
+      this.menu.hidden = true;
+      this.state = 'ui-test';
+    } catch (error) {
+      console.error('Failed to load ui-test', error);
+      this.showMenu();
+      this.menuStatus.textContent = texts.loadError;
+    }
   }
 
   private async start(touch: boolean, requested?:LevelId): Promise<void> {
@@ -94,6 +123,7 @@ export class SceneController {
     this.audio.unlock();
     this.state = 'loading';
     this.startButton.disabled = true;
+    this.uiTestButton.disabled = true;
     for (const button of this.levelButtons.values()) button.disabled = true;
     this.startButton.textContent = texts.loading;
     this.workshop.hidden = false;
@@ -135,6 +165,7 @@ export class SceneController {
 
   dispose(): void {
     this.events.abort();
+    this.uiTest?.dispose();
     this.game?.dispose();
     this.store.save();
     this.audio.dispose();

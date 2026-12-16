@@ -3,134 +3,154 @@ import type { PlayerCharacter } from '../entities/player/PlayerCharacter';
 import type { PlayerProfile } from '../data/profile/PlayerProfile';
 import type { RunProfile } from '../data/profile/RunProfile';
 import type { EnemyWaveController } from '../systems/waves/EnemyWaveController';
-import { texts } from './texts';
-import { levelTexts } from './levelTexts';
 import type { LevelScenario } from '../levels/scenarios/LevelScenario';
 import type { BuffSystem } from '../systems/buffs/BuffSystem';
+import type { ShopBlock } from '../systems/interaction/InteractionActions';
+import { levelTexts } from './levelTexts';
+import { languageSettings } from '../data/settings/LanguageSettings';
+import { hudTexts } from '../data/localization/hudTexts';
+import { effectBar,shipAssistant,type Effect } from './components/PlayerNotices';
+import { healthBar } from './components/GameControls';
+import { hudLayout,translateHud } from './components/HudLayout';
 
-type HealthMeter={track:HTMLDivElement;fill:HTMLDivElement;value:HTMLSpanElement};
+const drinks={ammo:'ammoSoda',heroDamage:'orangeSoda',speed:'frostCola',health:'cola'} as const;
+const drinkKeys=Object.keys(drinks) as (keyof typeof drinks)[];
+const english:Record<string,string>={
+  [levelTexts.defend]:'Defend the core from zombies.',
+  [levelTexts.firstFight]:'Hold off the first wave. Your turret is broken.',
+  [levelTexts.restoreStage]:'Restore the turret and door, then clean up debris.',
+  [levelTexts.reloadStage]:'Prepare for the final assault.',
+  [levelTexts.lastStand]:'Last stand! Hold out as long as you can.',
+  [levelTexts.repairDoor]:'Repair and close the door.',
+  [levelTexts.rebuild]:'Rebuild the turret.',
+  [levelTexts.reload]:'Reload or rebuild the turret.',
+  [levelTexts.clean]:'Clear debris from rooms and corridors.'
+};
+
+function setText(node:Element,value:string){
+  if(node.textContent!==value)node.textContent=value;
+}
 
 export class RunHud {
-  private readonly root: HTMLDivElement;
-  private readonly left: HTMLDivElement;
-  private readonly player: HealthMeter;
-  private readonly core: HealthMeter;
-  private readonly wallet: HTMLDivElement;
-  private readonly gold: HTMLSpanElement;
-  private readonly experience: HTMLSpanElement;
-  private readonly center: HTMLDivElement;
-  private readonly centerHeading: HTMLDivElement;
-  private readonly centerMain: HTMLDivElement;
-  private readonly objective=document.createElement('p');
-  private readonly tasks=document.createElement('ul');
-  private readonly buff=document.createElement('div');
+  private readonly events=new AbortController();
+  readonly root=hudLayout(document.querySelector('#workshop')!,this.events.signal);
+  private readonly player=healthBar('heart','player',0,1);
+  private readonly core=healthBar('core','core',0,1);
+  private readonly coins=this.root.querySelector('.ut-wallet b')!;
+  private readonly xp=this.root.querySelector('.ut-wallet span:last-child b')!;
+  private readonly wave=this.root.querySelector('.ut-wave-row strong span:last-child')!;
+  private readonly enemies=this.root.querySelector<HTMLElement>('.ut-enemies')!;
+  private readonly remaining=this.enemies.querySelector('span:last-child')!;
+  private readonly timer=this.root.querySelector('.ut-wave b')!;
+  private readonly phase=this.root.querySelector('.ut-wave>span span')!;
+  private readonly assistant=shipAssistant(()=>this.nextMessage());
+  private messages:string[]=[];
+  private messageIndex=0;
+  private nextAt=0;
+  private hint='';
   private readonly frost=document.createElement('div');
   private frostOpacity=0;
+  private effects?:ReturnType<typeof effectBar>;
+  private effectEvents=new AbortController();
+  private effectKey='';
   private readonly dropHint=document.createElement('div');
-  constructor() {
+  private t=hudTexts.ru;
+
+  constructor(){
+    this.root.classList.add('run-hud');
     this.frost.className='frost-edges';
     this.frost.setAttribute('aria-hidden','true');
     document.querySelector('#game-canvas')!.after(this.frost);
-    this.root=document.createElement('div'); this.root.className='run-hud';
-    this.left=document.createElement('div'); this.left.className='run-hud__left';
-    this.center=document.createElement('div'); this.center.className='run-hud__center';
-    this.root.append(this.left,this.center);
-    this.player=this.createMeter(texts.player,'player',this.left);
-    const objective=this.objective;
-    objective.className='run-hud__objective';
-    objective.textContent=texts.objective;
-    this.wallet=document.createElement('div'); this.wallet.className='run-wallet';
-    const coin=document.createElement('span'); coin.className='run-wallet__coin';
-    coin.setAttribute('aria-hidden','true');
-    this.gold=document.createElement('span'); this.gold.className='run-wallet__amount';
-    this.experience=document.createElement('span'); this.experience.className='run-wallet__experience';
-    this.wallet.append(coin,this.gold,this.experience);
-    this.buff.hidden=true;
-    this.buff.style.whiteSpace='pre-line';
-    this.left.append(this.wallet,this.buff,objective);
-    this.tasks.className='run-hud__tasks';
-    this.left.append(this.tasks);
-    this.core=this.createMeter(texts.core,'core',this.center);
-    this.centerHeading=document.createElement('div'); this.centerHeading.className='wave-center-status__heading';
-    this.centerMain=document.createElement('div'); this.centerMain.className='wave-center-status__main';
-    this.center.append(this.centerHeading,this.centerMain);
+    this.root.querySelector('.ut-player')!.prepend(this.player.element);
+    this.root.querySelector('.ut-wave')!.prepend(this.core.element);
     this.dropHint.className='held-kit-action';
-    this.dropHint.textContent=`R · ${texts.interactR.drop}`;
     this.dropHint.hidden=true;
-    document.querySelector('#workshop')!.append(this.root,this.dropHint);
+    this.root.append(this.assistant.element,this.dropHint);
+    const unsubscribe=languageSettings.subscribe(code=>{
+      this.t=translateHud(this.root,code);
+      this.dropHint.textContent='R · '+this.t.drop;
+      this.effects?.translate(this.t);
+    });
+    this.events.signal.addEventListener('abort',unsubscribe);
   }
-  update(player: PlayerCharacter, core: Core, profile: PlayerProfile,
-    run: RunProfile, waves: EnemyWaveController, scenario:LevelScenario): void {
-    this.objective.textContent=scenario.objective;
-    const signature=scenario.requirements.items.map(item=>`${item.complete}:${item.label}`).join('|');
-    if (this.tasks.dataset.signature!==signature) {
-      this.tasks.dataset.signature=signature;
-      this.tasks.replaceChildren(...scenario.requirements.items.map(item=>{
-        const row=document.createElement('li');
-        row.textContent=`${item.complete?levelTexts.done:levelTexts.pending}: ${item.label}`;
-        row.classList.toggle('is-complete',item.complete); return row;
-      }));
+
+  update(player:PlayerCharacter,core:Core,profile:PlayerProfile,run:RunProfile,
+    waves:EnemyWaveController,scenario:LevelScenario,ammoNotice=''){
+    this.player.set(Math.ceil(player.health),player.maxHealth);
+    this.core.set(Math.ceil(core.health),core.maxHealth);
+    setText(this.coins,String(run.coins));
+    setText(this.xp,String(profile.experience));
+    const s=waves.status,t=this.t,range=waves.totalWaves===0;
+    const counting=!range && (s.phase==='preparation'||s.phase==='intermission');
+    const seconds=Math.ceil(s.secondsRemaining);
+    const part=(n:number)=>String(n).padStart(2,'0');
+    if(this.enemies.hidden!==range){
+      this.wave.parentElement!.hidden=range;
+      this.enemies.hidden=range;
     }
-    this.updateMeter(this.player,player.health,player.maxHealth);
-    this.updateMeter(this.core,core.health,core.maxHealth);
-    this.gold.textContent=`${texts.coins}: ${run.coins}`;
-    this.experience.textContent=`${texts.experience}: ${profile.experience}`;
-    const s=waves.status;
-    if(waves.totalWaves===0) {
-      this.center.classList.remove('wave-center-status--cleanup');
-      this.centerHeading.textContent=texts.mannequinRange;
-      this.centerMain.textContent=texts.mannequinRangeHint;
-      return;
-    }
-    const counting=s.phase==='preparation' || s.phase==='intermission';
-    const cleaning=s.phase==='objectives';
-    const complete=s.phase==='complete';
-    this.center.classList.toggle('wave-center-status--cleanup',cleaning || complete);
-    this.centerHeading.textContent=waves.endlessLimit ? 'Бесконечная волна' : texts.waveProgress(s.wave,waves.totalWaves);
-    this.centerMain.textContent=complete ? levelTexts.victory : cleaning ? levelTexts.tasks : counting
-      ? `${Math.ceil(s.secondsRemaining)} с` : waves.endlessLimit
-      ? `Зомби ${s.remaining} / ${waves.endlessLimit}` : texts.enemiesRemaining(s.remaining);
+    setText(this.wave,waves.endlessLimit?'∞':s.wave+(waves.totalWaves?' / '+waves.totalWaves:''));
+    setText(this.remaining,String(waves.enemiesRemaining));
+    setText(this.phase,range?t.training:counting?t.attackIn:s.phase==='complete'?t.win:s.phase==='objectives'?t.prep:t.battle);
+    setText(this.timer,counting?part(Math.floor(seconds/60))+':'+part(seconds%60):'');
+
+    const translate=(label:string)=>t===hudTexts.en?english[label] ?? label:label;
+    const messages=scenario.requirements.items.filter(task=>!task.complete).map(task=>translate(task.label));
+    if(!messages.length)messages.push(range?t.rangeHint:translate(scenario.objective));
+    if(ammoNotice && !range && !scenario.requirements.items.length)messages.unshift(ammoNotice);
+    if(messages.length!==this.messages.length || messages.some((value,i)=>value!==this.messages[i])){
+      this.messages=messages;
+      this.messageIndex=-1;
+      this.nextMessage();
+    }else if(messages.length>1 && performance.now()>this.nextAt)this.nextMessage();
   }
-  showBuff(buffs:BuffSystem,repair?:string) {
-    const ammo=buffs.get('ammo'),speed=buffs.get('speed');
-    let label=ammo ? 'Боезапас +'+ammo.bonusPercent+'% · волн '+ammo.waves : '';
-    const health=buffs.get('health');
-    if (health) label+=(label ? '\n' : '')+'Макс. HP +'+health.bonusPercent+'% · волн '+health.waves;
-    if (speed) label+=(label ? '\n' : '')+'Скорость +'+speed.bonusPercent+'% · волн '+speed.waves;
-    const damage=buffs.get('heroDamage');
-    if (damage) label+=(label ? '\n' : '')+'Урон героя +'+damage.bonusPercent+'% · волн '+damage.waves;
-    if (repair) label=repair;
-    if (this.buff.textContent!==label) {
-      this.buff.textContent=label;
-      this.buff.hidden=!label;
-    }
+
+  private nextMessage(){
+    this.messageIndex=(this.messageIndex+1)%this.messages.length;
+    this.nextAt=performance.now()+6000;
+    this.assistant.say(this.hint || this.messages[this.messageIndex]);
   }
-  showDropHint(show:boolean):void { this.dropHint.hidden=!show; }
-  showFrost(opacity:number):void {
-    if (this.frostOpacity===opacity) return;
+
+  showBuff(buffs:BuffSystem,price?:number,slowed=false,blocked?:ShopBlock){
+    const hint=blocked?this.t[blocked]:price===undefined?'':this.t.fix+' · '+this.t.hammer+' · '+price+' '+(this.t===hudTexts.ru?'мон.':'coins');
+    if(hint!==this.hint){
+      this.hint=hint;
+      this.assistant.say(hint || this.messages[this.messageIndex]);
+    }
+    let signature=this.frostOpacity>0?(slowed?'freezing':'cold'):'';
+    for(const key of drinkKeys){
+      const buff=buffs.get(key);
+      if(buff)signature+='|'+key+buff.waves+':'+buff.bonusPercent;
+    }
+    if(this.effectKey===signature)return;
+    this.effectKey=signature;
+    const effects:Effect[]=[];
+    for(const key of drinkKeys){
+      const buff=buffs.get(key);
+      if(buff)effects.push({id:drinks[key],waves:buff.waves,bonus:buff.bonusPercent});
+    }
+    if(this.frostOpacity>0)effects.push({id:'frost',mild:!slowed});
+    this.effectEvents.abort();
+    this.effects?.element.remove();
+    this.effects=undefined;
+    if(!effects.length)return;
+    this.effectEvents=new AbortController();
+    this.effects=effectBar(effects,this.effectEvents.signal);
+    this.effects.element.setAttribute('aria-label',this.t.effects);
+    this.effects.translate(this.t);
+    this.root.append(this.effects.element);
+  }
+
+  showDropHint(show:boolean){if(this.dropHint.hidden===show)this.dropHint.hidden=!show;}
+  showFrost(opacity:number){
+    if(this.frostOpacity===opacity)return;
     this.frostOpacity=opacity;
     this.frost.style.opacity=String(opacity);
     this.frost.classList.toggle('is-cold',opacity>0);
   }
-  dispose(): void { this.root.remove(); this.dropHint.remove(); this.frost.remove(); }
-  private createMeter(label:string,kind:string,parent:HTMLElement):HealthMeter {
-    const root=document.createElement('div'); root.className=`health-meter health-meter--${kind}`;
-    const heading=document.createElement('div'); heading.className='health-meter__heading';
-    const name=document.createElement('span'); name.textContent=label;
-    const value=document.createElement('span'); value.className='health-meter__value';
-    heading.append(name,value);
-    const track=document.createElement('div'); track.className='health-meter__track';
-    track.setAttribute('role','progressbar'); track.setAttribute('aria-label',label);
-    track.setAttribute('aria-valuemin','0');
-    const fill=document.createElement('div'); fill.className='health-meter__fill';
-    track.append(fill); root.append(heading,track); parent.append(root);
-    return {track,fill,value};
-  }
-  private updateMeter(meter:HealthMeter,health:number,maxHealth:number):void {
-    const value=Math.max(0,Math.min(maxHealth,Math.ceil(health)));
-    meter.value.textContent=`${value} / ${maxHealth}`;
-    meter.fill.style.width=`${maxHealth>0 ? 100*value/maxHealth : 0}%`;
-    meter.track.setAttribute('aria-valuenow',String(value));
-    meter.track.setAttribute('aria-valuemax',String(maxHealth));
+  dispose(){
+    this.events.abort();
+    this.effectEvents.abort();
+    this.root.remove();
+    this.frost.remove();
   }
 }

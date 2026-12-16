@@ -29,13 +29,13 @@ export class ArcadeRoom implements RoomModule,RoomControl {
 
   constructor(private ctx:RoomMount){
     this.view=new ArcadeVisual(ctx.asset,ctx.center);
-    this.geometry=arcadeGeometry(ctx);
+    this.geometry=arcadeGeometry(ctx,this.view);
     this.turretSlots=['01','02'].map(id=>this.view.at('TurretSlot_'+id,0,-.054,0));
     this.prizes=new Trophies(ctx,this.view);
     this.pilot=new PilotConsole(ctx,this.view,this.hud,this.geometry.base);
     this.claw=new ClawMachine(ctx,this.view,this.hud);
     this.seat=ctx.center.add(new Vector3(0,1.14,0));
-    this.booth=this.view.at('Star_Catcher',0,1.64,.94);
+    this.booth=this.view.at('Star_Catcher',0,1.6,1.52);
   }
   action(ray:Ray,buying:boolean):InteractionActions|undefined{
     if(this.mode)return;
@@ -51,7 +51,7 @@ export class ArcadeRoom implements RoomModule,RoomControl {
       this.seatPrompt.copyFrom(this.seat).addInPlace(toward.normalize().scaleInPlace(offset));
       return {e:'station',ePosition:this.seatPrompt,eLabel:'Сесть в турель'};
     }
-    if(!near(this.booth) || !this.ctx.aiming.at(ray,this.booth,1.26))return;
+    if(!near(this.booth) || !this.ctx.aiming.at(ray,this.booth,1.52,this.geometry.lip))return;
     if(this.prizes.waiting)return {e:'station',ePosition:this.booth,eLabel:'Забрать приз'};
     if(!buying || this.combat || this.claw.spent)
       return {notice:{position:this.booth,label:'Следующая попытка после волны'}};
@@ -85,20 +85,18 @@ export class ArcadeRoom implements RoomModule,RoomControl {
     };
     this.mode=mode;
     this.hud.show(mode);
-    cam.parent=null;
     if(mode==='pilot'){
+      cam.parent=null;
       // Keep the horizon in sync with yaw and pitch even after the recoil roll settles.
       cam.updateUpVectorFromRotation=true;
       cam.fov=1.29;
       this.pilot.aim(0,0,false);
     }else{
-      cam.position.copyFrom(this.view.at('Star_Catcher',0,2.52,4.52));
-      cam.setTarget(this.view.at('Star_Catcher',0,1.86,0));
-      cam.fov=1.02;
-      this.hud.grab(0,0,false,'Наведи клешню на игрушку');
+      this.claw.enter();
     }
   }
   private leave(){
+    if(this.mode==='claw')this.claw.leave();
     this.restore?.();
     this.restore=undefined;
     this.mode=undefined;

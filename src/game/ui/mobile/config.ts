@@ -1,1 +1,1 @@
-export const mobileControlsConfig={ joystickSizePixels:116 } as const;
+export const mobileControlsConfig={ stickTravelFraction:.26 } as const;

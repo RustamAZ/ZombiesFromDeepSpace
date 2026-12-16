@@ -1,5 +1,6 @@
 export const arcadeConfig={
-  kind:'arcade',model:'arcade.glb',width:21.12,length:25.08,height:6.1,exitHeight:0,turretLimit:2,
+  kind:'arcade',model:'arcade.glb?v=trim2',width:21.12,length:25.08,height:6.1,exitHeight:0,turretLimit:2,
+  decorClearanceMeters:.06,
   reachMeters:3.35,
   seat:{
     reachMeters:3.85,interactionRadiusMeters:2.05,promptOffsetMeters:1.3,visualRadiusMeters:3,
@@ -8,10 +9,14 @@ export const arcadeConfig={
     traceSeconds:.104,turnRadiansPerPixel:.0022,eyeHeight:1.8675,eyeOffset:.777
   },
   claw:{
-    price:1,slotCount:12,scale:.842,travelMetersPerSecond:1.05,grabRadiusMeters:.222,
-    floor:1.292,left:-.83,right:.84,front:.46,back:-.39,
+    price:1,slotCount:12,scale:.842,travelMetersPerSecond:1.05,
+    grabRadiusMeters:.198,toyMarkerRadiusMeters:.142,
+    floor:1.292,left:-1.38,right:1.39,front:.46,back:-.39,
+    caseWidthMeters:3.69,glassHalfWidthMeters:1.67,
+    approachSeconds:.5,eyeHeightMeters:2.54,eyeDistanceMeters:3.65,pitchRadians:.079,fovRadians:1.15,
+    tiltRadians:.44,stickResponsePerSecond:18,pressDepthMeters:.075,pressSeconds:.28,
     descendSeconds:.68,riseSeconds:.62,returnSeconds:.85,dropSeconds:.75,
-    chuteX:-.76,chuteZ:.397
+    chuteX:-1.31,chuteZ:.397
   }
 } as const;
 

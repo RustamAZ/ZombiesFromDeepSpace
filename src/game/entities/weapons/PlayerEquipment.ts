@@ -29,6 +29,7 @@ export class PlayerEquipment {
     this.visibleSlot = selected;
   }
 
+  get switching(){return this.switchPhase!=='idle';}
   get selectedId(): EquipmentSlotId { return this.selected.id; }
   get selectedSlot(): WeaponSlot { return this.selected; }
 
