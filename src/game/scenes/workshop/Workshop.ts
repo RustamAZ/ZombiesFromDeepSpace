@@ -119,7 +119,7 @@ export class Workshop {
     this.ammo = new AmmoSupply(scene, reactor?.center ?? (level.ammoDepotPosition && new Vector3(...level.ammoDepotPosition)),
       this.carry, aiming, this.runProfile, assets.ammoCrate, assets.ammoShop);
     const corePosition = reactor?.center ?? this.layout.center('core').addInPlace(new Vector3(0, 0, 2.5 - halfRoom));
-    const coreView=new CoreVisual(scene, corePosition, reactor?.height);
+    const coreView=new CoreVisual(scene, corePosition, assets.reactorCore);
     this.visibility?.track(coreView.root.getChildMeshes(),corePosition,reactorBaseWidth);
     this.core = new Core(coreView, undefined, onCoreDestroyed);
     const core = this.core;
@@ -247,6 +247,7 @@ export class Workshop {
     this.coins.update(dt, player.feet);
     this.throws.update(dt);
     this.visibility?.update();
+    this.core.visual.update(timeSeconds,this.visibility);
     this.zombies.update(dt, player, timeSeconds);
     this.zombies.prepareSpawnModels(this.waves.modelsToPrepare);
     this.boarding?.update(dt);

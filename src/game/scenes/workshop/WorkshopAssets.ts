@@ -12,7 +12,7 @@ export class WorkshopAssets {
   private constructor(readonly turret: ImportedTurretAsset, readonly turretKit: AssetContainer, readonly zombie?: ImportedZombieAsset,
     readonly vacuum?: ModelAsset, readonly blaster?: ModelAsset, readonly hammer?: ModelAsset,
     readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset, readonly reactorRoom?: AssetContainer,
-    readonly turretShop?: AssetContainer, readonly ammoShop?: AssetContainer, readonly ammoCrate?: AssetContainer,
+    readonly reactorCore?: AssetContainer, readonly turretShop?: AssetContainer, readonly ammoShop?: AssetContainer, readonly ammoCrate?: AssetContainer,
     readonly trashAirlock?: AssetContainer, readonly boardingShip?: AssetContainer, readonly roomModels = new Map<string,AssetContainer>()) { }
 
   static async load(scene: Scene, level: LevelDefinition): Promise<WorkshopAssets> {
@@ -29,6 +29,9 @@ export class WorkshopAssets {
       ModelAsset.load(scene, vacuumButtonHandConfig.assetUrl, 'interaction-hand'),
       level.rooms.core.reactorCeiling
         ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/reactor-room.glb`, scene)
+        : undefined,
+      level.rooms.core.reactorCeiling
+        ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/reactor-core.glb`, scene)
         : undefined,
       level.rooms.core.reactorCeiling
         ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/turret-shop.glb`, scene)
@@ -57,6 +60,7 @@ export class WorkshopAssets {
     this.boardingShip?.dispose();
     this.zombie?.dispose();
     this.reactorRoom?.dispose();
+    this.reactorCore?.dispose();
     this.turretShop?.dispose();
     this.ammoShop?.dispose();
     this.ammoCrate?.dispose();
