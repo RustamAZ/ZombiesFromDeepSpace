@@ -41,6 +41,27 @@ export async function runScenario(gameModule) {
   door.open();
   door.update(door.config.slideDurationSeconds+.01,()=>false);
   const initialHealth = zombie.health;
+  const left = document.querySelector('.ut-move-zone');
+  const right = document.querySelector('.ut-fire-zone');
+  const fire = right.querySelector('.ut-stick');
+  // Synthetic touches have no OS pointer for capture. Dispatch each finger to its own surface.
+  left.setPointerCapture = right.setPointerCapture = () => {};
+  const finger = (node,type,pointerId,clientX,clientY) => node.dispatchEvent(
+    new PointerEvent(type,{pointerType:'touch',bubbles:true,pointerId,clientX,clientY}));
+  const pad = fire.getBoundingClientRect();
+  const x = pad.left+pad.width/2, y = pad.top+pad.height/2;
+  finger(left,'pointerdown',1,120,150);
+  finger(left,'pointermove',1,200,150);
+  assert(input.moveX>0 && !input.consumeLook().x, 'Left drag rotated camera or did not move');
+  finger(right,'pointerdown',2,x-120,y);
+  finger(fire,'pointermove',2,x,y);
+  assert(input.consumeLook().x>0 && input.moveX>0 && !input.primaryAction && !fire.style.transform,
+    'Swiping across fire interrupted movement, moved the button or fired');
+  finger(left,'pointerup',1,200,150);
+  assert(!input.moveX && !input.allowAutoFire, 'Releasing movement interrupted look');
+  advance(10);
+  assert(!shots.length, 'Auto-fired while looking around');
+  finger(right,'pointerup',2,x,y);
   advance(40);
   assert(shots.length >= 3 && zombie.health < initialHealth, 'Did not fire and deal damage through the open door');
   assert(shots.every((time,i)=>!i || time-shots[i-1]+1e-8 >= blaster.config.shotIntervalSeconds), 'Bypassed shot cooldown');
@@ -50,7 +71,7 @@ export async function runScenario(gameModule) {
   assert(shots.length === aimedShots, 'Kept firing after the crosshair moved off the target');
   door.open();
   input.setMode('desktop');
-  assert(!document.querySelector('.ut-fire-zone').getClientRects().length &&
+  assert(!left.getClientRects().length && !right.getClientRects().length &&
     !document.querySelector('.ut-context').getClientRects().length,'Touch controls visible in desktop mode');
   faceTarget();
   advance(18);
@@ -73,12 +94,13 @@ export async function runScenario(gameModule) {
   assert(zombie.state === 'dead' && shots.length === beforePause, 'Fired at a dead zombie');
   door.close();
   door.update(door.config.slideDurationSeconds+.01,()=>false);
-  const fireButton = document.querySelector('.ut-fire-zone');
-  // Synthetic touch events have no OS pointer to capture. Keep the real button handlers.
-  fireButton.setPointerCapture = () => {};
-  touch('.ut-fire-zone');
+  finger(fire,'pointerdown',3,x,y);
+  finger(right,'pointermove',3,x-100,y);
+  assert(input.primaryAction && input.consumeLook().x<0 && fire.getBoundingClientRect().left<pad.left,
+    'Dragging the fire stick did not aim and fire');
   advance(1);
-  fireButton.dispatchEvent(new PointerEvent('pointerup',{pointerType:'touch',bubbles:true}));
+  finger(right,'pointercancel',3,x-100,y);
+  assert(!input.primaryAction && !fire.style.transform, 'Cancelled fire gesture did not reset');
   advance(18);
   assert(shots.length === beforePause+1 && door.isDamaged, 'Manual touch fire failed on cover');
   const walker = workshop.zombies.create(lane.subtract(forward.scale(5.8)),false);
@@ -106,6 +128,7 @@ export async function runScenario(gameModule) {
   advance(2);
   assert(repaired.state==='opening' || repaired.state==='open','Door did not open');
   return {metrics:{},load:{aimedShots},checks:{closedDoor:true,openDoor:true,lookAway:true,
-    desktop:true,switchWeapon:true,pause:true,deadEnemy:true,manualTouchFire:true,movingEnemy:true,repair:true,open:true},
+    desktop:true,switchWeapon:true,pause:true,deadEnemy:true,dualTouch:true,lookOnly:true,
+    manualTouchFire:true,movingEnemy:true,repair:true,open:true},
     environment:{browser:navigator.userAgent,width:engine.getRenderWidth(),height:engine.getRenderHeight()}};
 }

@@ -8,37 +8,38 @@ interface StickEvents {
 }
 
 export function thumbstick(label:'moveStick'|'fireStick',signal:AbortSignal,events?:StickEvents){
-  const floating=label==='fireStick';
+  const fire=label==='fireStick';
   const pad=document.createElement('div');
   pad.className='ut-stick';
   pad.dataset.label=label;
   pad.setAttribute('role','img');
   pad.innerHTML=`<svg viewBox="0 0 100 100" aria-hidden="true">
     <path fill="currentColor" d="M43 13 50 7 57 13Z M43 87 50 93 57 87Z M13 43 7 50 13 57Z M87 43 93 50 87 57Z"/>
-  </svg><i>${floating?icon('cartridge'):''}</i>`;
+  </svg><i>${fire?icon('cartridge'):''}</i>`;
   const knob=pad.querySelector('i')!;
-  const surface=floating?document.createElement('div'):pad;
-  if(floating){
-    surface.className='ut-fire-zone';
-    surface.append(pad);
-  }
+  const surface=document.createElement('div');
+  surface.className=fire?'ut-fire-zone':'ut-move-zone';
+  surface.append(pad);
+  let looking=false;
   let pointer:number|undefined;
   let homeX=0, homeY=0, centerX=0, centerY=0, radius=0, hudScale=1;
   let lastX=0,lastY=0;
   const move=(event:PointerEvent)=>{
     if(event.pointerId!==pointer||!hudScale)return;
+    const dx=event.clientX-lastX,dy=event.clientY-lastY;
+    lastX=event.clientX;
+    lastY=event.clientY;
+    if(looking){events?.move(0,0,dx,dy);return;}
     const x=event.clientX-centerX;
     const y=event.clientY-centerY;
     const scale=radius/Math.max(radius,Math.hypot(x,y));
-    events?.move(x*scale/radius,y*scale/radius,event.clientX-lastX,event.clientY-lastY);
-    lastX=event.clientX;
-    lastY=event.clientY;
-    if(floating){
+    events?.move(x*scale/radius,y*scale/radius,dx,dy);
+    if(fire){
       // When dragged past the rim, keep the knob under the finger.
       centerX=event.clientX-x*scale;
       centerY=event.clientY-y*scale;
-      pad.style.transform=`translate(${(centerX-homeX)/hudScale}px,${(centerY-homeY)/hudScale}px)`;
     }
+    pad.style.transform=`translate(${(centerX-homeX)/hudScale}px,${(centerY-homeY)/hudScale}px)`;
     knob.style.transform=`translate(${x*scale/hudScale}px,${y*scale/hudScale}px)`;
   };
   surface.onpointerdown=event=>{
@@ -52,12 +53,13 @@ export function thumbstick(label:'moveStick'|'fireStick',signal:AbortSignal,even
     if(!box.width){events?.start?.();return;}
     homeX=box.left+box.width/2;
     homeY=box.top+box.height/2;
-    centerX=floating?event.clientX:homeX;
-    centerY=floating?event.clientY:homeY;
+    centerX=lastX=event.clientX;
+    centerY=lastY=event.clientY;
+    // Lock the gesture until release, even if a swipe crosses the fire button.
+    looking=fire && !pad.contains(event.target as Node);
+    if(looking)return;
     radius=box.width*mobileControlsConfig.stickTravelFraction;
     pad.classList.add('active');
-    lastX=event.clientX;
-    lastY=event.clientY;
     events?.start?.();
     move(event);
   };
@@ -67,7 +69,8 @@ export function thumbstick(label:'moveStick'|'fireStick',signal:AbortSignal,even
     const id=pointer;
     pointer=undefined;
     if(surface.hasPointerCapture(id))surface.releasePointerCapture(id);
-    events?.end();
+    if(!looking)events?.end();
+    looking=false;
     pad.classList.remove('active');
     pad.style.transform='';
     knob.style.transform='';
@@ -77,5 +80,5 @@ export function thumbstick(label:'moveStick'|'fireStick',signal:AbortSignal,even
   };
   window.addEventListener('resize',reset,{signal});
   signal.addEventListener('abort',reset,{once:true});
-  return {surface,reset};
+  return {surface,reset,get looking(){return looking;}};
 }

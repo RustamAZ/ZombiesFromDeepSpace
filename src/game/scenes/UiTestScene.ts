@@ -79,8 +79,8 @@ export class UiTestScene {
       {name:'freezer',slots:['low','ready','ready','ready']},
       {name:'arcade',slots:['ready','locked']}
     ],this.events.signal);
-    root.prepend(thumbstick('fireStick',this.events.signal).surface);
-    root.append(assistant.element,effects.element,turrets.element,thumbstick('moveStick',this.events.signal).surface);
+    root.prepend(thumbstick('moveStick',this.events.signal).surface,thumbstick('fireStick',this.events.signal).surface);
+    root.append(assistant.element,effects.element,turrets.element);
     const renderActions=previewActions(root);
     const [minus,plus]=root.querySelectorAll<HTMLButtonElement>('.ut-tools button');
     const changeHealth=(delta:number)=>{

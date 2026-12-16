@@ -170,7 +170,8 @@
 }
 .ut-context b .game-icon { width:12px; height:12px }
 .ut-context button:active i { transform:translateY(3px) scale(.94) }
-.ut-fire-zone { display:none; position:absolute; inset:0 0 0 50%; touch-action:none; user-select:none }
+.ut-move-zone,.ut-fire-zone { display:none; position:absolute; inset:0 0 0 50%; touch-action:none; user-select:none }
+.ut-move-zone { inset:0 50% 0 0; overflow:clip }
 .ut-stick {
   display:none; position:absolute; bottom:var(--stick-bottom);
   width:var(--stick-size); aspect-ratio:1; border-radius:50%;
@@ -179,8 +180,9 @@
   box-shadow:inset 0 0 12px #80dbff35,0 2px 6px #04122477;
   touch-action:none; user-select:none;
 }
-.ut-stick[data-label=moveStick] { left:var(--stick-inset) }
-.ut-fire-zone .ut-stick { right:var(--stick-inset); pointer-events:none }
+.ut-move-zone .ut-stick { left:var(--stick-inset); pointer-events:none }
+.ut-fire-zone .ut-stick { right:var(--stick-inset) }
+.ut-fire-zone .ut-stick.active { pointer-events:none }
 .ut-stick>svg { position:absolute; inset:0; pointer-events:none }
 .ut-stick i {
   display:grid; place-items:center;
@@ -204,7 +206,7 @@
   &>.gc-assistant { font-size:12px; width:30%; top:calc(var(--pad) + 96px); padding:.55em .68em }
   .ut-actions { gap:8px }
   .ut-wallet { font-size:12px; gap:.44em }
-  .ut-fire-zone { display:block }
+  .ut-move-zone,.ut-fire-zone { display:block }
   .ut-target { display:grid }
   .ut-context { display:block }
   .ut-stick { display:grid; place-items:center }
@@ -241,7 +243,7 @@
 @media (prefers-reduced-motion:reduce) { .ut-inventory button,.ut-stick i { transition:none } }
 
 .run-hud { z-index:3; pointer-events:none; user-select:none }
-.run-hud :is(dialog,button,.gc-turrets,.ut-fire-zone,.ut-stick[data-label=moveStick]) { pointer-events:auto }
+.run-hud :is(dialog,button,.gc-turrets,.ut-fire-zone,.ut-move-zone) { pointer-events:auto }
 .run-hud [hidden] { display:none!important }
 .run-hud .ut-inventory button:disabled,.ut-context button:disabled { opacity:.55; cursor:default }
 .run-hud .ut-context button:disabled b { color:#ffa49b; border-color:currentColor }
@@ -266,7 +268,7 @@
 .run-hud .gc-turrets b { color:#fff; text-shadow:0 1px 3px #000,0 -1px 2px #0f172a }
 .run-hud .ut-stick { background-color:#0b233cb3 }
 .arcade-playing .run-hud :is(.ut-player,.ut-inventory,.gc-assistant,.gc-effects,.gc-turrets) { display:none }
-.arcade-playing:not(.claw-playing) .run-hud .ut-stick[data-label=moveStick] { display:none }
+.arcade-playing:not(.claw-playing) .run-hud .ut-move-zone { display:none }
 .claw-playing .run-hud .ut-wave { left:var(--pad); transform:none }
 .claw-playing .run-hud :is(.gc-core,.ut-wave-row,.ut-fire-zone .ut-stick) { display:none }
 .claw-playing .run-hud .ut-fire-zone {

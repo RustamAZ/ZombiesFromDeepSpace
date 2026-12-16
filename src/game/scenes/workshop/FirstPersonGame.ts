@@ -343,7 +343,7 @@ export class FirstPersonGame {
         started = profiler?.stamp() ?? 0;
         const used = this.player.updatePrimaryAction(this.input.primaryAction,
           !busy && !this.workshop.carry.item && !this.handView?.isShowing, this.time, dt,
-          presses, this.input.mode === 'mobile' && this.damage.hasActors);
+          presses, this.input.allowAutoFire && this.damage.hasActors);
         if (used && this.player.equipment.selectedId === 'primary') this.audio.play('shot');
         if (profiler) profiler.add('heldItem', profiler.stamp() - started);
         const playerHealth = this.player.health;

@@ -10,8 +10,9 @@ export class InputController {
   private readonly mobile:MobileInput;
   private modeValue:InputMode='desktop';
   private playing=false;
-  constructor(canvas:HTMLCanvasElement,hud:HTMLElement) { this.desktop=new DesktopInput(canvas); this.mobile=new MobileInput(canvas,hud); }
+  constructor(canvas:HTMLCanvasElement,hud:HTMLElement) { this.desktop=new DesktopInput(canvas); this.mobile=new MobileInput(hud); }
   get mode():InputMode { return this.modeValue; }
+  get allowAutoFire():boolean { return this.modeValue==='mobile' && !this.mobile.controls.looking; }
   get moveX():number { return this.active.moveX; }
   get moveZ():number { return this.active.moveZ; }
   get primaryAction():boolean { return this.active.primaryAction; }

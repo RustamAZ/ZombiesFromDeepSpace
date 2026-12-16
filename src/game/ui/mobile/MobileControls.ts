@@ -46,8 +46,8 @@ export class MobileControls {
     this.actions.className='ut-context';
     this.actions.dataset.label='actions';
     this.actions.setAttribute('role','group');
-    root.prepend(this.fire.surface);
-    root.append(this.move.surface,this.actions);
+    root.prepend(this.move.surface,this.fire.surface);
+    root.append(this.actions);
     const unsubscribe=languageSettings.subscribe(code=>{this.t=hudTexts[code];this.signature='';});
     this.events.signal.addEventListener('abort',unsubscribe);
     this.setVisible(false);
@@ -80,6 +80,7 @@ export class MobileControls {
     if(a.r)add(a.r==='drop'?'drop':'upgrade','alternate',a.upgradeCost);
   }
 
+  get looking(){return this.fire.looking;}
   setTouchMode(touch:boolean){this.root.classList.toggle('touch',touch);}
 
   setVisible(visible:boolean){
