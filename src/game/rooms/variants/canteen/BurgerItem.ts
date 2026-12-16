@@ -11,12 +11,14 @@ export class BurgerItem extends HandItem {
   private readonly layers:Ingredient[]=[];
   private madeThisRound=false;
 
-  constructor(visual:CanteenVisual,anchor:TransformNode,private readonly heal:(fraction:number)=>boolean) {
+  constructor(visual:CanteenVisual,anchor:TransformNode,private readonly heal:(fraction:number)=>boolean,
+    private readonly inCombat:()=>boolean) {
     super();
     this.view=new HeldBurger(visual,anchor);
   }
   get count() { return this.layers.length ? 1 : 0; }
   get ready() { return this.layers.at(-1)==='Heel'; }
+  override get selectable() { return super.selectable && (!this.inCombat() || this.ready); }
   get fillings() { return Math.max(0,this.layers.length-(this.ready ? 2 : 1)); }
   get percent() { return this.fillings*this.config.healPercent; }
   get slotLabel() {

@@ -8,6 +8,17 @@ import { hammerVisualConfig } from '../../entities/weapons/variants/hammer/view/
 import { ImportedTurretAsset } from '../../entities/turrets/variants/cubeTurret/view/ImportedTurretAsset';
 import { ImportedZombieAsset } from '../../entities/enemies/variants/voxelZombie/view/ImportedZombieAsset';
 
+async function loadRoom(file: string, scene: Scene): Promise<AssetContainer> {
+  const asset = await LoadAssetContainerAsync(import.meta.env.BASE_URL+'assets/models/'+file, scene);
+  // Keep the deck and wall bakes legible at grazing angles. Small lookup maps
+  // and effects do not need extra texture samples.
+  const anisotropy = Math.min(8, scene.getEngine().getCaps().maxAnisotropy || 1);
+  for (const texture of asset.textures) {
+    if (texture.getSize().width >= 1024) texture.anisotropicFilteringLevel = anisotropy;
+  }
+  return asset;
+}
+
 export class WorkshopAssets {
   private constructor(readonly turret: ImportedTurretAsset, readonly turretKit: AssetContainer, readonly zombie?: ImportedZombieAsset,
     readonly vacuum?: ModelAsset, readonly blaster?: ModelAsset, readonly hammer?: ModelAsset,
@@ -28,7 +39,7 @@ export class WorkshopAssets {
       ModelAsset.load(scene, interactionHandConfig.assetUrl, 'interaction-hand'),
       ModelAsset.load(scene, vacuumButtonHandConfig.assetUrl, 'interaction-hand'),
       level.rooms.core.reactorCeiling
-        ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/reactor-room.glb`, scene)
+        ? loadRoom('reactor-room.glb?v=f27ba09f', scene)
         : undefined,
       level.rooms.core.reactorCeiling
         ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/reactor-core.glb`, scene)
@@ -48,8 +59,7 @@ export class WorkshopAssets {
       level.waveBoarding
         ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/boarding-ship.glb`, scene)
         : undefined,
-      Promise.all([...models].map(async file=>roomModels.set(file,
-        await LoadAssetContainerAsync(import.meta.env.BASE_URL+'assets/models/'+file,scene)))).then(()=>roomModels)
+      Promise.all([...models].map(async file=>roomModels.set(file,await loadRoom(file,scene)))).then(()=>roomModels)
     ] as const);
     return new WorkshopAssets(...assets);
   }

@@ -35,7 +35,7 @@ export class PlayerEquipment {
 
   select(id: EquipmentSlotId, primaryActionPressed: boolean): boolean {
     const next = this.slots.find(slot => slot.id === id);
-    if (!next || next.item.count===0 || next === this.selected) return false;
+    if (!next || !next.item.selectable || next === this.selected) return false;
     this.finishAction();
     this.selected = next;
     this.blockActionUntilRelease ||= primaryActionPressed;

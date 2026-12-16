@@ -783,46 +783,144 @@ def plush(kind,root,pt,scale=1,angle=0,col=toys):
     o['collectible_id']=kind
     return o
 
+def catcher_panel(root):
+    lacquer=paint('Catcher lacquer','F31839',0,.24)
+    # All local axes follow the same raked deck, including the plunging button.
+    deck=empty(claw,'Catcher_Deck',(0,-1.337,1.235),0,root)
+    deck.rotation_euler.x=.305
+    p=Form('Catcher_Panel',.006)
+    lights=Form('Catcher_Rings',0)
+    for w,d,z,h,m,c in [(3.68,1.02,-.19,.224,ink,.19),(3.79,1.104,-.128,.134,purple,.177),
+                        (3.81,1.112,-.071,.052,orchid,.173),(3.76,1.085,-.037,.053,violet,.171),
+                        (3.65,1.02,-.013,.028,plum,.156)]:
+        p.box(0,0,z,w,d,h,m,c)
+    p.rim(0,0,.005,3.575,.964,.014,.028,edge,.153,xy)
+    lights.rim(0,0,.014,3.554,.941,.008,.016,gold,.143,xy)
+    p.box(0,0,.021,2.52,1.051,.045,ink,.126)
+    p.box(0,0,.042,2.49,1.019,.037,purple,.12)
+    p.rim(0,0,.062,2.463,.986,.006,.009,plum,.107,xy)
+    p.box(0,-.469,.067,.878,.064,.016,plum,.025)
+    p.box(0,-.469,.078,.592,.023,.009,pink,.011)
+    for t in sides:
+        p.box(t*1.418,0,.019,.576,.877,.028,plum,.106)
+        for a in sides:
+            for x,y in [(1.536,.339),(.546,.414),(1.132,.349)]:
+                p.cyl(t*x,a*y,.067 if x<1 else .037,.031,.013,steel,10)
+                p.cyl(t*x,a*y,.075 if x<1 else .045,.018,.006,ink,6)
+        p.cyl(t*.866,-.095,.079,.335,.035,ink,10)
+        p.lathe(t*.866,-.095,[(.329,.09),(.303,.143),(.297,.147)],purple,10)
+        p.cyl(t*.866,-.095,.147,.297,.006,violet,10)
+        p.cyl(t*.866,-.095,.151,.277,.012,plum,10)
+        p.cyl(t*.866,-.095,.163,.239,.015,ink,24)
+        p.cyl(t*.866,-.095,.173,.221,.01,edge,24)
+        lights.cyl(t*.866,-.095,.18,.208,.008,gold,24)
+        p.cyl(t*.866,-.095,.186,.175,.011,ink,24)
+        for i in range(3):
+            p.box(t*(.764+i*.102),.349,.067,.079,.023,.012,orchid,.009)
+    for j,row in enumerate(('010000010','001000100','011111110','110111011','111111111','101000101')):
+        for i,k in enumerate(row):
+            if k=='1':p.box(-1.55+.027*i,.028*(2.5-j),.04,.027,.028,.012,pink)
+    for i in range(3):
+        p.box(1.405+.063*i,0,.043,.032,.24-.06*i,.015,ink,.012)
+    p.cyl(-.866,-.095,.206,.122,.036,navy,20)
+    p.cyl(-.866,-.095,.231,.083,.025,ink,16)
+    p.done(claw,deck)
+    lights.done(claw,deck)
+    stick=Form('Catcher_Stick',0)
+    stick.cyl(0,0,.11,.057,.261,ink,16)
+    stick.cyl(0,0,.106,.058,.151,navy,16)
+    stick.cyl(0,0,.053,.063,.021,steel,16)
+    stick.cyl(0,0,.183,.081,.036,lacquer,16)
+    stick.lathe(0,0,[(.06,.16),(.108,.182),(.15,.239),(.166,.292),(.166,.344),
+                     (.15,.397),(.111,.439),(.063,.469)],lacquer,16)
+    stick.egg(-.053,-.08,.444,.037,.026,.016,white,8)
+    stick.done(claw,deck,(-.866,-.095,.239))
+    button=Form('Catcher_Button',.003)
+    button.cyl(0,0,-.008,.15,.122,lacquer,20)
+    button.cyl(0,0,.039,.195,.025,ink,16)
+    button.lathe(0,0,[(.203,.048),(.217,.067),(.217,.127),(.199,.144),(.167,.148)],lacquer,16)
+    button.done(claw,deck,(.866,-.095,.192))
+    lcd=Form('Catcher_Display',.003)
+    for w,h,z,m in [(1.048,.807,.076,ink),(1.014,.775,.111,violet),(.972,.732,.142,orchid),
+                    (.918,.678,.157,navy),(.859,.61,.169,screen)]:
+        lcd.box(0,0,z,w,h,.036,m,.077)
+    for t in sides:
+        for a in sides:lcd.cyl(t*.434,a*.319,.166,.019,.019,ink,8)
+    lcd.done(claw,deck,(0,.02,0))
+    glyph=Form('Catcher_Pixels',0)
+    glyph.rim(0,.02,.19,.841,.588,.006,.008,ice,.054,xy)
+    for i in range(4):
+        a=i*pi/2
+        x,y=.30*cos(a),.02+.213*sin(a)
+        glyph.prism(xy,[(x+u*cos(a)-v*sin(a),y+u*sin(a)+v*cos(a))
+                       for u,v in ((.046,0),(-.035,.056),(-.035,-.056))],.19,.195,ice)
+    for j,row in enumerate(('000010000','000111000','000101000','001111100','010000010','100000001','100000001','010000010')):
+        for i,k in enumerate(row):
+            if k=='1':glyph.box(.032*(i-4),.02+.032*(3.5-j),.193,.032,.032,.006,ice)
+    glyph.done(claw,deck)
+
 def catcher():
-    root=empty(claw,'Star_Catcher',(1.78-W,BAY-1.39,0),1.12)
+    root=empty(claw,'Star_Catcher',(2.3-W,BAY-1.18,0),1.12)
     p=Form('Cabinet • base',.029)
-    for z,w,d,h,m in [(.109,2.44,1.77,.218,ink),(.24,2.54,1.82,.129,purple),(.328,2.56,1.85,.057,pink),(.728,2.47,1.79,.746,purple),(1.142,2.57,1.84,.137,violet),(1.25,2.41,1.73,.085,orchid),(3.38,2.52,1.8,.162,navy),(3.636,2.59,1.92,.351,orange),(3.855,2.44,1.83,.146,honey)]:
-        p.box(0,0,z,w,d,h,m,.15)
-    p.box(0,.826,2.26,2.33,.128,2.12,plum)
-    p.face(0,.738,2.307,2.17,1.85,.069,purple,.116)
+    for z,w,d,h,m in [(.109,2.44,1.77,.218,ink),(.24,2.54,1.82,.129,purple),(.328,2.56,1.85,.057,pink),(.728,2.47,1.79,.746,purple),(1.142,2.57,1.84,.137,violet),(1.25,2.41,1.73,.085,orchid),(3.38,2.52,1.8,.162,navy),(3.636,2.59,1.92,.351,purple),(3.855,2.44,1.83,.146,plum)]:
+        p.box(0,0,z,w+1.1,d,h,m,.15)
+    p.box(0,.826,2.26,3.43,.128,2.12,plum)
+    p.face(0,.738,2.307,3.27,1.85,.069,plum,.116)
+    p.rim(0,.694,2.307,3.136,1.721,.024,.021,purple,.132)
+    for x,z,r in [(-1.11,2.59,.102),(-.56,2.28,.064),(.53,2.86,.049),(1.29,2.82,.076)]:
+        p.prism(xz,star(x,z,r),.646,.667,orchid)
     for t in sides:
         for a in sides:
-            x,y=t*1.126,a*.782
+            x,y=t*1.676,a*.782
             p.box(x,y,2.274,.166,.162,2.12,slate,.037)
             p.box(x,y-.07,2.274,.06,.053,2.041,polar,.013)
             p.box(x,y,3.33,.243,.253,.34,violet,.043)
-        p.face(t*.828,-.914,3.623,.63,.096,.095,pink,.042)
+        p.face(t*1.216,-.947,3.623,.715,.096,.095,pink,.042)
         p.face(t*.95,-.91,.73,.339,.627,.114,orange,.047)
         p.face(t*.95,-.972,.72,.188,.449,.062,navy,.046)
         for i in [-1,0,1]:p.face(t*.95,-1.02,.715+i*.112,.104,.041,.044,pink,.017)
-    p.face(0,-.989,3.685,1.378,.506,.177,plum,.147)
-    p.face(0,-1.089,3.685,1.239,.382,.089,orchid,.119)
-    p.face(0,-1.14,3.685,1.131,.224,.029,pink,.081)
+    p.face(0,-.989,3.685,1.96,.506,.177,orange,.147)
+    p.face(0,-1.089,3.685,1.839,.382,.089,honey,.119)
+    p.face(0,-1.14,3.685,1.739,.316,.029,ink,.081)
+    neon_frame=Form('Catcher_Neon',0)
+    pixels(p,0,-1.161,3.685,.03,pink)
+    for t in sides:
+        for x in (.49,.653):
+            for i in range(-2,3):
+                neon_frame.face(t*(x-abs(i)*.026),-1.164,3.685+i*.036,.055,.037,.023,pink)
+        for z in [3.513,3.849]:
+            p.rod((t*.828,-1.134,z),(t*.828,-1.152,z),.023,plum,8)
     p.face(0,-.906,.676,1.26,.62,.116,honey,.104)
     p.face(0,-.977,.676,1.144,.505,.042,ink,.074)
     p.box(0,-1.031,.422,1.142,.29,.06,violet,.022)
-    p.box(0,-1.001,1.114,2.17,.557,.218,orchid,.135)
-    p.box(0,-1.022,1.238,1.99,.456,.063,navy,.081)
-    p.cyl(-.56,-1.082,1.353,.037,.199,chrome)
-    p.egg(-.56,-1.082,1.476,.096,.096,.092,cherry)
-    for i,m in enumerate([pink,gold]):
-        p.cyl(.285+i*.31,-1.08,1.283,.126,.041,steel)
-        p.cyl(.285+i*.31,-1.08,1.327,.095,.063,m)
+    catcher_panel(root)
+    neon_frame.rim(0,-.901,2.343,3.257,1.948,.024,.036,pink,.151)
+    p.rim(0,-.882,2.343,3.329,2.02,.022,.068,orchid,.17)
+    # Leave clearance above the raised rear edge of the sloped control deck.
+    lower_star=1.68
+    strip_bottom,strip_top=lower_star+.252,2.974
+    for t in sides:
+        p.face(t*1.681,-.886,2.33,.139,1.78,.114,purple,.046)
+        p.face(t*1.681,-.959,(strip_bottom+strip_top)/2,.045,strip_top-strip_bottom,.044,gold,.019)
+        for z in [lower_star,3.56]:
+            p.face(t*1.695,-.922,z,.307,.423,.157,violet,.073)
+            p.face(t*1.695,-1.011,z,.256,.362,.03,purple,.063)
+            p.prism(xz,star(t*1.695,z,.113),-1.043,-1.026,gold)
+        neon_frame.face(t*.749,-.54,3.218,.531,.053,.164,pink,.017)
+        for x in [.357,.896,1.435]:
+            p.face(t*x,.691,2.667,.044,.044,.031,orchid,.012)
+    p.face(0,-.972,3.378,.878,.067,.083,gold,.028)
+    neon_frame.done(claw,root)
     for a in [-.47,.47]:
-        p.rod((-1.15,a,3.238),(1.15,a,3.238),.041,steel)
-        p.box(0,a,3.286,1.97,.086,.055,pink,.034)
+        p.rod((-1.7,a,3.238),(1.7,a,3.238),.041,steel)
+        p.box(0,a,3.286,3.07,.086,.055,pink,.034)
     p.done(claw,root)
     p=Form('Cabinet • glass',0)
-    p.box(0,-.79,2.28,2.11,.013,2.00,glass)
-    for s in sides:p.box(s*1.128,0,2.28,.012,1.45,2.00,glass)
+    p.box(0,-.79,2.28,3.21,.013,2.00,glass)
+    for s in sides:p.box(s*1.678,0,2.28,.012,1.45,2.00,glass)
     p.done(claw,root)
     p=Form('Lucky star',0)
-    neon(p,0,.662,2.247,star(0,0,.659),pink,.024,True)
+    neon(p,.91,.662,2.289,star(0,0,.438),pink,.024,True)
     neon(p,0,-1.009,.677,star(0,0,.219),gold,.024,True)
     p.done(claw,root)
     cart=empty(claw,'Claw_X',(0,0,3.239),0,root)
@@ -840,6 +938,9 @@ def catcher():
     hook=empty(claw,'Claw_Lift',(0,0,-.36),0,rail)
     p=Form('Claw hub')
     p.cyl(0,0,0,.157,.21,honey,12,.104)
+    for j in range(4):
+        p.cyl(0,0,.127+j*.042,.055,.035,navy,16)
+        p.cyl(0,0,.144+j*.042,.06,.012,steel,16)
     p.cyl(0,0,-.081,.16,.046,orange,12)
     p.done(claw,hook)
     for i in range(3):
@@ -849,16 +950,16 @@ def catcher():
         p.rod((0,-.049,0),(0,.049,0),.058,chrome)
         finger=p.done(claw,q,(.089,0,0))
         keys(finger,'rotation_euler',[(i+78,(0,a,0)) for i,a in [(1,-.38),(68,-.38),(80,.28),(113,.28),(121,-.38)]])
-    keys(cart,'location',[(i+78,(x,0,3.239)) for i,x in [(1,0),(44,-.75),(115,-.75),(146,0)]])
+    keys(cart,'location',[(i+78,(x,0,3.239)) for i,x in [(1,0),(44,-1.0575),(115,-1.0575),(146,0)]])
     keys(rail,'location',[(i+78,(0,y,-.079)) for i,y in [(1,0),(43,-.439),(115,-.439),(146,0)]])
     for i,h in [(1,.349),(44,.349),(68,1.1),(80,1.1),(101,.349),(146,.349)]:
         keys(cable,'scale',[(i+78,(1,1,h))])
         keys(hook,'location',[(i+78,(0,0,-h))])
     for j,row in enumerate([['Star','Moonbun','Bot','Bear'],['Alien','Cub','Panda','Mochi'],['Bear','Bot','Moonbun','Star']]):
         for i,kind in enumerate(row):
-            prize=plush(kind,root,((i-1.5)*.505,-.46+j*.451,1.294),.935,rng.uniform(-.55,.55))
+            prize=plush(kind,root,((i-1.5)*.705,-.46+j*.451,1.294),.935,rng.uniform(-.55,.55))
             if not (i or j):
-                keys(prize,'location',[(f,(-.7575,-.46,1.294+height)) for f,height in
+                keys(prize,'location',[(f,(-1.0575,-.46,1.294+height)) for f,height in
                     [(158,0),(179,.751),(191,.751),(194,.69),(201,0),(203,.053),(205,0)]])
     lamp(root,'Prizes',(0,-.519,3.04),(0,0,1.43),'FF91CA',93,1.56,.35)
     lamp(root,'Stars',(0,-2.131,3.22),(0,-.132,1.6),'FFDDBC',146,1.57,1.88)
@@ -888,6 +989,11 @@ def trophies():
         o['previewOnly']=True
 
 
+def round_blocker(name,x,y,radius,height,parent=None):
+    # Keep the footprint after the visual props have been batched for export.
+    marker=empty(sockets,name,(x,y,height/2),parent=parent)
+    marker.scale=(radius,radius,height)
+
 def cabinet(x,y,angle,m,sign):
     root=empty(decor,'Coin-op',(x,y,0),angle)
     p=Form('Arcade cabinet',.021)
@@ -909,21 +1015,23 @@ def cabinet(x,y,angle,m,sign):
     p.face(0,-.526,.606,.35,.077,.06,ink)
     for z,r,h,c in [(.063,.43,.115,slate),(.399,.094,.621,steel),(.715,.405,.11,navy),(.799,.444,.157,fabric)]:
         p.cyl(0,-1.592,z,r,h,c,24)
+    round_blocker('StoolBlocker',0,-1.592,.444,.8775,root)
     p.done(decor,root)
     p=Form('Pixel party',0)
     pixels(p,0,-.676,2.083,.076,sign)
     for i in range(5):p.face((i-2)*.184,-.677,1.665,.113,.034,.033,gold)
     p.done(decor,root)
 
-def planter(x,y,size):
+def planter(spot):
+    # Vacant spots still consume their pattern so the rest of the decor stays unchanged.
+    leaves=[(rng.uniform(.31,.85),rng.uniform(.552,1.32),rng.choice([limeleaf,jade,green])) for _ in range(19)]
+    if spot is None:return
+    x,y,size=spot
     p=Form('Kentia',.009)
     p.lathe(0,0,[(.297,.015),(.421,.637),(.462,.648),(.462,.75),(.414,.772)],cream,12)
     p.cyl(0,0,.775,.388,.013,plum)
-    for i in range(19):
+    for i,(reach,h,m) in enumerate(leaves):
         a=i*2.4
-        reach=rng.uniform(.31,.85)
-        h=rng.uniform(.552,1.32)
-        m=rng.choice([limeleaf,jade,green])
         def leaf(u,v,d):
             r=reach*u**1.5
             return r*cos(a)-v*sin(a),r*sin(a)+v*cos(a),.73+h*(1.71*u-.842*u*u)+d
@@ -933,6 +1041,9 @@ def planter(x,y,size):
             b=(j+1)/6
             p.prism(leaf,[(u,-wid(u)),(u,wid(u)),(b,wid(b)),(b,-wid(b))],0,.022,m)
     p.done(garden,None,(x,y,0)).scale=(size,)*3
+    # Protect the whole canopy at walking level while leaving the air above the pot open.
+    radius=max(sqrt(u*u+v*v) for u,v,_ in p.vertices)
+    round_blocker('PlanterBlocker',x,y,radius*size,.782*size)
 
 def lounge(t,y):
     root=empty(decor,'Lounge',((W-1.464)*t,y,0),-t*pi/2)
@@ -986,11 +1097,11 @@ def dressing():
     lounge(1,-1.5*BAY)
     for x in [-6.655,-4.75]:cabinet(x,L-2.12,.135,purple if x<-6 else violet,ice if x<-6 else pink)
     for x in [-6.568,-4.627]:cabinet(x,2.115-L,pi,teal,ice)
-    for x,y,s in [on_plan(-8.42,8.88,1.36),on_plan(-3.08,8.24,.931),
-                  on_plan(3.225,8.24,1.2),on_plan(8.344,8.714,1.268),
-                  (5.18,L-1.93,1.281),on_plan(8.334,2.814,1.051),
-                  (7.43,L-2.11,1.183),on_plan(8.08,-2.762,1.25),on_plan(6.613,-9.047,1.326)]:
-        planter(x,y,s)
+    for spot in [on_plan(-8.42,8.88,1.36),on_plan(-3.08,8.24,.931),
+                 None,on_plan(8.344,8.714,1.268),
+                 (5.18,L-1.93,1.281),on_plan(8.334,2.814,1.051),
+                 (7.43,L-2.11,1.183),on_plan(8.08,-2.762,1.25),on_plan(6.613,-9.047,1.326)]:
+        planter(spot)
     for k in sides:
         lamp(None,'Party light',(3.65*k,6.192,4.25),(5.38*k,9.71,1.21),'BDC7FF',482,3.25,2)
         lamp(None,'Rim',(4.16*k,-2.98,3.65),(1.6*k,.14,1.21),'FFD2CD',486,3)

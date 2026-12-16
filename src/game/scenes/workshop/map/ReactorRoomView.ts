@@ -5,6 +5,7 @@ import type { ReactorRoomLayout } from '../../../levels/layout/ReactorRoomLayout
 import { doorHeight, doorWidth } from '../../../levels/layout/workshopLayout';
 import type { NavigationGrid } from '../../../systems/navigation/NavigationGrid';
 import { registerMapSolid } from './registerMapSolid';
+import { reactorFixtures as fixtures } from './config';
 import { mountLocalizedSign } from '../../../shared/rendering/LocalizedSign';
 
 export class ReactorRoomView {
@@ -25,18 +26,21 @@ export class ReactorRoomView {
     this.passageDepth = passageFrame.getBoundingInfo().boundingBox.maximumWorld.z - room.at(0).z;
     this.horizontalCollider('deck', 0, true);
     this.horizontalCollider('vault', room.height + 2.64, false);
-    for (let sector = 0; sector < 8; sector++) this.wallColliders(sector);
-    // The display case and its console protrude into the room, to the side of the outlet.
-    const consoleHeight = 3.2;
-    for (const sector of [1, 3]) {
-      const name = sector === 3 ? 'reactor-shop-console-collision' : 'reactor-ammo-console-collision';
-      const consoleBlock = MeshBuilder.CreateBox(name, { width: 3.84, height: consoleHeight, depth: 1.65 }, scene);
-      consoleBlock.position.copyFrom(room.at(sector, 0.825, consoleHeight / 2, -1.22));
-      consoleBlock.rotation.y = sector * Math.PI / 4;
-      consoleBlock.isVisible = false;
-      consoleBlock.metadata = { placementBlocker: true };
-      registerMapSolid(grid, consoleBlock, 3.84, consoleHeight, 1.65);
+    const cornerOffset = room.radius / Math.cos(Math.PI / 8) - room.radius;
+    const { column, clearance, shopPanel, airlockPanel } = fixtures;
+    for (let sector = 0; sector < 8; sector++) {
+      this.wallColliders(sector);
+      // The posts face the centre along the bisectors of the octagon.
+      this.fixture('column-' + sector, sector + 0.5, 0, column.width + 2 * clearance,
+        room.height, column.depth + clearance, -cornerOffset);
     }
+    for (const sector of [1, 3]) {
+      const name = sector === 3 ? 'shop' : 'ammo';
+      const display = fixtures.console;
+      this.fixture(name + '-console', sector, display.across, display.width, display.height, display.depth);
+      this.panel(name, sector, shopPanel);
+    }
+    this.panel('airlock', 7, airlockPanel);
     const header = model.transformNodes.find(node => node.name === 'Passage_HeaderAnchor_LP');
     if (!header) throw new Error('Missing reactor passage sign anchor');
     mountLocalizedSign(header, 'passage');
@@ -45,6 +49,23 @@ export class ReactorRoomView {
     this.passageTrack = track.computeWorldMatrix(true).getTranslation();
     this.light('amber', room.at(3, 2.85, room.height - 0.95), '#ff7116', 16, 2.2);
     this.light('blue', room.center.add(new Vector3(0, 2.9, 0)), '#25d9fa', 12, 1.5);
+  }
+
+  private panel(name: string, sector: number, panel: typeof fixtures.shopPanel | typeof fixtures.airlockPanel): void {
+    const mesh = this.fixture(name + '-panel', sector, panel.across, panel.width + 2 * fixtures.clearance,
+      panel.height, panel.depth + fixtures.clearance);
+    // The padded collision volume must not intercept the interaction ray to the button.
+    mesh.isPickable = false;
+  }
+
+  private fixture(name: string, sector: number, across: number, width: number, height: number, depth: number, inset = 0) {
+    const mesh = MeshBuilder.CreateBox('reactor-' + name + '-collision', { width, height, depth }, this.scene);
+    mesh.position.copyFrom(this.room.at(sector, inset + depth / 2, height / 2, across));
+    mesh.rotation.y = sector * Math.PI / 4;
+    mesh.isVisible = false;
+    mesh.metadata = { placementBlocker: true };
+    registerMapSolid(this.grid, mesh, width, height, depth);
+    return mesh;
   }
 
   private horizontalCollider(name: string, surfaceY: number, floor: boolean): void {

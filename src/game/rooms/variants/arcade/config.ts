@@ -1,5 +1,5 @@
 export const arcadeConfig={
-  kind:'arcade',model:'arcade.glb?v=trim2',width:21.12,length:25.08,height:6.1,exitHeight:0,turretLimit:2,
+  kind:'arcade',model:'arcade.glb?v=270005cf',width:21.12,length:25.08,height:6.1,exitHeight:0,turretLimit:2,
   decorClearanceMeters:.06,
   reachMeters:3.35,
   seat:{

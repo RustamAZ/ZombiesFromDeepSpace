@@ -273,12 +273,13 @@ export class FirstPersonGame {
     this.engine.runRenderLoop(() => {
       const profiler = this.frameProfiler;
       profiler?.beginFrame();
-      const dt = Math.min(0.05, this.engine.getDeltaTime() / 1000);
+      const elapsedMs = this.engine.getDeltaTime();
+      this.hud.showFps(this.engine.getFps(), elapsedMs);
+      const dt = Math.min(0.05, elapsedMs / 1000);
       let started = profiler?.stamp() ?? 0;
       this.environment.update(dt);
       if (profiler) profiler.add('world', profiler.stamp() - started);
       started = profiler?.stamp() ?? 0;
-      this.handView?.update(dt);
       this.player.equipment.updateViews(dt, this.engine.getAspectRatio(this.player.camera),
         !this.workshop.carry.item && !this.workshop.rooms.activeControl);
       if (profiler) profiler.add('heldItem', profiler.stamp() - started);
@@ -334,6 +335,7 @@ export class FirstPersonGame {
           this.workshop.buffs.speedMultiplier*(environment?.speedMultiplier ?? 1));
         if (profiler) profiler.add('player', profiler.stamp() - started);
         started = profiler?.stamp() ?? 0;
+        this.handView?.update(dt);
         this.heldItemMotion.update(dt, this.player.movementSpeedRatio, environment?.shiver);
         this.workshop.carry.item?.updateCarry?.(dt, this.player.movementSpeedRatio);
         if (profiler) profiler.add('heldItem', profiler.stamp() - started);
@@ -349,7 +351,7 @@ export class FirstPersonGame {
         const playerHealth = this.player.health;
         const trackedBefore = profiler?.worldTrackedMs ?? 0;
         started = profiler?.stamp() ?? 0;
-        this.workshop.update(dt, this.player, this.time);
+        this.workshop.update(dt, this.player, this.time, this.player.equipment.selectedSlot.item instanceof Hammer);
         this.hud.showFrost(this.workshop.rooms.playerEffect?.frostOpacity ?? 0);
         if (profiler) profiler.add('world', profiler.stamp() - started - (profiler.worldTrackedMs - trackedBefore));
         started = profiler?.stamp() ?? 0;
@@ -440,7 +442,7 @@ export class FirstPersonGame {
   private repairPrice(){
     if(!this.workshop.canMaintain || this.workshop.carry.item)return;
     const ray=this.getAimRay();
-    if(this.workshop.hammer.canRepairFixture(ray,hammerConfig.meleeRange))return 0;
+    if(this.workshop.hammer.canRepairFixture(ray,hammerConfig.meleeRange,this.player.feet))return 0;
     return this.workshop.rooms.repairPrice(ray,hammerConfig.meleeRange);
   }
 
@@ -456,7 +458,7 @@ export class FirstPersonGame {
   }
 
   private enforceEquipmentAvailability(): void {
-    if (this.player.equipment.selectedSlot.item.count===0 ||
+    if (!this.player.equipment.selectedSlot.item.selectable ||
         this.player.equipment.selectedId === 'cleanup' && !this.workshop.canMaintain)
       this.player.selectEquipment('primary', this.input.primaryAction);
   }

@@ -127,6 +127,29 @@ O=S.objects
 S.frame_set(1)
 
 
+FRAME_DEPTH=.918
+TRIM_W,TRIM_H=352,224
+
+def bake_door_trim(canvas,view):
+    # Reuse the empty doorway in the projected wall atlas, with room for mip bleed.
+    x=view.x+(view.w-TRIM_W)//2
+    y=view.y+32
+    view.trim_origin=(x,y)
+    span=np.linspace(-1,1,TRIM_W)
+    depth=np.linspace(0,FRAME_DEPTH,TRIM_H)
+    # Enamel lip, recessed seal, indigo liner and the shadow at the tunnel joint.
+    stops=[(0,'ffbcaa'),(.015,'eda594'),(.066,'b16e6a'),(.075,'623f54'),
+           (.08,'241f36'),(.109,'211e32'),(.115,'746580'),(.133,'514865'),
+           (.38,'35314b'),(.41,'292a40'),(.42,'171829'),(.45,'171829'),
+           (.46,'45435c'),(.47,'383a54'),(.87,'243246'),(.89,'182436'),(FRAME_DEPTH,'142131')]
+    colors=np.array([list(bytes.fromhex(c)) for _,c in stops])/255
+    profile=np.stack([np.interp(depth,[d for d,_ in stops],channel) for channel in colors.T],axis=-1)
+    strip=profile[:,None,:]*(1-.32*span[None,:,None]**6)
+    strip+=np.exp(-7*depth[:,None,None]-5*span[None,:,None]**2)*[.18,.065,.028]
+    pad=16
+    canvas[y-pad:y+TRIM_H+pad,x-pad:x+TRIM_W+pad,:3]=np.pad(
+        np.clip(strip,0,1),((pad,pad),(pad,pad),(0,0)),mode='edge')
+
 def atlas(name,w,h,regions):
     canvas=np.zeros((h,w,4),dtype='f')
     for key,x,y in regions:
@@ -148,6 +171,7 @@ def atlas(name,w,h,regions):
                     b[1:][fill]=b[:-1][fill]
                     a[1:]|=fill
         canvas[y:y+v.h+8,x:x+v.w+8]=np.pad(pixels,((4,4),(4,4),(0,0)),mode='edge')
+        if key in ('End0','End1'):bake_door_trim(canvas,v)
     canvas[:,:,3]=1
     return save_tex(name,canvas)
 
@@ -211,6 +235,18 @@ class Shell:
         self.face([(l,d,b),(r,d,b),(r,d,t),(l,d,t)])
     def side(self,x,b,t,d,e):
         self.face([(x,d,b),(x,e,b),(x,e,t),(x,d,t)])
+    def trim(self,points):
+        # A frontal XZ projection collapses the depth of a return to a single texel.
+        # Unwrap along the length of the edge and the depth into the doorway.
+        a,b,c,d=points
+        x,y=self.v.trim_origin
+        start=len(self.pts)
+        self.pts.extend(points)
+        self.faces.append((start,start+1,start+2,start+3))
+        for u,pt in zip((0,1,1,0),(a,b,c,d)):
+            depth=(pt[1]+FRAME_DEPTH)/FRAME_DEPTH
+            self.uv.append(((x+.5+u*(TRIM_W-1))/self.v.atlas_w,
+                            (y+.5+depth*(TRIM_H-1))/self.v.atlas_h))
     def finish(self):
         replace(self.obj,self.pts,self.faces,[self.mat],uv=self.uv)
 
@@ -243,18 +279,23 @@ def architecture():
         end=O[port]
         o=next(o for o in end.children if o.name.startswith('Bulkhead'))
         m=Shell(o,walls,'End'+str(i))
-        m.wall(-W,-2.1,0,3,-.675)
-        m.wall(2.1,W,0,3,-.675)
-        m.wall(-W,W,3,6.1,-.675)
+        # Terminate the backing inside the frame so its cut edge cannot
+        # show through the perpendicular lining at grazing angles.
+        m.wall(-W,-2.14,0,3.04,-.675)
+        m.wall(2.14,W,0,3.04,-.675)
+        m.wall(-W,W,3.04,6.1,-.675)
+        # The corridor walls and ceiling begin at local Y=0. End both reveals
+        # exactly there, without coplanar faces extending into the tunnel.
+        front=-FRAME_DEPTH
         for t in [-1,1]:
-            m.side(2.1*t,0,3,-.675,.45)
-            m.wall(min(t*2.1,t*2.905),max(t*2.1,t*2.905),0,3,-.918)
-            m.side(2.905*t,0,3,-.918,-.675)
-            m.side(2.1*t,0,3,-.918,-.675)
-        m.face([(-2.905,-.918,3),(2.905,-.918,3),(2.905,.44,3),(-2.905,.44,3)])
-        m.wall(-2.905,2.905,3,3.664,-.918)
-        for x in [-2.905,2.905]:m.side(x,3,3.664,-.918,-.675)
-        m.face([(-2.905,-.675,3.664),(2.905,-.675,3.664),(2.905,-.918,3.664),(-2.905,-.918,3.664)])
+            x=t*2.1
+            m.trim([(x,front,0),(x,front,3),(x,0,3),(x,0,0)])
+            outer=t*2.905
+            m.wall(min(x,outer),max(x,outer),0,3,front)
+            m.trim([(outer,front,0),(outer,front,3.664),(outer,-.675,3.664),(outer,-.675,0)])
+        m.trim([(-2.1,front,3),(2.1,front,3),(2.1,0,3),(-2.1,0,3)])
+        m.wall(-2.905,2.905,3,3.664,front)
+        m.trim([(-2.905,front,3.664),(2.905,front,3.664),(2.905,-.675,3.664),(-2.905,-.675,3.664)])
         m.finish()
         for o in [o for o in end.children if o.name.startswith('Passage')]:
             m=Shell(o,detail,'Door',o.location)
@@ -294,6 +335,10 @@ def palette(materials):
             t=j/127
             rgb=base*(np.array([.34,.235,.51])+np.array([.85,.70,.44])*t)
             rgb+=np.array([.032,.005,.056])*(1-t)*.28
+            if m.name=='Catcher lacquer':
+                # Extra contrast and a warm highlight for the faceted lacquer.
+                rgb=np.array([.112,.001,.012])+np.array([.982,.019,.042])*t**1.5
+                rgb+=np.array([.34,.32,.28])*t**16
             if power>1:
                 rgb=base*(1+min(2,power*.3))+np.array([.035,.004,.038])
             rgba[i*8:i*8+8,j,:3]=np.clip(rgb**(1/2.2),0,1)
@@ -333,6 +378,17 @@ def prop_faces(o,mat,rows):
             f.material_index=len(source)
             normal=f.normal
             shade=.44+.32*normal.z-.13*normal.y+.14*normal.x
+            if o.name in ('Catcher_Stick','Catcher_Button'):
+                shade=.26+.56*normal.z-.25*normal.y-.29*normal.x
+            if o.name.startswith('Catcher_') or o.name=='Cabinet • base':
+                for j in f.loop_indices:
+                    v=mesh.vertices[mesh.loops[j].vertex_index].co
+                    light=shade
+                    if o.name=='Catcher_Button':light-=.55*v.x
+                    elif o.name=='Catcher_Panel':light+=.42*v.y-.15
+                    elif o.name=='Cabinet • base':light+=.16*(v.z-2.5)
+                    layer.data[j].uv=(min(.99,max(.01,light)),rows[paint])
+                continue
             if o.name.startswith('Prize'):shade+=.15
             for j in f.loop_indices:layer.data[j].uv=(min(.99,max(.01,shade)),rows[paint])
     for m in source:mesh.materials.pop(index=0)
@@ -509,6 +565,9 @@ prep()
 
 def finish():
     S.frame_set(1)
+    # Decimation can leave degenerate faces on props and shared plush meshes.
+    for mesh in {o.data for o in O if o.type=='MESH'}:
+        if mesh.validate():mesh.update()
     bpy.context.view_layer.update()
     count=triangles()
     sc=S
@@ -516,7 +575,7 @@ def finish():
     sc['preview_triangles']=count
     print('TRIANGLES',count,'meshes',sum(o.type=='MESH' for o in O),flush=True)
     assert count<80000
-    assert len(bpy.data.collections['06 • Plush collection'].objects)==16
+    assert len(bpy.data.collections['06 • Plush collection'].objects)==24
     assert len([o for o in O if o.name.startswith('TrophySlot_')])==12
     assert all(v.path.is_file() for v in views.values())
     for screen in bpy.data.screens:

@@ -54,10 +54,15 @@ export class RunHud {
   private effectEvents=new AbortController();
   private effectKey='';
   private readonly dropHint=document.createElement('div');
+  private readonly fps=document.createElement('span');
+  private fpsElapsedMs=0;
   private t=hudTexts.ru;
 
   constructor(){
     this.root.classList.add('run-hud');
+    this.fps.className='ut-fps';
+    this.fps.textContent='— FPS';
+    this.root.querySelector('.ut-actions')!.prepend(this.fps);
     this.frost.className='frost-edges';
     this.frost.setAttribute('aria-hidden','true');
     document.querySelector('#game-canvas')!.after(this.frost);
@@ -72,6 +77,13 @@ export class RunHud {
       this.effects?.translate(this.t);
     });
     this.events.signal.addEventListener('abort',unsubscribe);
+  }
+
+  showFps(value:number,elapsedMs:number){
+    this.fpsElapsedMs+=elapsedMs;
+    if(this.fpsElapsedMs<500 || !Number.isFinite(value))return;
+    this.fpsElapsedMs=0;
+    setText(this.fps,Math.round(value)+' FPS');
   }
 
   update(player:PlayerCharacter,core:Core,profile:PlayerProfile,run:RunProfile,

@@ -23,7 +23,7 @@ export class CanteenRoom implements RoomModule {
     this.visual=new CanteenVisual(ctx.asset,ctx.center);
     this.clearGeometry=canteenGeometry(ctx,this.visual);
     this.turretSlots=['01','02','03','04'].map(id=>this.visual.anchor('TurretSlot_'+id));
-    this.consumable=new BurgerItem(this.visual,ctx.heldItemAnchor,ctx.heal);
+    this.consumable=new BurgerItem(this.visual,ctx.heldItemAnchor,ctx.heal,()=>this.combat);
     this.soda=new CherryCola(ctx.buffs,this.visual);
     this.button=this.visual.anchor('CherryCola_Button');
     this.stations=ingredients.map(kind=>({kind,point:this.visual.anchor('Pick_'+kind).addInPlaceFromFloats(0,.2,0)}));

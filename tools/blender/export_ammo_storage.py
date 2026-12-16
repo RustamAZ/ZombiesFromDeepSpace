@@ -66,5 +66,5 @@ for mat in {o.active_material for o in objects}:
         mat.surface_render_method = 'BLENDED'
     mat.use_backface_culling = False
 bpy.ops.export_scene.gltf(filepath=str(output),export_format='GLB',use_selection=True,
-    export_extras=True,export_animations=False,export_image_format='JPEG',export_jpeg_quality=94)
+    export_extras=True,export_animations=False,export_image_format='AUTO')
 print(output,output.stat().st_size)

@@ -45,7 +45,6 @@ export class HammerView implements HeldItemView {
       const meshes = this.nodes(instance.roots)
         .filter((node): node is AbstractMesh => node instanceof AbstractMesh);
       const indicators = new Set<Material>();
-      const importedMaterials = new Set<Material>();
       for (const mesh of meshes) {
         mesh.isPickable = false;
         mesh.checkCollisions = false;
@@ -53,13 +52,12 @@ export class HammerView implements HeldItemView {
         const materials = mesh.material instanceof MultiMaterial
           ? mesh.material.subMaterials : [mesh.material];
         for (const material of materials) {
-          if (material) importedMaterials.add(material);
+          if (material instanceof PBRMaterial) material.directIntensity = config.directLightIntensity;
           if (material?.name.includes(config.indicatorMaterial)) {
             indicators.add(material);
           }
         }
       }
-      for (const material of importedMaterials) this.tuneImportedMaterial(material);
       this.indicatorMaterials.push(...indicators);
       this.enableEmission();
       if (indicators.size > 0) {
@@ -149,19 +147,6 @@ export class HammerView implements HeldItemView {
       } else if (material instanceof StandardMaterial) {
         material.emissiveColor.copyFrom(cyan.scale(config.emissionIntensity));
       }
-    }
-  }
-
-  private tuneImportedMaterial(material: Material): void {
-    const entry = Object.entries(config.materialColors)
-      .find(([name]) => material.name.includes(name));
-    if (!entry) return;
-    const color = Color3.FromHexString(entry[1]).toLinearSpace(true);
-    if (material instanceof PBRMaterial) {
-      material.albedoColor.copyFrom(color);
-      material.directIntensity = config.directLightIntensity;
-    } else if (material instanceof StandardMaterial) {
-      material.diffuseColor.copyFrom(color);
     }
   }
 

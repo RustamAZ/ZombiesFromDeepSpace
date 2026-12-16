@@ -51,6 +51,10 @@ export class SlidingDoor {
   }
   get position(): Readonly<Vector3> { return this.center; }
 
+  isWithinRepairRange(feet: Vector3): boolean {
+    return Vector3.DistanceSquared(feet, this.center) <= this.config.repairRangeMeters ** 2;
+  }
+
   tryInteract(playerPosition: Vector3): boolean {
     if (this.accessLocked) return false;
     if (Vector3.DistanceSquared(playerPosition, this.center) > this.config.interactionRange ** 2) return false;

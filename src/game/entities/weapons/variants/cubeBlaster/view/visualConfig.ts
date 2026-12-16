@@ -5,7 +5,7 @@ export const blasterVisualConfig = {
   plasmaMaterial: 'Blaster_Plasma',
   scale: 0.32,
   modelYawRadians: 0,
-  directLightIntensity: 0.72,
+  directLightIntensity: 0.9,
   glowIntensity: 0.35,
   idleEmissionIntensity: 0.9,
   shotEmissionBoost: 1.1,

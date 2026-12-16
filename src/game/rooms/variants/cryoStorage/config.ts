@@ -1,8 +1,7 @@
 import { moduleHalfWidth } from '../../../levels/layout/workshopLayout';
 
 export const cryoConfig={
-  // Use the hull with full-depth door reveals even when the previous GLB is cached.
-  kind:'cryoStorage',model:'cryo-storage.glb?v=fbb65190',inspectionWindow:true,
+  kind:'cryoStorage',model:'cryo-storage.glb?v=a171383d',inspectionWindow:true,
   width:20,narrowWidth:11,length:20,height:5.5,exitHeight:0,turretLimit:4,
   reach:3.2,
   generator:{health:150,repairPrice:8,priority:10,halfWidth:1.81,height:2.8,visualRadiusMeters:4},

@@ -288,6 +288,9 @@ try {
   const paintedDoors=new WorkshopDoors(scene,debris,grid,new WorldDamageTargets());
   paintedDoors.add(new Vector3(0,0,10),Math.PI/2,new PassageDoorSkin(scene));
   const painted=paintedDoors.items[0];
+  const preview=()=>scene.getMeshByName('door-repair-preview');
+  paintedDoors.showRepairPreviews(painted.position,true);
+  assert.equal(preview(),null,'Intact doors do not need a repair preview');
   const [leftMesh,rightMesh]=painted.targets.map(t=>t.model.getIntactMeshes()[0]);
   const uv=leftMesh.getVerticesData('uv').slice();
   function faceRange(mesh,cellIndex,normalZ) {
@@ -325,7 +328,41 @@ try {
   const firstCell=leaf.getSolidContactBounds()[0].voxelId;
   leaf.applyDamagePlan({removedVoxelIds:[firstCell],debrisEntries:[]});
   assert.deepEqual(leftMesh.getVerticesData('uv'),uv,'Sparse SPS updates must preserve the whole decal');
-  const replacement=paintedDoors.repair(painted);
+  const nearby=painted.position.add(new Vector3(3,0,0));
+  paintedDoors.showRepairPreviews(nearby,true);
+  const ghost=preview();
+  assert(ghost?.isEnabled() && !ghost.isPickable && !ghost.checkCollisions);
+  assert(ghost.material.alpha>0 && ghost.material.alpha<1);
+  assert.equal(ghost.material.diffuseTexture,leftMesh.material.diffuseTexture);
+  ghost.computeWorldMatrix(true);
+  const bounds=ghost.getBoundingInfo().boundingBox;
+  assert.equal(bounds.minimumWorld.z,painted.position.z-2.25);
+  assert.equal(bounds.maximumWorld.z,painted.position.z+2.25);
+  paintedDoors.showRepairPreviews(nearby,false);
+  assert(!ghost.isEnabled(),'Putting away the hammer hides the preview');
+  paintedDoors.blast(painted.position.add(new Vector3(0,1.5,0)),4);
+  assert(painted.targets.every(t=>t.model.remainingCells===0));
+  paintedDoors.showRepairPreviews(Vector3.Zero(),true);
+  assert(!ghost.isEnabled(),'A distant doorway stays clear');
+  paintedDoors.showRepairPreviews(nearby,true);
+  assert(ghost.isEnabled(),'An empty doorway still shows the whole door');
+  const {HammerStrike}=await mod('entities/weapons/variants/hammer/services/HammerStrike');
+  const {hammerConfig}=await mod('entities/weapons/variants/hammer/config');
+  const {Aiming}=await mod('systems/interaction/Aiming');
+  const hammer=new HammerStrike(scene,new Aiming(scene),[],[],[],paintedDoors.items,
+    door=>paintedDoors.repair(door),new WorldDamageTargets(),()=>true);
+  for (const distance of [4.01,4]) {
+    const feet=painted.position.add(new Vector3(distance,0,0));
+    const origin=feet.add(new Vector3(0,1.6,0));
+    const aimRay=new Ray(origin,painted.position.add(new Vector3(0,1.35,0)).subtract(origin).normalize());
+    paintedDoors.showRepairPreviews(feet,true);
+    const inRange=distance<=4;
+    assert.equal(ghost.isEnabled(),inRange);
+    assert.equal(hammer.canRepairFixture(aimRay,hammerConfig.meleeRange,feet),inRange,'Mobile repair matches preview');
+    assert.equal(hammer.strike({aimRay},hammerConfig,feet),inRange,'Hammer repair matches preview');
+  }
+  const replacement=paintedDoors.items[0];
+  assert(ghost.isDisposed() && !preview(),'Repair must remove the preview immediately');
   assertEvenLeaves(replacement,0);
   assert.deepEqual(replacement.targets[0].model.getIntactMeshes()[0].getVerticesData('uv'),uv);
   paintedDoors.dispose();

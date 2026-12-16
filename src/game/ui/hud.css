@@ -55,6 +55,11 @@
 .ut-wave>span { margin-top:.4em; font-size:.86em }
 .ut-wave b { color:#ffce5e; font-weight:900 }
 .ut-actions { right:var(--pad); gap:.7em }
+.ut-fps {
+  min-width:5.5em; padding:.38em .55em; text-align:center;
+  font-size:.9em; font-variant-numeric:tabular-nums; white-space:nowrap;
+  background:var(--panel,#10263bea); color:var(--aqua,#8eece9); border-radius:.6em;
+}
 .ut-actions .gc-icon-button { padding:calc(var(--menu-size) * .15) }
 .game-hud>.gc-assistant {
   position:absolute;

@@ -13,7 +13,7 @@
   color:#fff9ed;
 
   /* Resolve each cut on the element itself so small touch icons keep their corners. */
-  :is(.gc-meter,.gc-meter>span,.gc-meter>div,.ut-wallet,.ut-wave>span,.gc-assistant,.ut-inventory button,
+  :is(.gc-meter,.gc-meter>span,.gc-meter>div,.ut-wallet,.ut-wave>span,.ut-fps,.gc-assistant,.ut-inventory button,
       .gc-button,.gc-icon-button,.gc-effects button,.gc-turret-slots span,.ut-target),
   .gc-assistant::before,.ut-inventory button::before {
     clip-path:polygon(var(--cut) 0,calc(100% - var(--cut)) 0,100% var(--cut),100% calc(100% - var(--cut)),
@@ -88,6 +88,7 @@
   }
   .gc-icon-button[data-icon=exit] { background:linear-gradient(#536c79 0 6%,var(--panel) 6% 85%,#122532 85% 92%,#ff9126 92%) }
   .ut-actions { gap:6px }
+  .ut-fps { --cut:5px; border-radius:0 }
   &>.gc-assistant {
     --cut:10px;
     top:calc(var(--pad) + 5.85em); isolation:isolate; padding:.8em 1.1em .8em .84em;

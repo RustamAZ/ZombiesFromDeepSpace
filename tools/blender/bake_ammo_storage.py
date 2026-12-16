@@ -73,12 +73,12 @@ for s,ob in ((-1,port),(1,starboard)):
     side = ob.name.split(' •')[0]
     View('ramp'+side,[ob],(s*6.05,-.9,2),X,Y,3.34,7.48,101)
     wall = objects[side+' • pressure wall']
-    View(side,[wall],(0,-.85,1.75),-s*Y,Z,17.9,7.7,54)
+    View(side,[wall],(0,-.85,1.75),-s*Y,Z,17.9,7.7,84)
 View('fascia',[deck],(0,1,-1),X,Z,9,2.14,80)
-View('roof',[roof],(0,-.85,1),X,-Y,18.5,17.9,66)
+View('roof',[roof],(0,-.85,1),X,-Y,18.5,17.9,76)
 for name,s,z,h in [('Boarding',-1,1.75,7.7),('Reactor',1,2.75,5.7)]:
     group = [o for o in source if o.name.startswith(name+' •') and 'glass' not in o.name]
-    View(name,group,(0,0,z),s*X,Z,18.5,h,72)
+    View(name,group,(0,0,z),s*X,Z,18.5,h,82)
 View('bench',[o for o in bench if o.name!='Bench_Scrap bin'],
      (0,-3,1.7),X,Z,6.02,3.5,166,objects['BarricadeWorkbench'])
 View('bin',[objects['Bench_Scrap bin']],(-1.38,-3,.676),X,Z,.91,1.4,160,objects['Bench_Scrap bin'])
@@ -165,9 +165,8 @@ def srgb(linear):
 
 
 class Sheet:
-    size=2048
-
-    def __init__(self, name):
+    def __init__(self, name, size=2048):
+        self.size=size
         self.name=name
         self.rgb=np.zeros((self.size,self.size,3),'f')
         self.mat=bpy.data.materials.new('Baked • '+name)
@@ -209,7 +208,8 @@ class Sheet:
             i=len(self.swatches)
             rgb=np.array(list(bytes.fromhex(color)),'f')/255
             patch=np.broadcast_to(rgb,(12,12,3))
-            uv=self.put(20*(i%100),2028-20*(i//100),patch,pad=4)((.5,.5))
+            cols=min(100,self.size//20)
+            uv=self.put(20*(i%cols),self.size-20*(1+i//cols),patch,pad=4)((.5,.5))
             self.swatches[color]=lambda _:uv
         return self.swatches[color]
 
@@ -239,11 +239,12 @@ props=Sheet('StorageEquipment')
 floor.view('deck',0,0)
 floor.view('rampPort',1570,0)
 floor.view('rampStarboard',1570,770)
-floor.view('Port',0,1540)
-floor.view('Starboard',1000,1540)
+floor.view('Reactor',0,1520)
+sides=Sheet('StorageSides',1536)
+sides.view('Port',0,0)
+sides.view('Starboard',0,672)
 shell.view('roof',0,0)
-shell.view('Reactor',1240,0,True)
-shell.view('Boarding',0,1346)
+shell.view('Boarding',0,1376)
 shell.view('fascia',1670,0,True)
 props.view('bench',0,0)
 props.view('loader',1014,0)
@@ -372,7 +373,7 @@ def architecture():
             p.box((a,y,-2.1),(b,y+1.85,z-.085),{0:'26434B',-2:'35434E'})
             p.box((a,y,z-.085),(b,y+1.85,z),{0:'53495C',3:'756777'})
         p.swap(objects[side+' • wall storage ledges'])
-        p=Low(floor)
+        p=Low(sides)
         x=s*9.04
         quad(p,(x,-.85+s*8.85,-2),(x,-.85-s*8.85,-2),(x,-.85-s*8.85,5.5),(x,-.85+s*8.85,5.5),side)
         for j in range(5):
@@ -398,7 +399,7 @@ def architecture():
                     {0:'93756E',-3:'roof'})
     p.swap(roof)
     for s,name,z,y in [(-1,'Boarding',-2,-9.7),(1,'Reactor',0,8.)]:
-        p=Low(shell)
+        p=Low(floor if name=='Reactor' else shell)
         def slab(x0,x1,h0,h1,d=.14):
             a,b=sorted((y+s*.34,y-s*d))
             p.box((x0,a,h0),(x1,b,h1),{0:'584C5C',-2*s:name})
@@ -919,7 +920,7 @@ def build():
     vending()
     conveyor()
     transfers()
-    for sheet in (floor,shell,props):
+    for sheet in (floor,shell,sides,props):
         sheet.save()
     batch()
     updated=poses()

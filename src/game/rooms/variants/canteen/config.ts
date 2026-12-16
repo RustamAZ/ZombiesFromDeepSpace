@@ -1,5 +1,5 @@
 export const canteenConfig={
-  kind:'canteen', model:'canteen.glb',
+  kind:'canteen', model:'canteen.glb?v=9e22e6eb',
   width:19.2, length:22.8, height:5.5, exitHeight:0, turretLimit:4,
   counter:{width:14.6,depth:2,height:.52},
   reachMeters:3.1,

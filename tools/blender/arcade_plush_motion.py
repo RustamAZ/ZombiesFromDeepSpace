@@ -44,16 +44,17 @@ def box(x,y,z,w,d,h):
     rigid(o,True)
 
 # Glass case with a raised lip around the left hand prize chute.
-box(.37,0,1.237,1.52,1.55,.11)
-box(-.765,.36,1.237,.75,.73,.11)
-box(-.385,-.4,1.61,.038,.77,.64)
-box(-.757,-.008,1.61,.74,.038,.64)
-for x in [-1.17,1.17]:box(x,0,2.1,.10,1.73,2.7)
-for y in [-.83,.702]:box(0,y,2.1,2.38,.074,2.7)
+box(.37,0,1.237,2.62,1.55,.11)
+box(-1.315,.36,1.237,.75,.73,.11)
+box(-.935,-.4,1.61,.038,.77,.64)
+box(-1.307,-.008,1.61,.74,.038,.64)
+for x in [-1.72,1.72]:box(x,0,2.1,.10,1.73,2.7)
+for y in [-.83,.702]:box(0,y,2.1,3.48,.074,2.7)
 
 rng=random.Random(140)
 kinds=['Panda','Moonbun','Cub','Bear','Alien','Mochi','Star','Bot',
        'Mochi','Bot','Cub','Panda','Moonbun','Alien','Bear','Star']
+kinds+=kinds[:8]
 bodies=[]
 origins=[]
 def pose(o,f,loc,q):
@@ -69,12 +70,16 @@ for i,kind in enumerate(kinds):
     me.from_pydata([(v-offset)*scale for v in geometry[kind]],[],[])
     o=bpy.data.objects.new(kind,me)
     S.collection.objects.link(o)
-    x,y=[(-.83,.31),(-.28,.34),(.25,.33),(.81,.324),(-.126,-.39),(.411,-.38),(.885,-.27),(.17,.015)][i%8]
-    z=1.69+(i//8)*.72+(.68 if i%8==7 else 0)
+    x,y=[(-1.38,.31),(-.83,.31),(-.28,.34),(.25,.33),(.81,.324),(1.36,.33),
+         (-.67,-.39),(-.126,-.39),(.411,-.38),(.885,-.27),(1.395,-.32),(.17,.015)][i%12]
+    z=1.69+(i//12)*.72+(.68 if i%12==11 else 0)
     o.location=(x+rng.uniform(-.041,.041),y+rng.uniform(-.05,.05),z)
     o.rotation_mode='QUATERNION'
     o.rotation_quaternion=Euler((rng.uniform(-1.35,.15),rng.uniform(-.7,.7),rng.uniform(-.85,.85))).to_quaternion()
-    if i==15:
+    if i==12:
+        # Drop the second layer clear of the open prize return.
+        o.location=(-.43,.04,3.21)
+    if i==23:
         o.location=(.20,-.194,3.456)
         o.rotation_quaternion=Euler((-.25,.25,-.13)).to_quaternion()
     rigid(o)
@@ -104,8 +109,8 @@ for f,value in [(1,False),(62,False),(63,True),(113,True),(114,False)]:
 # Grip is directed. While constrained the toy shakes free of the rest of the pile.
 for f,point,q in [(1,frames[0][idx].translation,frames[0][idx].to_quaternion()),(62,focus,rot),(64,focus,rot),(81,(focus.x,focus.y,2.366),Euler((-.20,.15,-.08)).to_quaternion()),
                   (88,(focus.x-.12,focus.y,2.357),Euler((-.083,-.22,.13)).to_quaternion()),
-                  (104,(-.761,-.397,2.36),Euler((-.11,.14,-.095)).to_quaternion()),
-                  (111,(-.761,-.397,2.36),Quaternion()),(113,(-.761,-.397,2.36),Quaternion())]:
+                  (104,(-1.311,-.397,2.36),Euler((-.11,.14,-.095)).to_quaternion()),
+                  (111,(-1.311,-.397,2.36),Quaternion()),(113,(-1.311,-.397,2.36),Quaternion())]:
     if q.dot(rot)<0:q.negate()
     pose(obj,f,point,q)
 S.frame_set(1)

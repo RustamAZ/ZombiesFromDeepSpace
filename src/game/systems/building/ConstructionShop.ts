@@ -79,8 +79,8 @@ export class ConstructionShop {
     return true;
   }
 
-  drop(position: Vector3): void {
-    this.kit.place(position.add(new Vector3(0, constructionKitConfig.size / 2, 0)));
+  drop(position: Vector3, yaw = 0): void {
+    this.kit.place(position.add(new Vector3(0, constructionKitConfig.size / 2, 0)), yaw);
     this.candidate = undefined;
   }
 

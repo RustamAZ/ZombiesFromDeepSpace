@@ -181,7 +181,7 @@ export class Workshop {
       completed: wave => { this.buffs.completeWave(); this.rooms.completeWave(); this.scenario.onWaveCompleted(wave); },
       started: wave => this.scenario.onWaveStarted(wave)
     }, () => profile.addExperience(2), level.finishAfterLastWave,this.boarding);
-    this.interactions = new WorldInteractions(aiming, this.carry, this.runProfile, this.shop, this.ammo,
+    this.interactions = new WorldInteractions(scene, aiming, this.carry, this.runProfile, this.shop, this.ammo,
       this.placedTurrets, this.placedDoors, this.placedCleanupButtons, this.trashAirlock, this.debris, {
       canPurchase: () => this.waves.canPurchase, availableCoins: () => this.optionalPurchaseCoins,
       needsCleaning: id => this.needsCleaning(id)
@@ -240,7 +240,7 @@ export class Workshop {
     return blockers;
   }
 
-  update(dt: number, player: EnemyTarget, timeSeconds: number): void {
+  update(dt: number, player: EnemyTarget, timeSeconds: number, hammerSelected = false): void {
     const debrisStarted = this.profiler?.stamp() ?? 0;
     this.debris.update(dt);
     if (this.profiler) this.profiler.addVacuum('debrisUpdate', this.profiler.stamp() - debrisStarted);
@@ -272,6 +272,8 @@ export class Workshop {
     this.ammo.feedEmptyTurrets(this.placedTurrets,multiplier);
     const nearPlayer = (point: Vector3) => Vector3.DistanceSquared(point, player.feet) < 1.4;
     for (const door of this.placedDoors) door.update(dt, nearPlayer);
+    this.doors.showRepairPreviews(player.feet,
+      hammerSelected && this.canMaintain && !this.carry.item && !this.rooms.activeControl);
     this.trashAirlock?.update(dt, nearPlayer);
   }
 

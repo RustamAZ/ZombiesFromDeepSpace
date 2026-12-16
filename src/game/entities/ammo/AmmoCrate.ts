@@ -26,8 +26,8 @@ export class AmmoCrate implements CarryItem {
     this.visual.hold(anchor);
   }
 
-  place(floor: Vector3): void {
-    this.placeBody(floor.add(new Vector3(0, this.config.height / 2, 0)), 0);
+  place(floor: Vector3, yaw = 0): void {
+    this.placeBody(floor.add(new Vector3(0, this.config.height / 2, 0)), yaw);
   }
 
   eject(outlet: Vector3, forward: Vector3): void {

@@ -24,12 +24,15 @@ export class HammerStrike {
     private readonly damage: WorldDamageTargets, private readonly canMaintain: () => boolean,
     private readonly repairModule?:(ray:Ray,reach:number)=>boolean) { }
 
-  private fixtures(ray:Ray,reach:number){
+  private fixtures(ray:Ray,reach:number,playerFeet:Vector3){
     const candidates: (Fixture & {along:number})[] = [];
     const consider = (fixture: Fixture, center: Vector3, radius: number) => {
       const offset = center.subtract(ray.origin);
       const along = Vector3.Dot(offset, ray.direction);
-      if (along <= 0 || along > reach) return;
+      if (along <= 0) return;
+      if (fixture.kind === 'door' && fixture.target.isDamaged) {
+        if (!fixture.target.isWithinRepairRange(playerFeet)) return;
+      } else if (along > reach) return;
       if (offset.lengthSquared() - along * along > radius * radius || !this.aiming.at(ray, center, radius)) return;
       candidates.push({ ...fixture, along });
     };
@@ -40,8 +43,8 @@ export class HammerStrike {
     return candidates;
   }
 
-  canRepairFixture(ray:Ray,reach:number){
-    const hit=this.fixtures(ray,reach).sort((a,b)=>a.along-b.along)[0];
+  canRepairFixture(ray:Ray,reach:number,playerFeet:Vector3){
+    const hit=this.fixtures(ray,reach,playerFeet).sort((a,b)=>a.along-b.along)[0];
     if(!hit)return false;
     return hit.kind==='door'?hit.target.isDamaged:hit.target.isDestroyed || hit.target.health<hit.target.maxHealth;
   }
@@ -75,7 +78,7 @@ export class HammerStrike {
       if (Vector3.Dot(normal, context.aimRay.direction) > 0) normal.negateInPlace();
       candidates.push({ along: distance, kind: 'enemy', target: enemy, point: point.clone(), normal });
     }
-    candidates.push(...this.fixtures(context.aimRay,config.meleeRange));
+    candidates.push(...this.fixtures(context.aimRay,config.meleeRange,playerFeet));
     const hit = candidates.sort((a, b) => a.along - b.along)[0];
     if (!hit) return this.canMaintain() && !!this.repairModule?.(context.aimRay,config.meleeRange);
     if (hit.kind === 'enemy') {

@@ -1,4 +1,4 @@
-import { Ray, Vector3 } from '@babylonjs/core';
+import { Ray, type Scene, Vector3 } from '@babylonjs/core';
 import { VoxelDebrisController } from '../../../systems/destruction/VoxelDebrisController';
 import type { Turret } from '../../../entities/turrets/Turret';
 import { SlidingDoor } from '../../../entities/doors/SlidingDoor';
@@ -11,6 +11,9 @@ import { Vacuum } from '../../../entities/weapons/variants/vacuum/Vacuum';
 import type { HandItem } from '../../../entities/weapons/HandItem';
 import { TrashAirlock } from '../../../entities/airlock/TrashAirlock';
 import { AmmoCrate } from '../../../entities/ammo/AmmoCrate';
+import { ConstructionKit } from '../../../entities/constructionKit/ConstructionKit';
+import { constructionKitConfig } from '../../../entities/constructionKit/config';
+import { findBoxDrop } from '../../../systems/interaction/findBoxDrop';
 import type { InteractionActions } from '../../../systems/interaction/InteractionActions';
 import { Aiming } from '../../../systems/interaction/Aiming';
 import { ConstructionShop } from '../../../systems/building/ConstructionShop';
@@ -25,7 +28,7 @@ interface InteractionRules {
 }
 
 export class WorldInteractions {
-  constructor(private readonly aiming: Aiming, private readonly carry: CarrySlot,
+  constructor(private readonly scene: Scene, private readonly aiming: Aiming, private readonly carry: CarrySlot,
     private readonly runProfile: RunProfile, private readonly shop: ConstructionShop, private readonly ammo: AmmoSupply,
     private readonly turrets: readonly Turret[], private readonly slidingDoors: readonly SlidingDoor[],
     private readonly cleanupButtons: readonly CleanupButton[], private readonly trashAirlock: TrashAirlock | undefined,
@@ -156,13 +159,17 @@ export class WorldInteractions {
   tryAlternate(position: Vector3, aim: Ray): boolean {
     if (this.carry.item && this.trashAirlock?.blocksPlacement(position)) return false;
     if (this.rooms.drop(position)) return true;
-    const item = this.carry.release();
+    const item = this.carry.item;
     if (item) {
-      if (item instanceof AmmoCrate) {
-        item.place(position.clone());
-        return true;
-      }
-      this.shop.drop(position);
+      if (!(item instanceof AmmoCrate || item instanceof ConstructionKit)) return false;
+      const {size} = constructionKitConfig;
+      const box = item instanceof AmmoCrate ? item.config : {width:size,height:size,depth:size};
+      const drop = findBoxDrop(this.scene, position, aim.direction, box,
+        point => this.trashAirlock?.blocksPlacement(point) ?? false);
+      if (!drop) return false;
+      this.carry.release();
+      if (item instanceof AmmoCrate) item.place(drop.floor, drop.yaw);
+      else this.shop.drop(drop.floor, drop.yaw);
       return true;
     }
     if (this.getInteractions(position, aim).r !== 'upgrade') return false;

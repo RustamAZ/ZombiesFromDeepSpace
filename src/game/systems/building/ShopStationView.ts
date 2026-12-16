@@ -1,8 +1,29 @@
-import { AnimationGroup, AssetContainer, Axis, Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
+import { type AbstractMesh, AnimationGroup, AssetContainer, Axis, Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { addStaticBlocker } from '../../entities/staticBlocker';
 import { ShopPriceDisplay } from './ShopPriceDisplay';
 import { mountLocalizedSign } from '../../shared/rendering/LocalizedSign';
 import { seatPanelButton } from '../../shared/models/seatPanelButton';
+import { interactionHandConfig } from '../../entities/player/interactionHand/config';
+
+// Keep the GLB's travel distance and dispenser timing, but match the button to the hand.
+function syncButtonPress(cycle: AnimationGroup, button: AbstractMesh): void {
+  const track = cycle.targetedAnimations.find(({target, animation}) =>
+    target === button && animation.targetProperty === 'position')?.animation;
+  if (!track) return;
+  const keys = track.getKeys();
+  const rest: Vector3 = keys[0].value;
+  const down: Vector3 = keys.reduce((deepest, key) => key.value.z < deepest.z ? key.value : deepest, rest);
+  const { extendSeconds, pressHoldSeconds, retractSeconds } = interactionHandConfig;
+  const release = extendSeconds + pressHoldSeconds;
+  const pose = (seconds: number, value: Vector3) => ({frame: cycle.from + seconds * track.framePerSecond, value});
+  track.setKeys([
+    pose(0, rest),
+    pose(extendSeconds * 0.6, rest),
+    pose(extendSeconds, down),
+    pose(release, down),
+    pose(release + retractSeconds * 0.5, rest)
+  ]);
+}
 
 export class ShopStationView {
   readonly button: Vector3;
@@ -33,6 +54,7 @@ export class ShopStationView {
       if (!button || !face || !outlet || !header || !cycle) throw new Error('Incomplete shop model: ' + product);
       cycle.stop();
       seatPanelButton(button);
+      syncButtonPress(cycle, button);
       outlet.computeWorldMatrix(true);
       this.button = button.getBoundingInfo().boundingBox.centerWorld.clone();
       this.outlet = outlet.getAbsolutePosition().clone();

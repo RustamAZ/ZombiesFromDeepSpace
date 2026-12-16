@@ -51,9 +51,16 @@ export class WorkshopDoors {
     }
   }
 
+  showRepairPreviews(feet: Vector3, enabled: boolean): void {
+    for (const door of this.items) {
+      door.visual.setRepairPreview(enabled && door.isWithinRepairRange(feet) && door.isDamaged);
+    }
+  }
+
   repair(old: SlidingDoor): SlidingDoor {
     const index = this.items.indexOf(old);
     if (index < 0) throw new Error('Cannot repair an unregistered door');
+    old.visual.disposeRepairPreview();
     for (const target of old.targets) {
       this.unregisterLeaf(target);
       this.damage.removeDoor(target);
@@ -68,6 +75,7 @@ export class WorkshopDoors {
 
   dispose(): void {
     for (const door of this.items) {
+      door.visual.disposeRepairPreview();
       this.grid.trackBreach(door.passage, false);
       for (const target of door.targets) {
         this.unregisterLeaf(target);

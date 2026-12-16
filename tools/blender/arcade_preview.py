@@ -151,11 +151,11 @@ def build_catcher(scene,key,simulation,palette,rows):
     M=bpy.data.materials
     # Raised glass around the return chute. The outlet is on the front apron.
     chute=Model()
-    chute.box(-.755,-.385,1.3,.725,.736,.012,M['Rubber'])
+    chute.box(-1.305,-.385,1.3,.725,.736,.012,M['Rubber'])
     for h in [1.32,1.918]:
-        chute.box(-.385,-.4,h,.045,.765,.032,M['Neon • glacier'])
-        chute.box(-.757,-.008,h,.737,.04,.032,M['Neon • glacier'])
-    chute.box(-.385,-.01,1.61,.042,.042,.603,M['Iris'])
+        chute.box(-.935,-.4,h,.045,.765,.032,M['Neon • glacier'])
+        chute.box(-1.307,-.008,h,.737,.04,.032,M['Neon • glacier'])
+    chute.box(-.935,-.01,1.61,.042,.042,.603,M['Iris'])
     chute.box(0,-1.035,.681,1.22,.098,.563,M['Aubergine'])
     chute.box(0,-1.092,.676,1.104,.038,.501,M['Rubber'])
     chute.box(0,-1.238,.419,1.23,.508,.074,M['Iris'])
@@ -166,8 +166,8 @@ def build_catcher(scene,key,simulation,palette,rows):
     col.objects.link(obj)
     obj.parent=root
     fences=Model()
-    fences.face([(-.385,-.78,1.3),(-.385,-.01,1.3),(-.385,-.01,1.93),(-.385,-.78,1.93)],O['Cabinet • glass'].data.materials[0])
-    fences.face([(-1.11,-.01,1.3),(-.385,-.01,1.3),(-.385,-.01,1.93),(-1.11,-.01,1.93)],O['Cabinet • glass'].data.materials[0])
+    fences.face([(-.935,-.78,1.3),(-.935,-.01,1.3),(-.935,-.01,1.93),(-.935,-.78,1.93)],O['Cabinet • glass'].data.materials[0])
+    fences.face([(-1.66,-.01,1.3),(-.935,-.01,1.3),(-.935,-.01,1.93),(-1.66,-.01,1.93)],O['Cabinet • glass'].data.materials[0])
     obj=bpy.data.objects.new('Chute_Glass',fences.mesh('Chute_Glass'))
     col.objects.link(obj)
     obj.parent=root
@@ -200,7 +200,7 @@ def build_catcher(scene,key,simulation,palette,rows):
         if i==win:
             # Transit through the hidden return, then settle on the prize tray.
             o['previewWinner']=True
-            for f,pos,roll in [(125,(-.76,-.397,.88),0),(128,(-.13,-.68,.492),-.15),
+            for f,pos,roll in [(125,(-1.31,-.397,.88),0),(128,(-.13,-.68,.492),-.15),
                                (132,(.014,-1.246,.58),.137),(135,(0,-1.29,.447),-.09),
                                (138,(0,-1.29,.494),.036),(141,(0,-1.29,.447),0)]:
                 key(o,'location',offset+f,pos)
@@ -208,7 +208,7 @@ def build_catcher(scene,key,simulation,palette,rows):
     cart,rail,hook,cable=[O[n] for n in ('Claw_X','Claw_Y','Claw_Lift','Claw_Cable')]
     fingers=[O['Finger_'+str(j)] for j in (1,2,3)]
     for o in [cart,rail,hook,cable,*fingers]:o.animation_data_clear()
-    for f,u,v in [(15,.66,.23),(39,x,y),(81,x,y),(88,x-.12,y),(104,-.761,-.397),(122,-.761,-.397),(150,.55,.13)]:
+    for f,u,v in [(15,.66,.23),(39,x,y),(81,x,y),(88,x-.12,y),(104,-1.311,-.397),(122,-1.311,-.397),(150,.55,.13)]:
         key(cart,'location',offset+f,(u,0,3.239))
         key(rail,'location',offset+f,(0,v,-.079))
     for f,h in [(15,.38),(39,.38),(56,3.16-z-.37),(64,3.16-z-.37),(81,.424),(121,.424),(140,.38)]:
@@ -218,13 +218,16 @@ def build_catcher(scene,key,simulation,palette,rows):
         for f,a in [(15,-.34),(56,-.34),(63,.12),(106,.12),(113,-.34),(145,-.34)]:
             key(o,'rotation_euler',offset+f,(0,a,0))
     hook['grip']='Directed capture with physics before pickup and after release'
-    # Keep the front view on the pile, then follow the lift toward the return.
+    stick,button=O['Catcher_Stick'],O['Catcher_Button']
+    for f,a in [(15,0),(21,1),(34,1),(39,0)]:
+        key(stick,'rotation_euler',f+offset,((.23-y)*.51*a,(x-.66)*.35*a,0))
+    for f,d in [(39,0),(41,.075),(43,.075),(46,0)]:
+        key(button,'location',f+offset,(.866,-.095,.192-d))
     cam=O['11 • Prize booth']
-    for f,point,at,lens in [(15,(0,-4.93,2.41),(0,0,2.165),39),
-                            (55,(.42,-3.55,2.43),(0,-.16,2.12),41),
-                            (86,(.23,-3.88,2.36),(0,-.20,2.21),42),
-                            (114,(-.33,-3.82,2.51),(-.29,-.19,2.095),41),
-                            (132,(-.34,-4.3,1.87),(-.23,-.33,1.53),37)]:
+    for f,point,at,lens in [(15,(.56,-4.76,1.92),(0,0,2.19),21),
+                            (28,(0,-3.65,2.54),(0,0,2.25),15.6),
+                            (119,(0,-3.65,2.54),(0,0,2.25),15.6),
+                            (136,(-.34,-4.3,1.87),(-.23,-.33,1.53),33)]:
         key(cam,'location',offset+f,point)
         key(cam,'rotation_euler',offset+f,(V(at)-V(point)).to_track_quat('-Z','Y').to_euler())
         key(cam.data,'lens',offset+f,lens)
