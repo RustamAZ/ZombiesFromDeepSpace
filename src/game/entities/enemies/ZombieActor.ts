@@ -48,7 +48,7 @@ export abstract class ZombieActor extends Enemy {
   protected speedMultiplier=1;
   protected deathTime=-1;
   protected deathCollapsed=false;
-  private health: number;
+  protected health: number;
 
   protected constructor(spawn: Vector3, protected readonly world: ZombieWorld, config: EnemyConfig) {
     super();

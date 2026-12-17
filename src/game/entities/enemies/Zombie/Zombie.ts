@@ -1,6 +1,7 @@
 import { ZombieCollisionBody } from '../services/ZombieCollisionBody';
 import { ZombieSight } from './services/ZombieSight';
-import { collapseImportedBody, poseImportedVoxels } from './view/ImportedZombieAnatomy';
+import { collapseImportedBody, collapseWalker, poseImportedVoxels } from './view/ImportedZombieAnatomy';
+import { fallSeconds, walkerRig } from './view/walkerRig';
 import { ZombieFace } from './view/ZombieFace';
 import { ZombieChill } from '../view/ZombieChill';
 import { type AbstractMesh, Scene, Vector3 } from '@babylonjs/core';
@@ -15,13 +16,18 @@ import type { NavigationRoom } from '../../../levels/layout/RoomPassages';
 import { type ImportedZombieAsset, type ImportedZombieVisual, type ImportedZombieAnimationState } from './view/ImportedZombieAsset';
 import type { ZombieVisualMode } from '../view/ZombieVisualMode';
 import { ZombieShellHitSelector } from './services/ZombieShellHitSelector';
+import type { RangedZombieAttack } from '../services/RangedZombieAttack';
 
-interface ZombieSpawnOptions extends ZombieOptions {
+export interface ZombieSpawnOptions extends ZombieOptions {
   asset?: ImportedZombieAsset;
   stationary: boolean;
 }
 
 export class Zombie extends ZombieActor {
+  protected readonly ranged?: RangedZombieAttack;
+  protected get canDetachGear(){
+    return this.destructionEnabled && this.target.model===this.importedModel;
+  }
   get visualHeight() { return this.config.height*this.config.cell; }
   readonly target: VoxelDamageTarget;
   private readonly face: ZombieFace;
@@ -35,6 +41,9 @@ export class Zombie extends ZombieActor {
   private lastLean = NaN;
   private readonly lastFeet = new Vector3(NaN, NaN, NaN);
   private previousAttackPhase = false;
+  private readonly walkerV2:boolean;
+  private readonly importedCell:number;
+  private movingFor=0;
   private deathLean = 0;
   private readonly ownMeshes: ReadonlySet<AbstractMesh>;
   private readonly damageMeshes: readonly AbstractMesh[];
@@ -55,6 +64,8 @@ export class Zombie extends ZombieActor {
   constructor(scene: Scene, spawn: Vector3, world: ZombieWorld,
     private readonly options: ZombieSpawnOptions, readonly config: VoxelZombieConfig = zombieConfig,
     prepared?: ZombieSpawnModels) {
+    if(options.asset?.usesWalkerRig && options.visualMode==='imported-animated')
+      config={...config,deathFallSeconds:fallSeconds};
     super(spawn,world,config);
     const { grid, debris, obstacleBreaker, crowd } = world;
     const { asset: importedAsset, visualMode, destructionEnabled, stationary } = options;
@@ -64,11 +75,14 @@ export class Zombie extends ZombieActor {
     const { procedural: model, importedModel, visual } =
       (prepared ?? new ZombieSpawnModels(scene, config, debris, importedAsset)).finish();
     this.proceduralModel = model;
-    const importedCell = this.config.height * this.config.cell / importedCfg.sourceHeight;
+    this.walkerV2=!!importedAsset?.usesWalkerRig;
+    this.importedCell=this.visualHeight/(importedAsset?.voxels.size.z ?? importedCfg.sourceHeight);
+    const patch=this.walkerV2 ? importedCfg.walkerV2 : importedCfg;
     this.importedModel = importedModel;
     this.importedHitSelector = importedAsset ? new ZombieShellHitSelector({
-      patchSize: importedCfg.hitPatchSize, depthLayers: importedCfg.hitDepthLayers,
-      voxelSize: importedCell
+      patchSize: patch.hitPatchSize, depthLayers: patch.hitDepthLayers,
+      segment:this.walkerV2 ? walkerRig(importedAsset.version).segment : undefined,
+      voxelSize: this.importedCell
     }) : undefined;
     this.imported = visual;
     this.target = new VoxelDamageTarget(model, this.config.material, undefined, (_, normal, impact) => {
@@ -78,12 +92,7 @@ export class Zombie extends ZombieActor {
       this.ai.applyHitSlow(this.config.hitSlowSeconds);
       this.takeDamage(impact.damage);
     }, () => this.destructionEnabled);
-    this.target.setAfterDamage(() => {
-      if (this.target.model !== this.importedModel) return;
-      this.imported?.rebuildDamagedShell(this.importedModel!.getActiveVoxels());
-      this.importedDamaged = true;
-      this.syncVisualSelection();
-    });
+    this.target.setAfterDamage(() => this.refreshShell());
     this.target.setBeforeDamage(() => this.syncImportedHitPose());
     if (this.world.profiler) this.target.setHitTiming(elapsed => this.world.profiler!.addZombie('damage', elapsed));
     this.importedModel?.enableExplicitCoreSupport(color => importedCfg.coreColorIndices.includes(color));
@@ -99,8 +108,8 @@ export class Zombie extends ZombieActor {
     this.sight = new ZombieSight(scene, this.ownMeshes, config);
     this.wallAttack = new ZombieWallAttack(grid, obstacleBreaker, config);
     this.face = new ZombieFace(scene, config);
-    const width = importedAsset ? importedAsset.voxels.size.x * importedCell : this.config.width * this.config.cell;
-    const depth = importedAsset ? importedAsset.voxels.size.y * importedCell : this.config.depth * this.config.cell;
+    const width = importedAsset ? importedAsset.voxels.size.x * this.importedCell : this.config.width * this.config.cell;
+    const depth = importedAsset ? importedAsset.voxels.size.y * this.importedCell : this.config.depth * this.config.cell;
     this.body = new ZombieCollisionBody(scene, spawn, width, depth, config);
     this.setVisualMode(visualMode);
     if (!stationary) crowd.sync(this.ai.position);
@@ -145,11 +154,18 @@ export class Zombie extends ZombieActor {
     return this.visualMode === 'procedural' ? yaw : yaw + importedCfg.voxFacingYaw;
   }
 
-  private syncImportedHitPose(): void {
+  protected refreshShell(){
+    if (!this.importedModel || this.target.model !== this.importedModel) return;
+    this.imported?.rebuildDamagedShell(this.importedModel.getActiveVoxels());
+    this.importedDamaged = true;
+    this.syncVisualSelection();
+  }
+
+  protected syncImportedHitPose(): void {
     if (this.visualMode === 'procedural' || !this.importedModel || !this.imported) return;
-    const size = this.config.height * this.config.cell / importedCfg.sourceHeight;
+    if(this.walkerV2)return this.imported.sampleSkin(this.importedModel);
     const pose = this.visualMode === 'imported-animated' ? this.imported.getSegmentPitches() : undefined;
-    poseImportedVoxels(this.importedModel, size, pose);
+    poseImportedVoxels(this.importedModel, this.importedCell, pose);
   }
 
   private syncVisualSelection(): void {
@@ -205,7 +221,15 @@ export class Zombie extends ZombieActor {
     const sightAfterChoice=profiler?.zombieValue('sight') ?? 0;
     const pathBefore=profiler?.zombieValue('pathBuild') ?? 0;
     started=profiler?.stamp() ?? 0;
-    this.ai.update(dt,goal?.target,player,seesPlayer,goal?.destination,goal?.scope,this.speedMultiplier);
+    const {x,z}=this.ai.position;
+    const target=this.ranged && goal && this.state!=='recovery'
+      ? this.ranged.choose(this.position,goal.destination,goal.target,this.ai.breachCell) : goal?.target;
+    this.ai.update(dt,target,player,seesPlayer,goal?.destination,goal?.scope,this.speedMultiplier,this.ranged);
+    if(this.walkerV2){
+      const {stepThresholdMps,idleDelaySeconds}=importedCfg.walkerV2;
+      const dx=this.ai.position.x-x, dz=this.ai.position.z-z;
+      this.movingFor=dx*dx+dz*dz>(stepThresholdMps*dt)**2 ? idleDelaySeconds : Math.max(0,this.movingFor-dt);
+    }
     if (profiler) profiler.addZombie('controller', Math.max(0,
       profiler.stamp() - started - (profiler.zombieValue('sight') - sightAfterChoice) -
       (profiler.zombieValue('pathBuild') - pathBefore)));
@@ -213,7 +237,7 @@ export class Zombie extends ZombieActor {
     this.world.crowd.sync(this.ai.position, this.ai.assaultPosition);
     if (profiler) profiler.addZombie('crowd', profiler.stamp() - started);
     started = profiler?.stamp() ?? 0;
-    this.wallAttack.update(dt, this.ai);
+    if(!this.ranged)this.wallAttack.update(dt, this.ai);
     if (goal) this.sight.turn(dt,this.ai.position,this.ai.yaw,goal.target ?? goal.destination,
       this.state==='windup' || this.wallAttack.phase==='windup');
     if (profiler) profiler.addZombie('combat', profiler.stamp() - started);
@@ -239,10 +263,10 @@ export class Zombie extends ZombieActor {
     this.deathTime -= dt;
     this.deathLean = this.config.deathFallLean * (1 - Math.max(0, this.deathTime) / this.config.deathFallSeconds);
     // Detached chunks must originate from the final fallen pose, even behind a wall.
-    if (animate || this.deathTime <= 0) this.syncPose();
-    else this.skipVisualPose();
+    if (animate || (this.deathTime <= 0 && !this.walkerV2)) this.syncPose();
+    else if (!this.poseSkipped) this.syncPose(false);
     if (this.deathTime > 0) return;
-    if (this.visualMode === 'imported-animated' && this.imported && this.importedModel) {
+    if (!this.walkerV2 && this.visualMode === 'imported-animated' && this.imported && this.importedModel) {
       this.imported.finishDeathPose();
       this.importedModel.setPose(this.ai.position, this.modelYaw(this.ai.yaw), 0);
       this.syncImportedHitPose();
@@ -254,6 +278,8 @@ export class Zombie extends ZombieActor {
     }
     const deadModel = this.target.model;
     if (this.visualMode === 'procedural') deadModel.collapseRigidBands(this.config.headStartRow, this.appliedHeadYaw);
+    else if(this.walkerV2)collapseWalker(deadModel,this.position,this.modelYaw(this.ai.yaw),this.importedCell,
+      this.visualMode==='imported-animated',this.options.asset?.version);
     else collapseImportedBody(deadModel);
     if (this.proceduralModel !== deadModel) this.proceduralModel.disposeAll();
     if (this.importedModel && this.importedModel !== deadModel) this.importedModel.disposeAll();
@@ -273,15 +299,18 @@ export class Zombie extends ZombieActor {
       const voxelVisible = this.visualMode === 'procedural' || this.importedDamaged;
       const colliderYaw = voxelVisible ? this.modelYaw(yaw) : yaw + importedCfg.glbFacingYaw;
       const centeringCell = voxelVisible && this.visualMode !== 'procedural'
-        ? this.config.height * this.config.cell / importedCfg.sourceHeight : this.config.cell;
-      this.body.setPose(feet, colliderYaw, centeringCell);
+        ? this.importedCell : this.config.cell;
+      this.body.setPose(feet, colliderYaw, this.walkerV2 && this.visualMode!=='procedural' ? 0 : centeringCell);
     }
     const lean = this.visualMode === 'procedural'
       ? (this.state === 'dead' ? this.deathLean : this.wallAttack.lean) + this.ai.attackLean * this.config.attackLean : 0;
-    const clip: ImportedZombieAnimationState = this.state === 'dead' ? 'death'
-      : this.state === 'windup' || this.state === 'recovery' || this.wallAttack.phase !== 'idle' ? 'attack'
-        : !this.options.stationary && (this.state === 'chase' || this.state === 'investigate') ? 'run' : 'idle';
     const attackWindup = this.state === 'windup' || this.wallAttack.phase === 'windup';
+    const recovering=this.state==='recovery' || this.wallAttack.phase==='recovery';
+    const progress=this.wallAttack.phase==='idle' ? this.ai.attackLean : this.wallAttack.lean/this.config.wallBreakLean;
+    const attacking=attackWindup || (recovering && (!this.walkerV2 || progress>0));
+    const walking=this.walkerV2 ? this.movingFor>0 : this.state==='chase' || this.state==='investigate';
+    const clip:ImportedZombieAnimationState=this.state==='dead' ? 'death'
+      : attacking ? 'attack' : !this.options.stationary && walking ? 'run' : 'idle';
     const newAttackWindup = attackWindup && !this.previousAttackPhase;
     this.previousAttackPhase = attackWindup;
     const playClip = this.visualMode === 'imported-animated';
@@ -305,7 +334,8 @@ export class Zombie extends ZombieActor {
     const windup = this.state === 'windup';
     this.face.setWindup(windup);
     this.imported?.setPose(feet, yaw, 0, clip, playClip, this.visualMode === 'imported-static');
-    if (playClip && newAttackWindup) this.imported?.restartAttack();
+    if (playClip && this.walkerV2 && clip==='attack')this.imported?.sampleStrike(progress,attackWindup);
+    else if (playClip && newAttackWindup) this.imported?.restartAttack();
     if (!moved && !turning && !tilting && !headTurn) return;
     if (moved || turning || tilting) this.target.model.setPose(feet, this.modelYaw(yaw), lean);
     if (headTurn && (this.visualMode === 'procedural' ||

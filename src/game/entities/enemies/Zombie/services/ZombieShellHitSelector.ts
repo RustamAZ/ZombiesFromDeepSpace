@@ -2,12 +2,11 @@ import { Vector3 } from '@babylonjs/core';
 import type { VoxelContactInfo, VoxelDamageCandidate } from '../../../../systems/destruction/VoxelImpact';
 import type { VoxelHitSelector } from '../../../../systems/destruction/VoxelDamageTarget';
 
-type Segment='head'|'body'|'arm-l'|'arm-r'|'leg-l'|'leg-r';
-
 export type ZombieShellHitConfig={
   patchSize:number;
   depthLayers:number;
   voxelSize:number;
+  segment?:(x:number,y:number,z:number)=>string;
 };
 
 export class ZombieShellHitSelector implements VoxelHitSelector {
@@ -21,15 +20,16 @@ export class ZombieShellHitSelector implements VoxelHitSelector {
 
   select(candidates:readonly VoxelDamageCandidate[],contact:VoxelContactInfo):VoxelDamageCandidate[] {
     if(!candidates.length)return [];
-    const ordered=[...candidates].sort((a,b)=>
-      Vector3.DistanceSquared(a.worldPosition,contact.contactPoint)-
-      Vector3.DistanceSquared(b.worldPosition,contact.contactPoint));
-    // A core cell can be closest because the animated GLB and the hidden voxel
-    // grid do not have identical surfaces. Anchor on the nearest SHELL cell;
-    // the depth walk below still stops before removing a CORE cell.
-    const shell=ordered.find(candidate=>!candidate.indestructible);
-    if(!shell)return [];
-    const anchor=shell;
+    // The closest cell can be a protected bone. Anchor on the nearest removable
+    // cell instead, then stop each depth column at the first bone.
+    let anchor:VoxelDamageCandidate | undefined;
+    let nearest=Infinity;
+    for(const candidate of candidates) {
+      if(candidate.indestructible)continue;
+      const distance=Vector3.DistanceSquared(candidate.worldPosition,contact.contactPoint);
+      if(distance<nearest){ nearest=distance; anchor=candidate; }
+    }
+    if(!anchor)return [];
     const segment=this.segmentOf(anchor);
     let outward=contact.projectileSurfaceNormal.normalizeToNew();
     // The picked GLB triangle and the hidden VOX shell can have opposite face
@@ -71,8 +71,9 @@ export class ZombieShellHitSelector implements VoxelHitSelector {
     return selected.slice(0,this.config.patchSize*this.config.patchSize*this.config.depthLayers);
   }
 
-  private segmentOf(candidate:VoxelDamageCandidate):Segment {
+  private segmentOf(candidate:VoxelDamageCandidate):string {
     const {gridX:x,gridY:y}=candidate;
+    if(this.config.segment)return this.config.segment(x,y,candidate.gridZ);
     if(y>=12)return 'head';
     if(y>=6) {
       if(x<=3)return 'arm-r';

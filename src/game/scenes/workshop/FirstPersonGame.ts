@@ -30,6 +30,7 @@ import { SettingsScreen } from '../../ui/SettingsScreen';
 import type { GameAudio } from '../../systems/audio/GameAudio';
 import { texts } from '../../ui/texts';
 import { InputController } from '../../systems/input/InputController';
+import { requestMouseLock } from '../../systems/input/requestMouseLock';
 import { renderingConfig } from './renderingConfig';
 import { SpaceEnvironment } from '../../systems/environment/space/SpaceEnvironment';
 import { EquipmentHud } from '../../ui/EquipmentHud';
@@ -121,9 +122,10 @@ export class FirstPersonGame {
       worldHit: (contact, impact) => damage.hit(contact, impact, false),
       targetsInBlast: (contact, radius) => damage.targetsInBlast(contact, radius)
     }, () => this.audio.play('impact'), mesh => damage.isEnemyHitMesh(mesh));
-    const initialZombieMode: ZombieVisualMode = assets.zombie || assets.flyZombie ? 'imported-animated' : 'procedural';
+    const initialZombieMode: ZombieVisualMode = assets.zombie || assets.flyZombie || assets.chefZombie || assets.tankZombie ? 'imported-animated' : 'procedural';
     this.workshop = new Workshop(scene, this.projectiles, damage, this.profile, level, () => this.lose(), sound => this.audio.play(sound),
-      { asset: assets.zombie, flyAsset: assets.flyZombie, mode: initialZombieMode, destructionEnabled: true },
+      { asset: assets.zombie, flyAsset: assets.flyZombie, chefAsset:assets.chefZombie, tankAsset:assets.tankZombie,
+        mode: initialZombieMode, destructionEnabled: true },
       assets, this.heldItemMotion.anchor, fraction=>this.player.heal(fraction),
       {camera:this.player.camera,health:()=>this.player.health/this.player.maxHealth,saveProgress},this.frameProfiler);
     this.frameProfiler?.attach(this.workshop.statistics);
@@ -243,7 +245,7 @@ export class FirstPersonGame {
     this.touchPlaying = touch;
     this.input.setMode(touch ? 'mobile' : 'desktop');
     if (!touch && document.pointerLockElement !== this.canvas) {
-      await this.canvas.requestPointerLock();
+      await requestMouseLock(this.canvas);
     }
     this.syncInput();
     this.settings.close();

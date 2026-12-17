@@ -1,36 +1,45 @@
 import '@babylonjs/loaders/glTF';
 import {
-  AbstractMesh, type AnimationGroup, AssetContainer, LoadAssetContainerAsync, Mesh, type Node, Scene, Skeleton, TransformNode, Vector3
+  AbstractMesh, type Matrix, type AnimationGroup, AssetContainer, LoadAssetContainerAsync, Mesh, type Node, Scene, Skeleton, TransformNode, Vector3
 } from '@babylonjs/core';
 import { type VoxelZombieConfig, zombieImportedVisualConfig } from '../config';
 import { parseVox, type ParsedVoxModel } from '../../../../systems/destruction/VoxAsset';
 import { ImportedZombieDamageVisual, type ZombieCell } from '../../view/ImportedZombieDamageVisual';
+import { attachedFeatures, allPivots, walkerRig } from './walkerRig';
+import type { VoxelModel } from '../../../../systems/destruction/VoxelModel';
 
 export type ImportedZombieAnimationState='idle'|'run'|'attack'|'death';
 
 export class ImportedZombieAsset {
   private instanceId=0;
+  get usesWalkerRig(){return this.version!=='v1';}
 
-  private constructor(private readonly container:AssetContainer,readonly voxels:ParsedVoxModel) {}
+  private constructor(private readonly container:AssetContainer,readonly voxels:ParsedVoxModel,
+    readonly version:keyof typeof zombieImportedVisualConfig.models) {}
 
-  static async load(scene:Scene):Promise<ImportedZombieAsset|undefined> {
-    try {
-      const [container,response]=await Promise.all([
-        LoadAssetContainerAsync(zombieImportedVisualConfig.assetUrl,scene),
-        fetch(zombieImportedVisualConfig.voxUrl)
-      ]);
-      if(!response.ok)throw new Error(`VOX request failed: ${response.status}`);
-      return new ImportedZombieAsset(container,parseVox(await response.arrayBuffer()));
-    } catch(error) {
-      console.warn(`Zombie experiment asset could not be loaded: ${zombieImportedVisualConfig.assetUrl}`,error);
-      return undefined;
+  static async load(scene:Scene,version:keyof typeof zombieImportedVisualConfig.models='v2'):Promise<ImportedZombieAsset|undefined> {
+    const url=zombieImportedVisualConfig.models[version];
+    const [model,grid]=await Promise.allSettled([
+      LoadAssetContainerAsync(url+'.glb',scene),
+      fetch(url+'.vox').then(async response=>{
+        if(!response.ok)throw new Error('VOX request failed: '+response.status);
+        return parseVox(await response.arrayBuffer());
+      })
+    ]);
+    if(model.status==='fulfilled'){
+      if(grid.status==='fulfilled')return new ImportedZombieAsset(model.value,grid.value,version);
+      model.value.dispose();
     }
+    const error=grid.status==='rejected' ? grid.reason : model.status==='rejected' && model.reason;
+    console.warn(`Zombie asset could not be loaded: ${url}`,error);
+    if(version==='v2')return ImportedZombieAsset.load(scene,'v1');
+    return undefined;
   }
 
   instantiate(scene:Scene, config: VoxelZombieConfig):ImportedZombieVisual {
     const id=++this.instanceId;
     const instance=this.container.instantiateModelsToScene(name=>`zombie-${id}-${name}`,false);
-    return new ImportedZombieVisual(scene,instance.rootNodes,instance.animationGroups,instance.skeletons,this.voxels,config);
+    return new ImportedZombieVisual(scene,instance.rootNodes,instance.animationGroups,instance.skeletons,this.voxels,config,this.version);
   }
 
   dispose():void { this.container.dispose(); }
@@ -38,6 +47,7 @@ export class ImportedZombieAsset {
 
 export class ImportedZombieVisual {
   get supportsSkinnedDamage():boolean { return !!this.damagedVisual; }
+  private readonly rig:ReturnType<typeof walkerRig>;
   private readonly root:TransformNode;
   private readonly content:TransformNode;
   private readonly meshes:AbstractMesh[];
@@ -46,9 +56,12 @@ export class ImportedZombieVisual {
   private activeState?:ImportedZombieAnimationState;
   private damaged=false;
   private enabled=true;
+  private readonly cycleOffset=Math.random();
 
   constructor(scene:Scene,roots:readonly Node[],private readonly animations:readonly AnimationGroup[],
-    private readonly skeletons:readonly Skeleton[],voxels:ParsedVoxModel, config: VoxelZombieConfig) {
+    private readonly skeletons:readonly Skeleton[],voxels:ParsedVoxModel, config: VoxelZombieConfig,
+    private readonly version:ImportedZombieAsset['version']) {
+    this.rig=walkerRig(version);
     this.root=new TransformNode('imported-zombie-root',scene);
     this.content=new TransformNode('imported-zombie-content',scene);
     this.content.parent=this.root;
@@ -67,7 +80,8 @@ export class ImportedZombieVisual {
       this.clips[state]=animations.find(group=>group.name===name || group.name.endsWith(`-${name}`));
     }
     if(skeletons[0]) {
-      this.damagedVisual=new ImportedZombieDamageVisual(scene,skeletons[0],voxels.palette);
+      this.damagedVisual=new ImportedZombieDamageVisual(scene,skeletons[0],voxels.palette,
+        version!=='v1' ? this.rig.joint : undefined);
       // The glTF loader puts its handedness conversion on the imported mesh's
       // parent. The replacement shell must use that same coordinate space.
       const skinnedMesh=this.meshes.find(mesh=>mesh.skeleton===skeletons[0]);
@@ -114,6 +128,14 @@ export class ImportedZombieVisual {
     this.activeState='idle';
   }
 
+  sampleStrike(progress:number,windup:boolean):void {
+    const clip=this.clips.attack;
+    if(!clip)return;
+    const strike=clip.from+zombieImportedVisualConfig.walkerV2.strikeSeconds*clip.targetedAnimations[0].animation.framePerSecond;
+    clip.pause();
+    clip.goToFrame(windup ? clip.from+(strike-clip.from)*progress : clip.to-(clip.to-strike)*progress);
+  }
+
   restartAttack():void {
     if(this.activeState!=='attack')return;
     const clip=this.clips.attack;
@@ -146,7 +168,21 @@ export class ImportedZombieVisual {
   }
 
   rebuildDamagedShell(cells:readonly ZombieCell[]):void {
-    this.damagedVisual?.rebuild(cells);
+    this.damagedVisual?.rebuild(this.version!=='v1' ? attachedFeatures(cells,this.rig.joint) : cells);
+  }
+
+  sampleSkin(model:VoxelModel):void {
+    const transforms=new Map<string,Matrix>();
+    for(const bone of this.skeletons[0].bones){
+      const node=bone.getTransformNode();
+      if(node)transforms.set(bone.name.split('-').at(-1)!,node.computeWorldMatrix(true));
+    }
+    model.sampleSkin((x,y,z,out)=>{
+      const part=this.rig.part(x,y,z);
+      const [px,py,pz]=allPivots[part];
+      out.set(x+.5-px,y+.5-pz,py-z-.5);
+      Vector3.TransformCoordinatesToRef(out,transforms.get(part)!,out);
+    });
   }
 
   /** Sample the rig only when a hit needs voxel-space damage coordinates. */
@@ -187,7 +223,7 @@ export class ImportedZombieVisual {
     const expectedHeight=config.height*config.cell;
     const scale=size.y>0 ? expectedHeight/size.y : config.cell;
     this.content.scaling.setAll(scale);
-    const proceduralCenter=-config.cell*0.5;
+    const proceduralCenter=this.version!=='v1' ? 0 : -config.cell*0.5;
     this.content.position.set(
       -(min.x+max.x)*0.5*scale+proceduralCenter,
       -min.y*scale,
@@ -214,6 +250,8 @@ export class ImportedZombieVisual {
     const clip=this.clips[state];
     if(!clip)return;
     clip.start(state==='idle'||state==='run',this.clipSpeed(state),clip.from,clip.to,false);
+    if(this.version!=='v1' && (state==='idle'||state==='run'))
+      clip.goToFrame(clip.from+this.cycleOffset*(clip.to-clip.from));
     this.activeState=state;
   }
 

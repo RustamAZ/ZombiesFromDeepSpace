@@ -1,28 +1,8 @@
 // Run with Node and Froxel 0.4+ (set FROXEL to its executable if not on PATH).
-import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
+import { tool, diff, rotation, begin, close } from './froxel.mjs';
 import { resolve } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { eyes, lidAt } from '../../src/game/entities/enemies/FlyZombie/view/anatomy.ts';
-
-const editor = spawn(process.env.FROXEL || 'froxel', ['mcp'], {
-  windowsHide: true, stdio: ['pipe', 'pipe', 'inherit']
-});
-const lines = createInterface({input:editor.stdout})[Symbol.asyncIterator]();
-let seq = 0;
-async function request(method, params) {
-  const id = ++seq;
-  editor.stdin.write(JSON.stringify({jsonrpc:'2.0', id, method, params})+'\n');
-  while (true) {
-    const line = await lines.next();
-    if (line.done) throw Error('Froxel closed before '+method);
-    const msg = JSON.parse(line.value);
-    if (msg.id !== id) continue;
-    if (msg.error || msg.result.isError) throw Error(JSON.stringify(msg.error || msg.result.content));
-    return msg.result;
-  }
-}
-const tool = (name, args={}) => request('tools/call', {name,arguments:args});
 
 // -Y faces the camera, Z up. Slots 10 and 11 become core indices 9 and 10 in parseVox.
 const palette = [
@@ -214,12 +194,6 @@ if(core.size) throw Error('Disconnected skeleton at '+[...core].slice(0,6));
 const parent = {Head:'Root', Jaw:'Head', Arm_L:'Head', Arm_R:'Head', Spit:'Head'};
 for(const name of [...pupils,...lids]) parent[name]='Head';
 const parts = ['Head','Jaw','Arm_L','Arm_R'];
-const diff = (a,b) => a.map((v,i)=>v-b[i]);
-function rotation(pitch,roll,yaw) {
-  const [a,b,c]=[pitch,roll,yaw].map(x=>x*Math.PI/360);
-  const [u,v,w]=[a,b,c].map(Math.cos), [x,y,z]=[a,b,c].map(Math.sin);
-  return [x*v*w-u*y*z, u*y*w+x*v*z, u*v*z-x*y*w, u*v*w+x*y*z];
-}
 async function clip(name,frames,gaze) {
   await tool('add_clip',{name});
   for (const [index,bone] of parts.entries()) {
@@ -329,9 +303,7 @@ const target = resolve('public/assets/models/enemies/flying-zombie');
 const previews = resolve('docs/previews');
 mkdirSync(previews,{recursive:true});
 try {
-  await request('initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'kubotseh',version:'1'}});
-  editor.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
-  await tool('new_document');
+  await begin();
   await tool('set_palette',{entries:palette.map((color,i)=>({index:i+1,color}))});
   for (const [name,pivot] of Object.entries(pivots)) await tool('add_bone',{name,parent:parent[name],pivot});
   let index=0;
@@ -359,5 +331,5 @@ try {
   for(const index of shellIndices) await tool('set_object',{index,hidden:true});
   await preview('skull',-75,6);
 } finally {
-  editor.stdin.end();
+  close();
 }

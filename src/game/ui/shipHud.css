@@ -14,7 +14,7 @@
 
   /* Resolve each cut on the element itself so small touch icons keep their corners. */
   :is(.gc-meter,.gc-meter>span,.gc-meter>div,.ut-wallet,.ut-wave>span,.ut-fps,.gc-assistant,.ut-inventory button,
-      .gc-button,.gc-icon-button,.gc-effects button,.gc-turret-slots span,.ut-target),
+      .gc-button,.gc-icon-button,.gc-effects button,.ut-target),
   .gc-assistant::before,.ut-inventory button::before {
     clip-path:polygon(var(--cut) 0,calc(100% - var(--cut)) 0,100% var(--cut),100% calc(100% - var(--cut)),
       calc(100% - var(--cut)) 100%,var(--cut) 100%,0 calc(100% - var(--cut)),0 var(--cut));
@@ -68,19 +68,21 @@
   .ut-wallet span+span { border-left:1px solid var(--steel) }
   .ut-wallet .game-icon { width:1.35em; height:1.35em }
   .ut-wallet span:first-child { color:#ffca59 }
+  .ut-wave { width:20%; font-size:.86em }
+  .ut-wave .gc-meter { font-size:15px }
   .ut-wave-row {
-    --cut:9px;
+    --cut:7px;
     display:flex; justify-content:center; align-items:center;
     width:max-content; max-width:100%; margin-top:-1px; background:var(--panel);
     clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,var(--cut) 100%,0 calc(100% - var(--cut)));
     border-bottom:3px solid #289eaa;
   }
-  .ut-wave-row strong { padding:.35em 1em .45em; font-size:.97em }
-  .ut-enemies { margin:0; padding:0 .9em; border-left:2px solid var(--steel); color:#ffca59 }
+  .ut-wave-row strong { padding:.28em .8em .34em; font-size:.97em }
+  .ut-enemies { margin:0; padding:0 .75em; border-left:2px solid var(--steel); color:#ffca59 }
   .ut-enemies .game-icon { width:1.4em; height:1.4em }
   .ut-wave>span {
-    margin-top:.26em; font-weight:800;
-    background:#132634e8; padding:.35em .88em;
+    margin-top:.22em; font-weight:800;
+    background:#132634e8; padding:.3em .8em;
   }
   .ut-wave b { color:#ffbd41 }
   .gc-icon-button,.gc-button {
@@ -135,10 +137,7 @@
   &:not(.touch) .gc-turret-list { padding-inline:8px }
   &:not(.touch) .gc-turret-list section { padding-block:.45em }
   &:not(.touch) .gc-turret-slots { gap:5px }
-  .gc-turret-slots span {
-    --cut:5px; border:0; border-radius:0; padding:.24em;
-    background:#172a38ed; box-shadow:inset 0 -3px currentColor;
-  }
+  .gc-turret-slots span { background:var(--recess) }
   .gc-turret-slots [data-state=lost] { background:#672337 }
   .gc-turrets b {
     padding:0 .72em; background:#142935ec; color:#fff9eb; text-shadow:none;
@@ -164,7 +163,9 @@
   .gc-dialog [data-icon=close] { background:#b24535 }
   &.touch {
     --item-size:48px;
-    .gc-turret-slots span { --cut:3px; padding:.15em; box-shadow:inset 0 -2px currentColor }
+    .ut-player,.ut-wave { width:25% }
+    .ut-wave { font-size:.83em }
+    .ut-player .gc-meter,.ut-wave .gc-meter { font-size:12px }
     .gc-effects button { border-width:2px }
     .ut-wave-row strong { padding-inline:.62em }
     .ut-enemies { padding-inline:.5em }

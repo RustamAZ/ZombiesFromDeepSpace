@@ -23,6 +23,7 @@ async function loadRoom(file: string, scene: Scene): Promise<AssetContainer> {
 export class WorkshopAssets {
   private constructor(readonly turret: ImportedTurretAsset, readonly turretKit: AssetContainer, readonly zombie?: ImportedZombieAsset,
     readonly flyZombie?: FlyZombieAsset,
+    readonly chefZombie?: ImportedZombieAsset, readonly tankZombie?: ImportedZombieAsset,
     readonly vacuum?: ModelAsset, readonly blaster?: ModelAsset, readonly hammer?: ModelAsset,
     readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset, readonly reactorRoom?: AssetContainer,
     readonly reactorCore?: AssetContainer, readonly turretShop?: AssetContainer, readonly ammoShop?: AssetContainer, readonly ammoCrate?: AssetContainer,
@@ -36,8 +37,12 @@ export class WorkshopAssets {
     const assets = await Promise.all([
       ImportedTurretAsset.load(scene),
       LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/turret-kit-mk1.glb`, scene),
-      enemies.has('Zombie') || level.zombieMannequins?.length ? ImportedZombieAsset.load(scene) : undefined,
+      enemies.has('Zombie') || level.zombieMannequins?.length
+        ? ImportedZombieAsset.load(scene, new URLSearchParams(location.search).get('zombie') === 'v1' ? 'v1' : 'v2')
+        : undefined,
       enemies.has('FlyZombie') ? FlyZombieAsset.load(scene) : undefined,
+      enemies.has('ChefZombie') ? ImportedZombieAsset.load(scene,'chef') : undefined,
+      enemies.has('TankZombie') ? ImportedZombieAsset.load(scene,'tank') : undefined,
       ModelAsset.load(scene, vacuumVisualConfig.assetUrl, 'vacuum'),
       ModelAsset.load(scene, blasterVisualConfig.assetUrl, 'blaster'),
       ModelAsset.load(scene, hammerVisualConfig.assetUrl, 'hammer'),
@@ -75,6 +80,8 @@ export class WorkshopAssets {
     this.boardingShip?.dispose();
     this.zombie?.dispose();
     this.flyZombie?.dispose();
+    this.chefZombie?.dispose();
+    this.tankZombie?.dispose();
     this.reactorRoom?.dispose();
     this.reactorCore?.dispose();
     this.turretShop?.dispose();

@@ -2,8 +2,13 @@ import { playerConfig } from '../../player/config';
 import type { EnemyConfig } from '../Enemy';
 
 export const zombieImportedVisualConfig = {
-  assetUrl:`${import.meta.env.BASE_URL}assets/models/enemies/voxel-zombie.glb`,
-  voxUrl:`${import.meta.env.BASE_URL}assets/models/enemies/voxel-zombie.vox`,
+  models:{
+    v1:`${import.meta.env.BASE_URL}assets/models/enemies/voxel-zombie`,
+    v2:`${import.meta.env.BASE_URL}assets/models/enemies/voxel-zombie-v2`,
+    chef:`${import.meta.env.BASE_URL}assets/models/enemies/voxel-zombie-chef`,
+    tank:`${import.meta.env.BASE_URL}assets/models/enemies/voxel-zombie-tank`
+  },
+  walkerV2:{hitPatchSize:9, hitDepthLayers:2, idleDelaySeconds:.11, stepThresholdMps:.18, strikeSeconds:.2, fallenImpulseScale:.9},
   walkClip:'Run', sourceHeight:19, coreColorIndices:[9,10] as readonly number[],
   glbFacingYaw:0, voxFacingYaw:Math.PI,
   deathFragmentSpeed:1.35, deathFragmentLift:0.8,

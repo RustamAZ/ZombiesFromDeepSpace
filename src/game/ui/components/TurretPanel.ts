@@ -2,10 +2,16 @@ import { icon } from './gameIcons';
 import type { HudText } from '../../data/localization/hudTexts';
 import './turretPanel.css';
 
+// An installed turret reports the fraction of its magazine remaining (0..1).
+type Slot=number|'locked'|'lost'|'vacant';
 export type RoomStatus={
   name:'byRoom'|'reactor'|'canteen'|'storage'|'greenhouse'|'freezer'|'arcade';
-  slots:readonly ('ready'|'low'|'empty'|'locked'|'lost'|'vacant')[];
+  slots:readonly Slot[];
 };
+
+function status(slot:Slot){
+  return typeof slot!=='number' ? slot : slot<=0 ? 'empty' : slot<=.5 ? 'low' : 'ready';
+}
 
 export function turretPanel(rooms:readonly RoomStatus[],signal:AbortSignal){
   const panel=document.createElement('section');
@@ -17,25 +23,39 @@ export function turretPanel(rooms:readonly RoomStatus[],signal:AbortSignal){
   const rows=rooms.map(({name,slots})=>{
     const row=document.createElement('section');
     row.dataset.label=name;
-    let previous='';
+    const previous:Slot[]=[];
     row.innerHTML=`<b data-title="readyCount"></b>
-      <div class="gc-turret-slots">${slots.map(state=>
-        `<span data-state="${state}" role="img">${icon('turret')}</span>`
+      <div class="gc-turret-slots">${slots.map(slot=>
+        `<span data-state="${status(slot)}" role="img">
+          <svg class="gc-ammo-ring" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="14"/>
+            <circle cx="16" cy="16" r="14" pathLength="100" stroke-dasharray="100" transform="rotate(-90 16 16)"/>
+          </svg>${icon('turret')}</span>`
       ).join('')}</div>`;
     list.append(row);
     const indicators=row.querySelectorAll<HTMLElement>('[data-state]');
+    const rings=row.querySelectorAll<SVGCircleElement>('.gc-ammo-ring circle:last-child');
+    const count=row.querySelector('b')!;
+    let lastReady=-1;
     return (t:HudText,force:boolean)=>{
-      const signature=slots.join();
-      if(!force && previous===signature)return;
-      previous=signature;
-      const ready=slots.filter(state=>state==='ready').length;
-      row.querySelector('b')!.textContent=ready+' / '+slots.length;
-      row.querySelector('b')!.setAttribute('aria-label',t.count(ready,slots.length));
-      indicators.forEach((element,i)=>{
-        element.dataset.state=slots[i];
-        element.title=`${t[name]} · ${t.slot} ${i+1} · ${t[slots[i]]}`;
+      let ready=0;
+      for(let i=0;i<slots.length;i++){
+        const slot=slots[i], state=status(slot);
+        if(state==='ready')ready++;
+        if(!force && previous[i]===slot)continue;
+        previous[i]=slot;
+        const element=indicators[i];
+        element.dataset.state=state;
+        const fraction=typeof slot==='number' ? slot : 0;
+        rings[i].style.strokeDashoffset=String(100*(1-fraction));
+        const percent=typeof slot==='number' ? ` · ${Math.round(slot*100)}%` : '';
+        element.title=`${t[name]} · ${t.slot} ${i+1} · ${t[state]}${percent}`;
         element.setAttribute('aria-label',element.title);
-      });
+      }
+      if(!force && lastReady===ready)return;
+      lastReady=ready;
+      count.textContent=ready+' / '+slots.length;
+      count.setAttribute('aria-label',t.count(ready,slots.length));
     };
   });
   const track=panel.querySelector<HTMLElement>('.gc-turret-track')!;

@@ -6,7 +6,9 @@ import { levelTexts } from '../ui/levelTexts';
 import { texts } from '../ui/texts';
 import { GameAudio } from '../systems/audio/GameAudio';
 import { FullscreenController } from '../platform/FullscreenController';
-import type { UiTestScene } from './UiTestScene';
+import { requestMouseLock } from '../systems/input/requestMouseLock';
+
+type TestScene = 'ui-test' | 'audio-test';
 
 export class SceneController {
   private readonly menu = document.querySelector<HTMLElement>('#main-menu')!;
@@ -19,9 +21,10 @@ export class SceneController {
   private readonly events = new AbortController();
   private readonly fullscreen = new FullscreenController(this.events.signal);
   private readonly audio = new GameAudio();
-  private state: 'menu' | 'loading' | 'workshop' | 'ui-test' = 'menu';
-  private uiTest?: UiTestScene;
+  private state: 'menu' | 'loading' | 'workshop' | TestScene = 'menu';
+  private preview?: { dispose(): void };
   private readonly uiTestButton = document.querySelector<HTMLButtonElement>('#start-ui-test')!;
+  private readonly audioTestButton = document.querySelector<HTMLButtonElement>('#start-audio-test')!;
   private game?: LevelSession;
   private readonly store = new ProfileStore();
   private readonly levelButtons = new Map<LevelId, HTMLButtonElement>([
@@ -39,8 +42,10 @@ export class SceneController {
     this.canvas.setAttribute('aria-label',texts.canvasLabel);
     document.querySelector<HTMLButtonElement>('#play-button')!.textContent=texts.continue;
     this.showMenu();
-    this.bindButton(this.uiTestButton, () => this.openUiTest());
-    if (location.hash === '#ui-test') void this.openUiTest();
+    this.bindButton(this.uiTestButton, () => this.openPreview('ui-test'));
+    this.bindButton(this.audioTestButton, () => this.openPreview('audio-test'));
+    const preview=location.hash.slice(1);
+    if (preview==='ui-test' || preview==='audio-test') void this.openPreview(preview);
     this.bindButton(this.startButton, touch => this.start(touch));
     for (const [id, button] of this.levelButtons) this.bindButton(button, touch => this.start(touch, id));
     window.addEventListener('pagehide',()=>this.store.save(),{signal:this.events.signal});
@@ -85,6 +90,7 @@ export class SceneController {
     this.workshop.hidden = true;
     this.startButton.disabled = false;
     this.uiTestButton.disabled = false;
+    this.audioTestButton.disabled = false;
     this.startButton.textContent = texts.start;
     for (const [id, button] of this.levelButtons) {
       button.disabled = levels[id].requiresTutorial && !this.store.player.tutorialCompleted;
@@ -93,24 +99,26 @@ export class SceneController {
     this.menuStatus.textContent = this.status.textContent = '';
   }
 
-  private async openUiTest(): Promise<void> {
+  private async openPreview(name: TestScene): Promise<void> {
     if (this.state !== 'menu') return;
     this.state = 'loading';
-    this.uiTestButton.disabled = true;
+    const button=name==='ui-test'?this.uiTestButton:this.audioTestButton;
+    button.disabled = true;
     try {
-      const { UiTestScene } = await import('./UiTestScene');
+      const Preview = name==='ui-test' ? (await import('./UiTestScene')).UiTestScene
+        : (await import('./AudioTestScene')).AudioTestScene;
       if (this.events.signal.aborted) return;
-      this.uiTest = new UiTestScene(this.frame, () => {
-        this.uiTest?.dispose();
-        this.uiTest = undefined;
-        if (location.hash === '#ui-test') history.replaceState(history.state, '', location.pathname + location.search);
+      this.preview = new Preview(this.frame, () => {
+        this.preview?.dispose();
+        this.preview = undefined;
+        if (location.hash === '#'+name) history.replaceState(history.state, '', location.pathname + location.search);
         this.showMenu();
-        this.uiTestButton.focus();
+        button.focus();
       });
       this.menu.hidden = true;
-      this.state = 'ui-test';
+      this.state = name;
     } catch (error) {
-      console.error('Failed to load ui-test', error);
+      console.error('Failed to load '+name, error);
       this.showMenu();
       this.menuStatus.textContent = texts.loadError;
     }
@@ -124,12 +132,13 @@ export class SceneController {
     this.state = 'loading';
     this.startButton.disabled = true;
     this.uiTestButton.disabled = true;
+    this.audioTestButton.disabled = true;
     for (const button of this.levelButtons.values()) button.disabled = true;
     this.startButton.textContent = texts.loading;
     this.workshop.hidden = false;
     try {
-      const lock = !touch && this.canvas.requestPointerLock
-        ? Promise.resolve(this.canvas.requestPointerLock()).catch(() => {}) : Promise.resolve();
+      const lock = !touch && typeof this.canvas.requestPointerLock==='function'
+        ? requestMouseLock(this.canvas).catch(() => {}) : Promise.resolve();
       this.fullscreen.request();
       if (this.events.signal.aborted) return;
       const game = await LevelSession.create(this.canvas,this.audio,levels[id],this.store.player,completed=>{
@@ -165,7 +174,7 @@ export class SceneController {
 
   dispose(): void {
     this.events.abort();
-    this.uiTest?.dispose();
+    this.preview?.dispose();
     this.game?.dispose();
     this.store.save();
     this.audio.dispose();

@@ -3,6 +3,10 @@ import { VoxelDebrisController } from '../../systems/destruction/VoxelDebrisCont
 import { NavigationGrid } from '../../systems/navigation/NavigationGrid';
 import { PathBuildQueue } from '../../systems/navigation/PathBuildQueue';
 import { CrowdIndex } from '../../systems/navigation/CrowdIndex';
+import { ChefZombie } from '../../entities/enemies/ChefZombie/ChefZombie';
+import { chefConfig } from '../../entities/enemies/ChefZombie/config';
+import { TankZombie } from '../../entities/enemies/TankZombie/TankZombie';
+import { tankConfig } from '../../entities/enemies/TankZombie/config';
 import { Zombie } from '../../entities/enemies/Zombie/Zombie';
 import { ZombieAnimationVisibility } from '../../entities/enemies/view/ZombieAnimationVisibility';
 import { zombieConfig } from '../../entities/enemies/Zombie/config';
@@ -26,6 +30,8 @@ import type { RoomVisibility } from '../../systems/rooms/RoomVisibility';
 export interface ZombieAppearance {
   asset?: ImportedZombieAsset;
   flyAsset?: FlyZombieAsset;
+  chefAsset?: ImportedZombieAsset;
+  tankAsset?: ImportedZombieAsset;
   mode: ZombieVisualMode;
   destructionEnabled: boolean;
 }
@@ -88,6 +94,8 @@ export class ZombiePopulation {
       if (!this.appearance.flyAsset) throw new Error('Missing FlyZombie asset');
       return new FlyZombieSpawnModels(this.scene,this.debris,this.appearance.flyAsset);
     }
+    if(kind==='ChefZombie')return new ZombieSpawnModels(this.scene,chefConfig,this.debris,this.appearance.chefAsset,kind);
+    if(kind==='TankZombie')return new ZombieSpawnModels(this.scene,tankConfig,this.debris,this.appearance.tankAsset,kind);
     return new ZombieSpawnModels(this.scene,zombieConfig,this.debris,this.appearance.asset);
   }
 
@@ -131,9 +139,14 @@ export class ZombiePopulation {
     const models=stationary ? undefined : prepared ?? this.prepare();
     const options={visualMode:this.zombieVisualMode, destructionEnabled:this.zombieDestructionEnabled,
       onDefeated:stationary ? ()=>{} : this.reward};
-    const zombie=models instanceof FlyZombieSpawnModels
-      ? new FlyZombie(this.scene,position,this.world,options,models,this.shots)
-      : new Zombie(this.scene,position,this.world,{...options,asset:this.appearance.asset,stationary},zombieConfig,models);
+    let zombie:ZombieActor;
+    if(models instanceof FlyZombieSpawnModels)zombie=new FlyZombie(this.scene,position,this.world,options,models,this.shots);
+    else {
+      const walker={...options,asset:models ? models.asset : this.appearance.asset,stationary};
+      if(models?.kind==='ChefZombie')zombie=new ChefZombie(this.scene,position,this.world,walker,models,this.shots);
+      else if(models?.kind==='TankZombie')zombie=new TankZombie(this.scene,position,this.world,walker,models);
+      else zombie=new Zombie(this.scene,position,this.world,walker,zombieConfig,models);
+    }
     if(stationary && zombie instanceof Zombie)this.mannequins.push(zombie);
     else this.enemies.push(zombie);
     this.damage.registerActor(zombie, zombie.getDamageMeshes());

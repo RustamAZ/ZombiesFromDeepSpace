@@ -41,16 +41,16 @@ export class TurretStatusHud {
       for(const turret of this.turrets){
         const slots=this.groups.get(this.layout.nearestRoomId(turret.position.x,turret.position.z))!;
         const index=slots.indexOf('vacant');
-        if(index!==-1)slots[index]='ready';
+        if(index!==-1)slots[index]=1;
         this.assignments.push({turret,slots,index});
       }
     }
     this.ammoNotice='';
     for(const [i,{turret,slots,index}] of this.assignments.entries()){
       if(index<0)continue;
-      slots[index]=turret.isDestroyed?'lost':turret.infiniteAmmo?'ready':
-        turret.ammo<=0?'empty':turret.ammo<=turret.maxAmmo*.5?'low':'ready';
-      if(slots[index]==='empty' && !this.ammoNotice)
+      slots[index]=turret.isDestroyed?'lost':turret.infiniteAmmo?1:
+        Math.min(1,Math.max(0,turret.ammo/Math.max(1,turret.maxAmmo)));
+      if(slots[index]===0 && !this.ammoNotice)
         this.ammoNotice=this.t.ammoNeeded(i+1);
     }
     this.panel.refresh(this.t);

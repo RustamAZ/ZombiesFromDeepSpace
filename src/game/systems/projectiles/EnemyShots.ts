@@ -1,13 +1,15 @@
 import { Color3, MeshBuilder, Ray, type Mesh, type Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import type { EnemyTarget } from '../../entities/enemies/Enemy';
 
-type ShotConfig = {speed:number; radius:number; range:number; color:string};
+export type ShotConfig = {speed:number; radius:number; range:number; color:string;
+  createMesh?:(scene:Scene,radius:number)=>Mesh};
 type Flight = {
   mesh: Mesh; target: EnemyTarget; ray: Ray; remaining: number; damage: number; config: ShotConfig;
 };
 
 /** Enemy shots keep their launch direction. They can miss moving targets and outlive the shooter. */
 export class EnemyShots {
+  private readonly templates=new Map<ShotConfig,Mesh>();
   private readonly active: Flight[]=[];
   private readonly materials=new Map<string,StandardMaterial>();
   constructor(private readonly scene:Scene) {}
@@ -31,7 +33,17 @@ export class EnemyShots {
       material.diffuseColor=Color3.FromHexString(config.color).scale(.5);
       this.materials.set(config.color,material);
     }
-    const mesh=MeshBuilder.CreateIcoSphere('enemy-shot',{radius:config.radius,subdivisions:1,flat:true},this.scene);
+    let mesh:Mesh;
+    if(config.createMesh){
+      let template=this.templates.get(config);
+      if(!template){
+        template=config.createMesh(this.scene,config.radius);
+        template.setEnabled(false);
+        this.templates.set(config,template);
+      }
+      mesh=template.clone('enemy-shot');
+      mesh.setEnabled(true);
+    }else mesh=MeshBuilder.CreateIcoSphere('enemy-shot',{radius:config.radius,subdivisions:1,flat:true},this.scene);
     mesh.isPickable=false;
     mesh.material=material;
     mesh.position.copyFrom(origin);
@@ -70,5 +82,7 @@ export class EnemyShots {
     this.active.length=0;
     for(const material of this.materials.values())material.dispose();
     this.materials.clear();
+    for(const template of this.templates.values())template.dispose();
+    this.templates.clear();
   }
 }

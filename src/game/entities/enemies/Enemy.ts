@@ -1,7 +1,7 @@
 import type { AbstractMesh, Vector3 } from '@babylonjs/core';
 import type { VoxelMaterialType } from '../../systems/destruction/VoxelImpact';
 
-export type EnemyKind = 'Zombie' | 'FlyZombie';
+export type EnemyKind = 'Zombie' | 'FlyZombie' | 'ChefZombie' | 'TankZombie';
 export type EnemyState = 'idle'|'chase'|'investigate'|'windup'|'recovery'|'dead';
 export interface EnemyConfig {
   material: VoxelMaterialType; maxHealth: number; damage: number;

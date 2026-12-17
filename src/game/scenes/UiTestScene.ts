@@ -72,12 +72,12 @@ export class UiTestScene {
       {id:'cola',waves:3},{id:'frost'}
     ],this.events.signal);
     const turrets=turretPanel([
-      {name:'reactor',slots:['ready','ready','low','ready','empty','locked']},
-      {name:'canteen',slots:['ready','low','ready','ready']},
-      {name:'storage',slots:['ready','ready']},
-      {name:'greenhouse',slots:['ready','empty','ready','locked']},
-      {name:'freezer',slots:['low','ready','ready','ready']},
-      {name:'arcade',slots:['ready','locked']}
+      {name:'reactor',slots:[1,.75,.32,.6,0,'locked']},
+      {name:'canteen',slots:[.9,.15,1,.7]},
+      {name:'storage',slots:[1,1]},
+      {name:'greenhouse',slots:[1,0,.8,'locked']},
+      {name:'freezer',slots:[.48,.65,1,.85]},
+      {name:'arcade',slots:[1,'locked']}
     ],this.events.signal);
     root.prepend(thumbstick('moveStick',this.events.signal).surface,thumbstick('fireStick',this.events.signal).surface);
     root.append(assistant.element,effects.element,turrets.element);

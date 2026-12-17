@@ -1,7 +1,7 @@
 import { ModelDebris } from './ModelDebris';
 import { faceOffsets, voxelGridKey } from './voxelGrid';
 import { assignLayerDepths } from './voxelDepths';
-import { type AbstractMesh, Color3, Color4, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core';
+import { type AbstractMesh, Color3, Color4, Mesh, MeshBuilder, Quaternion, Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core';
 import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
 import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import { SolidParticleSystem } from '@babylonjs/core/Particles/solidParticleSystem';
@@ -179,6 +179,19 @@ export class VoxelModel {
     this.root.computeWorldMatrix(true);
   }
 
+  /** Sample a GPU-skinned shell only at impact. Its grid has no particle meshes. */
+  sampleSkin(project:(x:number,y:number,z:number,world:Vector3)=>void):void {
+    const inverse=this.root.computeWorldMatrix(true).clone().invert();
+    this.hasLocalDeformation=true;
+    this.worldBoundsCache=undefined;
+    for(const piece of this.piecesByGridKey.values()){
+      const p=piece.localPosition;
+      project(piece.gridX,piece.gridY,piece.gridZ,p);
+      Vector3.TransformCoordinatesToRef(p,inverse,p);
+      this.maxLocalCenterDistanceSquared=Math.max(this.maxLocalCenterDistanceSquared,p.lengthSquared());
+    }
+  }
+
   setRegionYaw(select: (gridX: number, gridY: number, gridZ: number) => boolean,
     pivot: Vector3, yaw: number): void {
     const sin=Math.sin(yaw);
@@ -319,6 +332,8 @@ export class VoxelModel {
     select:(gridX:number,gridY:number,gridZ:number)=>boolean;
     impulse:Vector3;
     gridOffset?:Vector3;
+    gridRotation?:Quaternion;
+    gridShift?:(x:number,y:number,z:number)=>Vector3 | undefined;
   }[]):void {
     if(!this.activePieceCount)return;
     const groups=segments.map(segment=>({segment,pieces:[] as VoxelPiece[]}));
@@ -330,14 +345,28 @@ export class VoxelModel {
     const sin=Math.sin(this.rotationY),cos=Math.cos(this.rotationY);
     for(const {segment,pieces} of groups) {
       if(!pieces.length)continue;
+      // Grid offsets refer to the bind pose, not to the last sampled hit pose.
+      if(segment.gridOffset && this.hasLocalDeformation)
+        for(const piece of pieces)piece.localPosition.copyFrom(piece.restLocalPosition);
+      // Some secondary joints (e.g. eyelids) finish translated within their parent fragment.
+      if(segment.gridShift)for(const p of pieces){
+        const shift=segment.gridShift(p.gridX,p.gridY,p.gridZ);
+        if(!shift)continue;
+        p.gridX+=shift.x; p.gridY+=shift.y; p.gridZ+=shift.z;
+        p.localPosition.addInPlace(shift.scale(this.voxelSize));
+      }
       const origin=this.groupOrigin(pieces);
       // Rigid, grid-aligned fragments can merge adjacent voxels of the same colour.
       const mesh=segment.gridOffset && !this.mirroredX
         ? buildRigidVoxelFragment(this.scene,pieces,this.voxelSize,this.palette,0,origin)
         : buildPosedVoxelFragment(this.scene,pieces,this.voxelSize,this.palette,origin,
           `fallen-${segment.name}`,this.mirroredX);
-      mesh.position.copyFrom(this.getWorldPosition(segment.gridOffset ? origin.add(segment.gridOffset) : origin));
-      mesh.rotation.set(this.root.rotation.x,this.rotationY,0);
+      const center=segment.gridRotation ? origin.applyRotationQuaternion(segment.gridRotation) : origin;
+      mesh.position.copyFrom(this.getWorldPosition(segment.gridOffset ? center.add(segment.gridOffset) : center));
+      if(segment.gridRotation){
+        const world=Quaternion.RotationYawPitchRoll(this.rotationY,this.root.rotation.x,0);
+        world.multiplyInPlace(segment.gridRotation).toEulerAnglesToRef(mesh.rotation);
+      }else mesh.rotation.set(this.root.rotation.x,this.rotationY,0);
       mesh.material=this.getMaterial(-1,this.palette);
       const local=segment.impulse;
       const velocity=new Vector3(local.x*cos+local.z*sin,local.y,-local.x*sin+local.z*cos);
@@ -478,6 +507,14 @@ export class VoxelModel {
       const neighbor = this.piecesByGridKey.get(voxelGridKey(x, y, z, this.gridSizeX, this.gridSizeY));
       if (neighbor) yield neighbor;
     }
+  }
+
+  detachSection(select:(x:number,y:number,z:number)=>boolean):boolean {
+    const ids:number[]=[];
+    for(const p of this.piecesByGridKey.values()){
+      if(!p.indestructible && select(p.gridX,p.gridY,p.gridZ))ids.push(p.id);
+    }
+    return ids.length>0 && this.applyDamagePlan({removedVoxelIds:[],debrisEntries:[]},[ids],1,0);
   }
 
   applyDamagePlan(damagePlan: VoxelDamagePlan, groups: readonly number[][] = [], groupSlots = 0,

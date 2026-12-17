@@ -1,13 +1,29 @@
+import type { EnemyKind } from '../../entities/enemies/Enemy';
 import type { WaveDefinition } from '../../systems/waves/config';
 
-const enemyCounts = [3, 5, 5, 10, 10, 20, 20] as const;
+const rosters: readonly Record<EnemyKind, number>[] = [
+  {Zombie: 5, ChefZombie: 3, TankZombie: 0, FlyZombie: 0},
+  {Zombie: 5, ChefZombie: 3, TankZombie: 3, FlyZombie: 0},
+  {Zombie: 5, ChefZombie: 3, TankZombie: 3, FlyZombie: 3},
+  {Zombie: 7, ChefZombie: 5, TankZombie: 5, FlyZombie: 5},
+  {Zombie: 0, ChefZombie: 5, TankZombie: 8, FlyZombie: 5}
+];
 
-export const defenseWaves: readonly WaveDefinition[] = enemyCounts.map((enemyCount, index) => ({
-  enemyCount,
-  spawnBatchSize: Math.min(5, enemyCount),
-  maxSpawnsPerFrame: 2,
-  spawnIntervalSeconds: 1.4,
-  maxAlive: Math.min(15, enemyCount),
-  preparationSeconds: index === 0 ? 15 : 0,
-  intermissionSeconds: 20
-}));
+export function boardingWave(index: number, enemyPattern: readonly EnemyKind[], enemyCount = enemyPattern.length): WaveDefinition {
+  return {
+    enemyCount, enemyPattern,
+    spawnBatchSize: 1, maxSpawnsPerFrame: 1, spawnIntervalSeconds: 0.6,
+    maxAlive: enemyCount, preparationSeconds: index === 0 ? 30 : 0, intermissionSeconds: 20
+  };
+}
+
+export const defenseWaves: readonly WaveDefinition[] = rosters.map((counts, index) => {
+  // Alternate types as they disembark, skipping exhausted groups.
+  const kinds = Object.keys(counts) as EnemyKind[];
+  const pattern: EnemyKind[] = [];
+  const passes = Math.max(...Object.values(counts));
+  for (let i = 0; i < passes; i++) {
+    for (const kind of kinds) if (counts[kind] > i) pattern.push(kind);
+  }
+  return boardingWave(index, pattern);
+});

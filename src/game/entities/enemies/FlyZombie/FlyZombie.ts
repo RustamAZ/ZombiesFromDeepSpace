@@ -7,7 +7,7 @@ import { ZombieActor, type ZombieOptions, type ZombieWorld } from '../ZombieActo
 import { ZombieCollisionBody } from '../services/ZombieCollisionBody';
 import type { ZombieVisualMode } from '../view/ZombieVisualMode';
 import { flyZombieConfig as cfg } from './config';
-import { SpitAttack } from './SpitAttack';
+import { RangedZombieAttack } from '../services/RangedZombieAttack';
 import { lidAt } from './view/anatomy';
 import type { FlyZombieSpawnModels } from './view/FlyZombieVisual';
 
@@ -17,7 +17,7 @@ export class FlyZombie extends ZombieActor {
   readonly visualHeight=cfg.hoverHeight+cfg.cell*32;
   protected readonly body:ZombieCollisionBody;
   private readonly visual;
-  private readonly attack:SpitAttack;
+  private readonly attack:RangedZombieAttack;
   private readonly meshes:readonly AbstractMesh[];
   private readonly center=Vector3.Zero();
   private readonly base=Vector3.Zero();
@@ -30,7 +30,7 @@ export class FlyZombie extends ZombieActor {
     super(spawn,world,cfg);
     const {model,visual}=prepared.finish();
     this.visual=visual;
-    this.attack=new SpitAttack(world,shots,cfg);
+    this.attack=new RangedZombieAttack(world,shots,cfg);
     this.body=new ZombieCollisionBody(scene,spawn,cfg.width*cfg.cell,cfg.depth*cfg.cell,cfg);
     // Babylon ray picks use the bind pose of a skinned mesh. The hit box follows the animated head.
     this.body.enableProjectileHits();
@@ -120,7 +120,7 @@ export class FlyZombie extends ZombieActor {
     }
     this.body.setPose(this.base,yaw,0);
     this.center.copyFrom(this.body.mesh.position);
-    this.attack.mouth.set(this.base.x,this.base.y+7*cfg.cell,this.base.z);
+    this.attack.origin.set(this.base.x,this.base.y+7*cfg.cell,this.base.z);
     this.target.model.setPose(this.base,yaw+Math.PI);
   }
 

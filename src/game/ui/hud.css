@@ -243,7 +243,6 @@
   .gc-turret-list section:has([data-state]:nth-child(5)) { height:calc(var(--row) + var(--extra)) }
   .gc-turrets b { margin-bottom:.2em }
   .gc-turret-slots { gap:4px }
-  .gc-turret-slots span { padding:.1em; border-width:2px }
 }
 @media (prefers-reduced-motion:reduce) { .ut-inventory button,.ut-stick i { transition:none } }
 

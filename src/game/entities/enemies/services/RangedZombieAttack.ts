@@ -1,10 +1,14 @@
 import { Vector3 } from '@babylonjs/core';
 import type { NavigationCell } from '../../../systems/navigation/NavigationGrid';
-import type { EnemyShots } from '../../../systems/projectiles/EnemyShots';
-import type { EnemyTarget } from '../Enemy';
+import type { EnemyShots, ShotConfig } from '../../../systems/projectiles/EnemyShots';
+import type { EnemyConfig, EnemyTarget } from '../Enemy';
 import type { ZombieWorld } from '../ZombieActor';
-import type { RangedAttack } from '../services/EnemyController';
-import type { FlyZombieConfig } from './config';
+import type { RangedAttack } from './EnemyController';
+
+type AttackConfig=Pick<EnemyConfig,'damage'|'attackRange'|'wallBreakReach'> & {
+  wallBreakDamage:number; wallBreakRadius:number; wallBreakPenetration:number;
+  wallBreakDebrisVelocityScale:number; shot:ShotConfig;
+};
 
 /** A destructible obstacle participates in the same windup and cooldown as a living target. */
 class BreachTarget implements EnemyTarget {
@@ -15,7 +19,7 @@ class BreachTarget implements EnemyTarget {
   private readonly origin: Vector3;
 
   constructor(private readonly world:ZombieWorld,private readonly cell:NavigationCell,
-    from:Vector3,private readonly config:FlyZombieConfig) {
+    from:Vector3,private readonly config:AttackConfig) {
     this.origin=from.clone();
     this.eyes=Vector3.Center(cell.min,cell.max);
     this.feet=this.eyes.clone();
@@ -41,12 +45,12 @@ class BreachTarget implements EnemyTarget {
   }
 }
 
-export class SpitAttack implements RangedAttack {
+export class RangedZombieAttack implements RangedAttack {
   private obstacle?:BreachTarget;
-  readonly mouth=Vector3.Zero();
+  readonly origin=Vector3.Zero();
 
   constructor(private readonly world:ZombieWorld,private readonly shots:EnemyShots,
-    private readonly config:FlyZombieConfig) {}
+    private readonly config:AttackConfig) {}
 
   choose(from:Vector3,destination:Vector3,target:EnemyTarget|undefined,breach?:NavigationCell) {
     if(this.obstacle?.isAlive && this.canShoot(this.obstacle))return this.obstacle;
@@ -63,12 +67,12 @@ export class SpitAttack implements RangedAttack {
 
   canShoot(target:EnemyTarget){
     const range=target instanceof BreachTarget ? this.config.wallBreakReach : this.config.attackRange;
-    return target.isAlive && Vector3.DistanceSquared(this.mouth,target.eyes)<=range*range &&
-      this.shots.clear(this.mouth,target);
+    return target.isAlive && Vector3.DistanceSquared(this.origin,target.eyes)<=range*range &&
+      this.shots.clear(this.origin,target);
   }
 
   shoot(target:EnemyTarget){
     const damage=target instanceof BreachTarget ? this.config.wallBreakDamage : this.config.damage;
-    this.shots.launch(this.mouth,target,damage,this.config.shot);
+    this.shots.launch(this.origin,target,damage,this.config.shot);
   }
 }

@@ -39,17 +39,21 @@
 .gc-turret-slots:has(>span:nth-child(5)) { grid-template-columns:repeat(3,var(--slot)) }
 .gc-turret-slots:has(>span:last-child:nth-child(2)) { grid-template-columns:repeat(2,var(--slot)) }
 .gc-turret-slots span {
+  position:relative;
   aspect-ratio:1;
   min-width:0;
   border-radius:50%;
-  border:max(2px,.18em) solid currentColor;
-  background:#0a10284d;
+  background:#102332;
   color:#52f6bc;
-  box-shadow:0 0 .45em color-mix(in srgb,currentColor 22%,transparent),inset 0 0 .45em color-mix(in srgb,currentColor 16%,transparent);
-  padding:.2em;
+  box-shadow:0 1px 3px #04132899;
 }
-.gc-turret-slots .game-icon { filter:none }
+.gc-turret-slots .game-icon { position:absolute; inset:16%; width:68%; height:68%; filter:none }
+.gc-ammo-ring { display:block; width:100%; height:100%; fill:none; stroke:#425867; stroke-width:3.3 }
+.gc-ammo-ring circle:last-child { stroke:currentColor; transition:stroke-dashoffset .2s ease-out }
+@media (prefers-reduced-motion:reduce) {
+  .gc-ammo-ring circle:last-child { transition:none }
+}
 .gc-turret-slots [data-state=low] { color:#ffcb3d }
 .gc-turret-slots :is([data-state=empty],[data-state=lost]) { color:#ff416f }
-.gc-turret-slots :is([data-state=locked],[data-state=vacant]) { color:#9fa8b2; box-shadow:none }
+.gc-turret-slots :is([data-state=locked],[data-state=vacant]) { color:#9fa8b2 }
 .gc-turret-slots [data-state=lost] { background:#741732; opacity:.72 }

@@ -2,7 +2,7 @@ import { Color3, type Scene, Vector3 } from '@babylonjs/core';
 import type { VoxelDebrisController } from '../../../../systems/destruction/VoxelDebrisController';
 import { VoxelModel } from '../../../../systems/destruction/VoxelModel';
 import type { VoxVoxel } from '../../../../systems/destruction/VoxAsset';
-import { zombieImportedVisualConfig, type VoxelZombieConfig } from '../config';
+import type { VoxelZombieConfig } from '../config';
 import type { ImportedZombieAsset, ImportedZombieVisual } from './ImportedZombieAsset';
 
 /** Prepared visuals have no gameplay actor, collision body or damage registration. */
@@ -12,7 +12,7 @@ export class ZombieSpawnModels {
   private visual?: ImportedZombieVisual;
 
   constructor(private readonly scene: Scene, private readonly config: VoxelZombieConfig,
-    private readonly debris: VoxelDebrisController, private readonly asset?: ImportedZombieAsset) {}
+    private readonly debris: VoxelDebrisController, readonly asset?: ImportedZombieAsset, readonly kind: 'Zombie'|'ChefZombie'|'TankZombie'='Zombie') {}
 
   get ready(): boolean { return !!this.procedural && (!this.asset || !!this.visual); }
 
@@ -28,9 +28,11 @@ export class ZombieSpawnModels {
       }, Vector3.Zero(), debris, config.cell);
       this.procedural.setIntactEnabled(false);
     } else if (asset && !this.importedModel) {
-      const cell = config.height * config.cell / zombieImportedVisualConfig.sourceHeight;
-      this.importedModel = VoxelModel.fromData(scene, asset.voxels, Vector3.Zero(), debris, cell);
-      this.importedModel.setMirroredX(true);
+      const cell = config.height * config.cell / asset.voxels.size.z;
+      this.importedModel = asset.usesWalkerRig
+        ? VoxelModel.forSkinnedShell(scene,asset.voxels,debris,cell)
+        : VoxelModel.fromData(scene, asset.voxels, Vector3.Zero(), debris, cell);
+      if(asset.version==='v1')this.importedModel.setMirroredX(true);
       this.importedModel.setIntactEnabled(false);
     } else if (asset && !this.visual) {
       this.visual = asset.instantiate(scene, config);

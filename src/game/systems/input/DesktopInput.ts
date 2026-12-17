@@ -28,6 +28,7 @@ export class DesktopInput extends GameInput {
     window.addEventListener('keyup',event=>this.keys.delete(event.code),options);
     document.addEventListener('mousemove',event=>{
       if (!this.enabled || document.pointerLockElement!==canvas) return;
+      if (!Number.isFinite(event.movementX) || !Number.isFinite(event.movementY)) return;
       this.look.x+=event.movementX; this.look.y+=event.movementY;
     },options);
     canvas.addEventListener('mousedown',event=>{
