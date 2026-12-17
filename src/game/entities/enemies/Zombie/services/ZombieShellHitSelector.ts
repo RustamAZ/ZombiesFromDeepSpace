@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core';
-import type { VoxelContactInfo, VoxelDamageCandidate } from '../../../../../systems/destruction/VoxelImpact';
-import type { VoxelHitSelector } from '../../../../../systems/destruction/VoxelDamageTarget';
+import type { VoxelContactInfo, VoxelDamageCandidate } from '../../../../systems/destruction/VoxelImpact';
+import type { VoxelHitSelector } from '../../../../systems/destruction/VoxelDamageTarget';
 
 type Segment='head'|'body'|'arm-l'|'arm-r'|'leg-l'|'leg-r';
 

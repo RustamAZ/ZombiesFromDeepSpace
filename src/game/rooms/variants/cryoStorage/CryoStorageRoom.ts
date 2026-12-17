@@ -31,7 +31,7 @@ export class CryoStorageRoom implements RoomModule {
       return slot;
     });
     this.field=new ColdField(center,enemies);
-    this.generator=new CryoGenerator(center,grid.radius,this.visual,()=>this.field.stop());
+    this.generator=new CryoGenerator(center,grid.radius,this.visual,()=>this.field.stop(),this.geometry.housing);
     this.objectives=[this.generator];
     this.soda=new FrostCola(buffs,this.visual);
     this.button=this.visual.anchor('FrostCola_Button');

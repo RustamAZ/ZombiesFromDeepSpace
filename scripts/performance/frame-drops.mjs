@@ -125,7 +125,7 @@ async function sample(game, mode) {
       cur.cpu = performance.now() - begin; // Includes the synchronous profiler update.
       cur.alive = workshop.statistics.livingEnemyCount;
       cur.debris = workshop.debris.count;
-      cur.combat = game.level.waveBoarding ? issued === 15 && cur.alive > 0 : cur.alive === 15;
+      cur.combat = game.level.waveBoarding ? issued === game.level.waves[0].enemyCount && cur.alive > 0 : cur.alive === game.level.waves[0].enemyCount;
       if (cur.combat) waveFrames++;
       if (gpuCounter && gpuCounter.count > lastGpuCount) {
         if (waveFrames > 5) gpuSamples.push({gpu: gpuCounter.current / 1e6});

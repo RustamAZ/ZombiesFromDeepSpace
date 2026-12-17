@@ -136,19 +136,27 @@ export async function runScenario(gameModule) {
   const before=enemy.position.clone();
   enemy.update(.3,game.player);
   check(enemy.position.equals(before),'Frozen movement');
+  const beforeHit=enemy.target.model.remainingCells;
+  const beforeChips=w.debris.count;
   shoot(at(0,3),enemy.aimPoint);
+  check(enemy.target.model.remainingCells<beforeHit && w.debris.count>beforeChips,
+    'The killing shot on a frozen enemy must chip its shell before it falls');
   check(enemy.state==='dead','Frozen damage');
   const attacker=w.zombies.create(at(0,7),false);
   attacker.priority.role='saboteur';
   player.feet=at(0,-11);
-  for(let i=0;i<2400 && room.generator.isAlive;i++) {
-    w.zombies.update(1/30,game.player,i/30);
+  // A solo flyer attacks only in the one-second thaw between two-second freezes.
+  const attacks=Math.ceil(room.generator.health.current/attacker.config.damage);
+  const limitSeconds=10+attacks*(attacker.config.windup+attacker.config.recovery)*3;
+  let elapsed=0;
+  for(;elapsed<limitSeconds && room.generator.isAlive;elapsed+=1/30) {
+    w.zombies.update(1/30,game.player,elapsed);
     tick(1/30);
   }
   check(!room.generator.isAlive,'Sabotage '+attacker.position+' hp '+room.generator.health.current);
   check(!room.playerEffect && player.hp===82 && attacker.chill===0 && room.visual.mode==='broken','Shutdown');
   const old=attacker.position.clone();
-  for(let i=0;i<75;i++) w.zombies.update(1/30,game.player,81+i/30);
+  for(let i=0;i<75;i++) w.zombies.update(1/30,game.player,elapsed+i/30);
   check(!old.equals(attacker.position),'Did not resume');
   const near=at(0,-3);
   const repair=()=>w.hammer.strike({aimRay:aim(near,room.generator.eyes)},{meleeRange:1.65},near);
@@ -192,7 +200,7 @@ export async function runScenario(gameModule) {
   camera.rotation.set(.17,0,0);
   const subject=w.zombies.create(at(0,-4),false);
   subject.ai.yaw=Math.PI;
-  subject.syncPose();
+  subject.syncPose(true);
   const canvas=engine.getRenderingCanvas();
   const sample=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
   let baseline;

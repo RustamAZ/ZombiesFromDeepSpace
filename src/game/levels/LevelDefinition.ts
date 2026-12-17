@@ -1,6 +1,7 @@
 import type { PlayerProfile } from '../data/profile/PlayerProfile';
 import type { LevelScenario, ScenarioContext } from './scenarios/LevelScenario';
 import type { Room } from './layout/workshopLayout';
+import type { EnemyKind } from '../entities/enemies/Enemy';
 import type { WaveDefinition } from '../systems/waves/config';
 
 export type LevelId = 'tutorial' | 'firstLevel' | 'secondLevel' | 'thirdLevel' | 'stressTest';
@@ -24,6 +25,7 @@ export interface LevelDefinition {
   readonly playerSpawn: readonly [number, number, number];
   readonly playerSpawnYaw?: number;
   readonly zombieMannequins?:readonly (readonly [number,number,number])[];
+  readonly waveEnemy?: EnemyKind;
   readonly turrets: readonly { id:string; position:readonly [number,number,number]; destroyed?:boolean; level?:number; fullyLoaded?:boolean }[];
   readonly singleTunnelDoor?: boolean;
   readonly startingCoins?: number;

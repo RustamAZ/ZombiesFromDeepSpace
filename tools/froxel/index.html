@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Летун · Кубоцех</title>
+  <style>
+    * {box-sizing:border-box}
+    body {margin:0;color:#eafafc;font:600 clamp(13px,1.3vw,18px) system-ui;background:#122632}
+    canvas {display:block;width:100vw;height:100dvh;touch-action:none;outline:none}
+    header {position:absolute;inset:5% 5% auto;pointer-events:none;display:flex;justify-content:space-between}
+    h1 {margin:0;font-size:1.75em;line-height:1.2}
+    small {color:#81d9de;font-size:.8em;letter-spacing:.14em;text-transform:uppercase}
+    output {display:block;font-variant-numeric:tabular-nums;color:#beff8b;font-size:1.55em;text-align:right}
+    footer {position:absolute;bottom:5%;width:100%;text-align:center;pointer-events:none}
+    p {font-size:.85em;color:#d4edf1;text-shadow:0 1px 3px #102736}
+    button {pointer-events:auto;font:inherit;color:inherit;background:#234356;border:1px solid #477185;padding:.68em .93em;border-radius:.5em;cursor:pointer}
+    button:hover {filter:brightness(1.3)}
+    button:disabled {opacity:.55}
+    button:first-of-type,button[aria-pressed=true] {color:#133035;background:#b9fa79;border-color:#d6ffad}
+    @media(max-width:600px),(max-height:510px){header{top:3%}footer{bottom:2%}button{padding:.52em}p{margin:.4em}}
+  </style>
+</head>
+<body>
+  <canvas></canvas>
+  <header>
+    <div><small>Кубоцех / Летун</small><h1>Загрузка…</h1></div>
+    <div><small>Оболочка</small><output>100%</output></div>
+  </header>
+  <footer>
+    <p>Нажми на зомби, чтобы отбить воксели. Потяни, чтобы повернуть камеру.</p>
+    <button id="spit">Плевок</button>
+    <button id="watch" aria-pressed="false">Взгляд</button>
+    <button id="strip">До скелета</button>
+    <button id="fall">Падение</button>
+    <button id="reset">Заново</button>
+  </footer>
+  <script type="module" src="./preview.mjs"></script>
+</body>
+</html>

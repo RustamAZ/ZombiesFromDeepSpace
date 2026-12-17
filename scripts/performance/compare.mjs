@@ -84,7 +84,7 @@ for (const [key, label, unit] of metrics) {
   lines.push(`| ${label}, ${unit} | ${format.format(x)} | ${format.format(y)} | ${signed(y - x)} | ${percent} |`);
 }
 lines.push('', '## Проверки и нагрузка', '',
-  `Стартовых турелей в каждом прогоне — ${after.runs[0].checks.thirdLevelTurrets}. Врагов в первой волне — ${combatLoad}. Проверены повреждение двери, закрытие и открытие прохода, попадание 601 → 576 ячеек, уборка и выход в меню.`,
+  `Стартовых турелей в каждом прогоне — ${after.runs[0].checks.thirdLevelTurrets}. Врагов в первой волне — ${combatLoad}. Проверены повреждение двери, закрытие и открытие прохода, попадание ${after.runs[0].checks.intactCellsBeforeHit} → ${after.runs[0].checks.intactCellsAfterHit} ячеек, уборка и выход в меню.`,
   '', '| Показатель по трём прогонам | До | После |', '|---|---:|---:|');
 lines.push(`| Боевой P95 по отдельным прогонам, мс | ${range(before, 'metrics', 'combatP95')} | ${range(after, 'metrics', 'combatP95')} |`);
 for (const [key, label] of [['frames', 'Всего кадров'], ['doorImpactFrames', 'Кадры с ударом по двери'],

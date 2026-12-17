@@ -1,12 +1,8 @@
 import { Vector3 } from '@babylonjs/core';
-import { EnemyController } from '../../../services/EnemyController';
-import type { NavigationCell, NavigationGrid } from '../../../../../systems/navigation/NavigationGrid';
-import type { Impact } from '../../../../projectiles/Projectile';
+import { EnemyController } from '../../services/EnemyController';
+import type { NavigationCell, NavigationGrid } from '../../../../systems/navigation/NavigationGrid';
+import type { ZombieObstacleBreaker } from '../../ZombieActor';
 import type { VoxelZombieConfig } from '../config';
-
-export interface ZombieObstacleBreaker {
-  break(cell: NavigationCell, direction: Vector3, impact: Impact): boolean;
-}
 
 export class ZombieWallAttack {
   phase: 'idle' | 'windup' | 'recovery' = 'idle';

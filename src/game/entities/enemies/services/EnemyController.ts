@@ -8,6 +8,11 @@ import type { CrowdIndex } from '../../../systems/navigation/CrowdIndex';
 import type { NavigationCell, NavigationGrid } from '../../../systems/navigation/NavigationGrid';
 import type { EnemyConfig, EnemyState, EnemyTarget } from '../Enemy';
 
+export interface RangedAttack {
+  canShoot(target: EnemyTarget): boolean;
+  shoot(target: EnemyTarget): void;
+}
+
 export class EnemyController {
   state: EnemyState = 'chase';
   readonly position: Vector3;
@@ -70,7 +75,7 @@ export class EnemyController {
 
   update(dt: number, target: EnemyTarget|undefined, player:EnemyTarget,
     canAttackPlayer:()=>boolean=()=>this.grid.passable(this.position,player.feet),
-    destination=target?.feet, scope?:NavigationScope, speedMultiplier=1): void {
+    destination=target?.feet, scope?:NavigationScope, speedMultiplier=1, ranged?: RangedAttack): void {
     if (this.state==='dead') return;
     if (!destination || !scope?.tunnel || this.state !== 'chase') this.traffic.release();
     const movementFactor=this.hitSlowFor>0 ? this.cfg.hitSlowFactor ?? 1 : 1;
@@ -80,6 +85,7 @@ export class EnemyController {
     this.applyPersonalSpace(dt);
     this.applyPlayerSpace(player);
     const inReach=(candidate: EnemyTarget) => {
+      if (ranged) return candidate.isAlive && ranged.canShoot(candidate);
       const point = candidate.approachPoint?.(this.position) ?? candidate.feet;
       return candidate.isAlive && Vector3.Distance(this.position,point)<=this.cfg.attackRange &&
         (candidate===player ? canAttackPlayer() : this.grid.passable(this.position,point));
@@ -87,7 +93,10 @@ export class EnemyController {
     if (this.state==='windup') {
       this.timer-=dt;
       if (this.timer<=0) {
-        if (target && this.attackTarget===target && inReach(target)) target.takeDamage(this.cfg.damage);
+        if (target && this.attackTarget===target && inReach(target)) {
+          if (ranged) ranged.shoot(target);
+          else target.takeDamage(this.cfg.damage);
+        }
         this.state='recovery'; this.timer=this.cfg.recovery;
       }
       return;

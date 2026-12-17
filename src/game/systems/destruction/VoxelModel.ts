@@ -85,9 +85,10 @@ export class VoxelModel {
     private readonly debrisController: VoxelDebrisController,
     position: Vector3,
     private rotationY: number,
-    private readonly surface?: VoxelSurface
+    private readonly surface?: VoxelSurface,
+    private readonly chipSize = voxelSize
   ) {
-    this.fragments = new ModelDebris(scene, voxelSize, debrisController, this);
+    this.fragments = new ModelDebris(scene, chipSize, debrisController, this);
     this.root = new TransformNode('voxel-model-root', scene);
     this.root.position = position;
     this.root.rotation.y = rotationY;
@@ -97,6 +98,14 @@ export class VoxelModel {
     debris: VoxelDebrisController, voxelSize: number, rotationY = 0, surface?: VoxelSurface): VoxelModel {
     const model = new VoxelModel(scene, voxelSize, debris, position, rotationY, surface);
     model.build(data);
+    return model;
+  }
+
+  /** A skinned mesh already renders these cells. Keep only the CPU grid for hits and debris. */
+  static forSkinnedShell(scene: Scene, data: ParsedVoxModel, debris: VoxelDebrisController,
+    voxelSize: number, chipSize = voxelSize): VoxelModel {
+    const model = new VoxelModel(scene, voxelSize, debris, Vector3.Zero(), 0, undefined, chipSize);
+    model.build(data, false);
     return model;
   }
 
@@ -309,6 +318,7 @@ export class VoxelModel {
     name:string;
     select:(gridX:number,gridY:number,gridZ:number)=>boolean;
     impulse:Vector3;
+    gridOffset?:Vector3;
   }[]):void {
     if(!this.activePieceCount)return;
     const groups=segments.map(segment=>({segment,pieces:[] as VoxelPiece[]}));
@@ -321,9 +331,12 @@ export class VoxelModel {
     for(const {segment,pieces} of groups) {
       if(!pieces.length)continue;
       const origin=this.groupOrigin(pieces);
-      const mesh=buildPosedVoxelFragment(this.scene,pieces,this.voxelSize,this.palette,origin,
-        `fallen-${segment.name}`,this.mirroredX);
-      mesh.position.copyFrom(this.getWorldPosition(origin));
+      // Rigid, grid-aligned fragments can merge adjacent voxels of the same colour.
+      const mesh=segment.gridOffset && !this.mirroredX
+        ? buildRigidVoxelFragment(this.scene,pieces,this.voxelSize,this.palette,0,origin)
+        : buildPosedVoxelFragment(this.scene,pieces,this.voxelSize,this.palette,origin,
+          `fallen-${segment.name}`,this.mirroredX);
+      mesh.position.copyFrom(this.getWorldPosition(segment.gridOffset ? origin.add(segment.gridOffset) : origin));
       mesh.rotation.set(this.root.rotation.x,this.rotationY,0);
       mesh.material=this.getMaterial(-1,this.palette);
       const local=segment.impulse;
@@ -334,7 +347,11 @@ export class VoxelModel {
         ()=>new PhysicsAggregate(mesh,PhysicsShapeType.BOX,{mass,friction:0.5,restitution:0.08},this.scene));
     }
     this.activePieceCount=0;
+    // Corpses can stay on the floor for several waves. Only their rigid fragments remain.
+    this.pieces.length=0;
+    this.piecesById.clear();
     this.piecesByGridKey.clear();
+    this.floorAnchors=undefined;
     this.disposeIntact();
   }
 
@@ -568,7 +585,7 @@ export class VoxelModel {
     return true;
   }
 
-  private build(model: ParsedVoxModel): void {
+  private build(model: ParsedVoxModel, render = true): void {
     this.gridSizeX = Math.round(model.size.x);
     this.gridSizeY = Math.round(model.size.z);
     this.gridSizeZ = Math.round(model.size.y);
@@ -589,11 +606,14 @@ export class VoxelModel {
       gridZ: voxel.y
     }));
 
-    this.buildPieces(pieces, model.palette);
+    if (render) this.buildPieces(pieces, model.palette);
+    else {
+      this.palette = model.palette;
+      this.indexPieces('', pieces);
+    }
   }
 
   private buildPieces(pieces: RawVoxelPiece[], palette: Color3[]): void {
-    const half = this.voxelSize * 0.5;
     const sourceCube = MeshBuilder.CreateBox('voxel-intact-source', { size: this.voxelSize }, this.scene);
     this.palette = palette;
     if (!this.surface) {
@@ -641,42 +661,46 @@ export class VoxelModel {
       mesh.isPickable = false;
       this.chunks.set(chunkKey, { particles, mesh, activeCount: chunkPieces.length });
 
-      for (let particleIndex = 0; particleIndex < chunkPieces.length; particleIndex += 1) {
-        const rawPiece = chunkPieces[particleIndex];
-        const gridKey = voxelGridKey(rawPiece.gridX, rawPiece.gridY, rawPiece.gridZ, this.gridSizeX, this.gridSizeY);
-        const piece: VoxelPiece = {
-          id: this.nextPieceId,
-          finish: rawPiece.finish,
-          localPosition: rawPiece.localPosition,
-          restLocalPosition: rawPiece.localPosition.clone(),
-          localPitch: 0,
-          localYaw: 0,
-          colorIndex: rawPiece.colorIndex,
-          particleIndex,
-          gridX: rawPiece.gridX,
-          gridY: rawPiece.gridY,
-          gridZ: rawPiece.gridZ,
-          gridKey,
-          chunkKey,
-          isActive: true,
-          depth01: 0
-        };
-
-        this.pieces.push(piece);
-        this.piecesById.set(piece.id, piece);
-        this.piecesByGridKey.set(gridKey, piece);
-        this.nextPieceId += 1;
-        this.activePieceCount += 1;
-        this.maxLocalCenterDistanceSquared=Math.max(this.maxLocalCenterDistanceSquared,
-          rawPiece.localPosition.lengthSquared());
-        this.localMin.minimizeInPlace(rawPiece.localPosition.subtract(new Vector3(half, half, half)));
-        this.localMax.maximizeInPlace(rawPiece.localPosition.add(new Vector3(half, half, half)));
-      }
+      this.indexPieces(chunkKey, chunkPieces);
     }
 
     sourceCube.dispose();
-
     assignLayerDepths(this.pieces, this.voxelSize, this.localMin, this.localMax);
+  }
+
+  private indexPieces(chunkKey: string, chunkPieces: RawVoxelPiece[]): void {
+    const half = this.voxelSize * 0.5;
+    for (let particleIndex = 0; particleIndex < chunkPieces.length; particleIndex += 1) {
+      const rawPiece = chunkPieces[particleIndex];
+      const gridKey = voxelGridKey(rawPiece.gridX, rawPiece.gridY, rawPiece.gridZ, this.gridSizeX, this.gridSizeY);
+      const piece: VoxelPiece = {
+        id: this.nextPieceId,
+        finish: rawPiece.finish,
+        localPosition: rawPiece.localPosition,
+        restLocalPosition: rawPiece.localPosition.clone(),
+        localPitch: 0,
+        localYaw: 0,
+        colorIndex: rawPiece.colorIndex,
+        particleIndex,
+        gridX: rawPiece.gridX,
+        gridY: rawPiece.gridY,
+        gridZ: rawPiece.gridZ,
+        gridKey,
+        chunkKey,
+        isActive: true,
+        depth01: 0
+      };
+
+      this.pieces.push(piece);
+      this.piecesById.set(piece.id, piece);
+      this.piecesByGridKey.set(gridKey, piece);
+      this.nextPieceId += 1;
+      this.activePieceCount += 1;
+      this.maxLocalCenterDistanceSquared=Math.max(this.maxLocalCenterDistanceSquared,
+        rawPiece.localPosition.lengthSquared());
+      this.localMin.minimizeInPlace(rawPiece.localPosition.subtract(new Vector3(half, half, half)));
+      this.localMax.maximizeInPlace(rawPiece.localPosition.add(new Vector3(half, half, half)));
+    }
   }
 
   private spawnDebrisPieces(entries: Array<{ piece: VoxelPiece; damage: VoxelDamageEntry }>): void {
@@ -696,15 +720,15 @@ export class VoxelModel {
     const position = this.getWorldPosition(piece.localPosition);
     const color = this.palette[piece.colorIndex] ?? Color3.White();
     if (!physical && this.scene.getEngine().getCaps().instancedArrays) {
-      const cube = DebrisCubeBatch.forScene(this.scene,this.surface).add(position,this.voxelSize,color,undefined,piece.finish);
+      const cube = DebrisCubeBatch.forScene(this.scene,this.surface).add(position,this.chipSize,color,undefined,piece.finish);
       if (this.surface) cube.rotation.y = this.rotationY;
       this.fragments.register(cube,'chip',0,velocity,spin);
       return;
     }
-    const cube = MeshBuilder.CreateBox('voxel-debris', {size:this.voxelSize}, this.scene);
+    const cube = MeshBuilder.CreateBox('voxel-debris', {size:this.chipSize}, this.scene);
     cube.position.copyFrom(position);
     if (this.surface && piece.finish) {
-      paintLooseCube(cube,this.voxelSize,this.surface,piece.finish);
+      paintLooseCube(cube,this.chipSize,this.surface,piece.finish);
       cube.rotation.y = this.rotationY;
     } else cube.material = this.getMaterial(piece.colorIndex,this.palette);
     const mass = 0.01;

@@ -94,7 +94,8 @@ try {
     }
     ship.dispose();
   } finally { engine.dispose(); }
-  const expected = [15, 20, 25, 40, 50, 50, 50];
+  assert.equal(thirdLevel.waveEnemy, 'FlyZombie');
+  const expected = [15, 10, 10, 10, 10, 10, 10];
   const spawned = expected.map(() => 0), events = [];
   let clock = 0, wave = 0, gate = 0, leaves = 0, docked = false, retry = false, nextCountdown = 0;
   const actors = [];
@@ -107,8 +108,10 @@ try {
     setOpen(t) { assert.ok(docked); leaves = t; },
     hide() { events.push('away'); docked = false; }
   }, {setOpen(t) { gate = t; }}, () => { events.push('sealed'); assert.equal(gate, 0); });
-  const waves = new EnemyWaveController(thirdLevel.waves, () => {
+  const waves = new EnemyWaveController(thirdLevel.waves, (kind = thirdLevel.waveEnemy) => {
     assert.ok(wave && docked && gate === 1 && leaves === 1);
+    const expectedKind = wave === 1 && spawned[wave-1] % 3 !== 2 ? 'Zombie' : 'FlyZombie';
+    assert.equal(kind, expectedKind);
     if (retry) { retry = false; return undefined; }
     if (!spawned[wave-1]) events.push('landing');
     spawned[wave-1]++;
@@ -142,7 +145,7 @@ try {
   assert.deepEqual(spawned, expected);
   assert.deepEqual(events, expected.flatMap(() => ['approach', 'dock', 'landing', 'last kill', 'sealed', 'away']));
   assert.equal(waves.status.phase, 'complete');
-  console.log('All seven boarding cycles completed with 250 spawns, including a blocked landing spot on each wave.');
+  console.log('All seven boarding cycles completed with 75 spawns, including a blocked landing spot on each wave.');
 } finally {
   await server.close();
 }

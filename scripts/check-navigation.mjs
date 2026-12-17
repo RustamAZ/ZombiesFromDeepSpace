@@ -13,7 +13,7 @@ try {
   const { PathBuildQueue } = await server.ssrLoadModule('/src/game/systems/navigation/PathBuildQueue.ts');
   const { CrowdIndex } = await server.ssrLoadModule('/src/game/systems/navigation/CrowdIndex.ts');
   const { EnemyController } = await server.ssrLoadModule('/src/game/entities/enemies/services/EnemyController.ts');
-  const { zombieConfig } = await server.ssrLoadModule('/src/game/entities/enemies/variants/voxelZombie/config.ts');
+  const { zombieConfig } = await server.ssrLoadModule('/src/game/entities/enemies/Zombie/config.ts');
   const point = (x, z = 0) => new Vector3(x, 0, z);
   const floor = { min: new Vector3(0, -0.5, -3), max: point(20, 3), floor: true };
   const door = { min: point(4.6, -3), max: new Vector3(5.4, 2, 3), breakable: true };

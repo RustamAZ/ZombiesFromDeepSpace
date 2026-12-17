@@ -9,9 +9,9 @@ try {
   const [{RoomLayout},{RoomPassages},{ZombieTargetPriority},{NavigationGrid},{EnemyController},{CrowdIndex},
     {PathBuildQueue},{ZombieWallAttack},{zombieConfig}] = await Promise.all([
     load('levels/layout/RoomLayout'),load('levels/layout/RoomPassages'),
-    load('entities/enemies/variants/voxelZombie/services/ZombieTargetPriority'),load('systems/navigation/NavigationGrid'),
+    load('entities/enemies/services/ZombieTargetPriority'),load('systems/navigation/NavigationGrid'),
     load('entities/enemies/services/EnemyController'),load('systems/navigation/CrowdIndex'),load('systems/navigation/PathBuildQueue'),
-    load('entities/enemies/variants/voxelZombie/services/ZombieWallAttack'),load('entities/enemies/variants/voxelZombie/config')
+    load('entities/enemies/Zombie/services/ZombieWallAttack'),load('entities/enemies/Zombie/config')
   ]);
   const p=(x,z)=>new Vector3(x,0,z);
   const layout=new RoomLayout({rooms:{spawn:{cell:[0,2]},hall:{cell:[0,1]},core:{cell:[1,1]}},
@@ -76,6 +76,12 @@ try {
   const create=roll=>new ZombieTargetPriority(rooms,turretsIn,core,roll);
   assert.deepEqual([0,.299,.30,.599,.60,.999].map(n=>create(n).role),['player','player','turrets','turrets','core','core']);
   const select=(brain,pos,sees=true)=>brain.choose(pos,player,rooms.at(player.feet),0,zombieConfig.attackRange,()=>sees);
+  const newcomer=create(.9);
+  select(newcomer,p(0,42));
+  select(newcomer,p(0,28));
+  const pushedBack=select(newcomer,p(0,29.1));
+  assert.ok(pushedBack.scope.contains(p(0,29.1)) && layout.contains('hall',pushedBack.destination),
+    'An enemy pushed into the entrance must re-enter the room before heading to the next exit');
   const mechanism={...victim(2,42),priority:10};
   const backup={...victim(1,42),priority:2};
   const saboteur=new ZombieTargetPriority(rooms,turretsIn,core,.55,()=>[backup,mechanism]);

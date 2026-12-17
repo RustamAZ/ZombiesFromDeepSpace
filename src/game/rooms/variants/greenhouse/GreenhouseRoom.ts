@@ -39,7 +39,7 @@ export class GreenhouseRoom implements RoomModule {
     this.ctx.blastDoors(position,cfg.fruit.radius);
     for (const enemy of this.ctx.enemies) {
       if (enemy.state!=='dead' && Vector3.DistanceSquared(enemy.aimPoint,position)<=cfg.fruit.radius**2)
-        enemy.takeDamage(damage);
+        enemy.takeDamage(damage,position);
     }
   }
   completeWave() { for (const bed of this.objectives) bed.completeWave(); }

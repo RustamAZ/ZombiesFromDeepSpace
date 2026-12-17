@@ -85,8 +85,7 @@ export async function runScenario(gameModule) {
   for (let i=0; i<9; i++) population.prepareSpawnModels(3);
   const prepared = population.prepared.slice(0,3);
   if (prepared.length !== 3 || prepared.some(model => !model.ready ||
-    [...model.procedural.getIntactMeshes(), ...model.importedModel.getIntactMeshes(),
-      ...model.visual.getHitMeshes()].some(mesh => mesh.isEnabled())) ||
+    [...model.model.getIntactMeshes(), ...model.visual.meshes].some(mesh => mesh.isEnabled())) ||
     population.enemies.length !== actorsBefore || workshop.statistics.getDebugEntityCounts().physicsBodies !== bodiesBefore)
     throw new Error('Prepared zombies must remain hidden and have no actor or Havok body');
   const positions = [spawn,spawn.add(vector(1.25,0,0)),spawn.add(vector(4,0,0))];
@@ -96,7 +95,7 @@ export async function runScenario(gameModule) {
     population.zombieSpawnPosition = () => positions.shift();
     actors = prepared.map(() => population.spawn());
   } finally { population.zombieSpawnPosition = spawnPosition; }
-  checks.preparedSpawns = actors.filter((actor,i) => actor.imported === prepared[i].visual).length;
+  checks.preparedSpawns = actors.filter((actor,i) => actor.visual === prepared[i].visual).length;
   if (checks.preparedSpawns !== 3) throw new Error('Spawn did not consume the prepared models');
   const [zombie,neighbor,distant] = actors;
   scene.render();
@@ -106,7 +105,7 @@ export async function runScenario(gameModule) {
     const origin = zombie.aimPoint.subtract(direction.scale(1.4));
     if (!fire(origin,direction,levels[index])) throw new Error('Projectile failed to hit the zombie');
     checks[key] = {removed:n-zombie.target.model.remainingCells,hp:h-zombie.health,
-      nearbyRemoved:other-neighbor.target.model.remainingCells, inScene:zombie.imported.damagedVisual.mesh.isEnabled()};
+      nearbyRemoved:other-neighbor.target.model.remainingCells, inScene:zombie.visual.shell.mesh.isEnabled()};
     scene.render();
   }
   checks.distantIntact = distant.target.model.remainingCells === first;

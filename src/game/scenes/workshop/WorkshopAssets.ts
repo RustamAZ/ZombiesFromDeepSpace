@@ -1,3 +1,4 @@
+import { FlyZombieAsset } from '../../entities/enemies/FlyZombie/view/FlyZombieVisual';
 import { LoadAssetContainerAsync, type AssetContainer, type Scene } from '@babylonjs/core';
 import type { LevelDefinition } from '../../levels/LevelDefinition';
 import { ModelAsset } from '../../shared/models/ModelAsset';
@@ -6,7 +7,7 @@ import { vacuumVisualConfig } from '../../entities/weapons/variants/vacuum/confi
 import { blasterVisualConfig } from '../../entities/weapons/variants/cubeBlaster/view/visualConfig';
 import { hammerVisualConfig } from '../../entities/weapons/variants/hammer/view/visualConfig';
 import { ImportedTurretAsset } from '../../entities/turrets/variants/cubeTurret/view/ImportedTurretAsset';
-import { ImportedZombieAsset } from '../../entities/enemies/variants/voxelZombie/view/ImportedZombieAsset';
+import { ImportedZombieAsset } from '../../entities/enemies/Zombie/view/ImportedZombieAsset';
 
 async function loadRoom(file: string, scene: Scene): Promise<AssetContainer> {
   const asset = await LoadAssetContainerAsync(import.meta.env.BASE_URL+'assets/models/'+file, scene);
@@ -21,6 +22,7 @@ async function loadRoom(file: string, scene: Scene): Promise<AssetContainer> {
 
 export class WorkshopAssets {
   private constructor(readonly turret: ImportedTurretAsset, readonly turretKit: AssetContainer, readonly zombie?: ImportedZombieAsset,
+    readonly flyZombie?: FlyZombieAsset,
     readonly vacuum?: ModelAsset, readonly blaster?: ModelAsset, readonly hammer?: ModelAsset,
     readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset, readonly reactorRoom?: AssetContainer,
     readonly reactorCore?: AssetContainer, readonly turretShop?: AssetContainer, readonly ammoShop?: AssetContainer, readonly ammoCrate?: AssetContainer,
@@ -28,11 +30,14 @@ export class WorkshopAssets {
 
   static async load(scene: Scene, level: LevelDefinition): Promise<WorkshopAssets> {
     const roomModels = new Map<string,AssetContainer>();
+    const enemies = new Set(level.waves.flatMap(wave => wave.enemyPattern?.length
+      ? wave.enemyPattern : [level.waveEnemy ?? 'Zombie']));
     const models = new Set(Object.values(level.rooms).flatMap(room=>room.module ? [room.module.model] : []));
     const assets = await Promise.all([
       ImportedTurretAsset.load(scene),
       LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/turret-kit-mk1.glb`, scene),
-      ImportedZombieAsset.load(scene),
+      enemies.has('Zombie') || level.zombieMannequins?.length ? ImportedZombieAsset.load(scene) : undefined,
+      enemies.has('FlyZombie') ? FlyZombieAsset.load(scene) : undefined,
       ModelAsset.load(scene, vacuumVisualConfig.assetUrl, 'vacuum'),
       ModelAsset.load(scene, blasterVisualConfig.assetUrl, 'blaster'),
       ModelAsset.load(scene, hammerVisualConfig.assetUrl, 'hammer'),
@@ -69,6 +74,7 @@ export class WorkshopAssets {
     this.turret.dispose();
     this.boardingShip?.dispose();
     this.zombie?.dispose();
+    this.flyZombie?.dispose();
     this.reactorRoom?.dispose();
     this.reactorCore?.dispose();
     this.turretShop?.dispose();

@@ -1,7 +1,7 @@
 import { Vector3 } from '@babylonjs/core';
-import type { EnemyTarget, MechanismsIn } from '../../../Enemy';
-import type { NavigationRoom, PassageLane, RoomPassages } from '../../../../../levels/layout/RoomPassages';
-import type { NavigationScope } from '../../../../../systems/navigation/NavigationRoutes';
+import type { EnemyTarget, MechanismsIn } from '../Enemy';
+import type { NavigationRoom, PassageLane, RoomPassages } from '../../../levels/layout/RoomPassages';
+import type { NavigationScope } from '../../../systems/navigation/NavigationRoutes';
 import { targetingConfig as cfg } from '../targetingConfig';
 
 export interface ZombieGoal {
@@ -14,6 +14,7 @@ export class ZombieTargetPriority {
   readonly role: 'player' | 'turrets' | 'saboteur' | 'core';
   private room?: NavigationRoom;
   private lane?: PassageLane;
+  private entrance?: PassageLane;
   private stage: 'approach' | 'middle' | 'entry' = 'approach';
   private localTurrets?: ReadonlySet<EnemyTarget>;
   private turret?: EnemyTarget;
@@ -36,6 +37,9 @@ export class ZombieTargetPriority {
     const inside = this.passages.at(position);
     if (inside && inside !== this.room) this.enter(inside, position);
     if (!this.room) return undefined;
+    // Crowding or knockback can push an actor back over the threshold it just crossed.
+    if (!inside && this.entrance?.scope.contains(position) && !this.lane?.scope.contains(position))
+      return {destination:this.entrance.entry,scope:this.entrance.scope};
 
     if (inside && this.role==='saboteur' && this.mechanisms) {
       let best: (EnemyTarget & {priority:number})|undefined;
@@ -75,6 +79,7 @@ export class ZombieTargetPriority {
   }
 
   private enter(room: NavigationRoom, position: Vector3): void {
+    this.entrance = this.lane;
     this.room = room;
     this.stage = 'approach';
     this.turret = undefined;

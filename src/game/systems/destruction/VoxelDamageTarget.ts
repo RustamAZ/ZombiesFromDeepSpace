@@ -80,7 +80,9 @@ export class VoxelDamageTarget {
       if(confirmed)this.onImpact?.(point,normal,impact);
       return confirmed;
     }
-    if(this.canDestroy())this.beforeDamage?.();
+    // A fatal impact can change the actor's state before the same hit sheds its shell.
+    const canDestroy=this.canDestroy();
+    if(canDestroy)this.beforeDamage?.();
     const bounds = this.model.getWorldBounds();
     if (Vector3.DistanceSquared(point, Vector3.Clamp(point, bounds.min, bounds.max)) > radius * radius) {
       if(confirmed)this.onImpact?.(point,normal,impact);
@@ -95,7 +97,7 @@ export class VoxelDamageTarget {
       return confirmed;
     }
     this.onImpact?.(point, normal, impact);
-    if(!this.canDestroy())return true;
+    if(!canDestroy)return true;
     const contact: VoxelContactInfo = {
       contactPoint: point, projectileSurfaceNormal: normal, penetration: impact.penetration, depth: radius
     };

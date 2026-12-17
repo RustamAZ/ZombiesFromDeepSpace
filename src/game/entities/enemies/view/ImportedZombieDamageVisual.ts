@@ -8,7 +8,8 @@ export class ImportedZombieDamageVisual {
   private readonly material:StandardMaterial;
   private readonly joints:Record<string,number>;
 
-  constructor(scene:Scene,skeleton:Skeleton,private readonly palette:readonly Color3[]) {
+  constructor(scene:Scene,skeleton:Skeleton,private readonly palette:readonly Color3[],
+    private readonly part:(cell:ZombieCell)=>string=ImportedZombieDamageVisual.walkerPart) {
     this.mesh=new Mesh('zombie-damaged-skinned-shell',scene);
     this.mesh.skeleton=skeleton;
     this.mesh.numBoneInfluencers=4;
@@ -80,7 +81,7 @@ export class ImportedZombieDamageVisual {
     this.material.dispose();
   }
 
-  private part(cell:ZombieCell):string {
+  private static walkerPart(cell:ZombieCell):string {
     if(cell.y>=12)return 'Head';
     if(cell.y<=5)return cell.x>=8 ? 'Leg_L':'Leg_R';
     if(cell.x>=11)return 'Arm_L';

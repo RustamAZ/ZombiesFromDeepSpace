@@ -3,7 +3,7 @@ import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstr
 import type { ZombiePopulation } from '../scenes/workshop/ZombiePopulation';
 import {
   zombieVisualModeLabels, zombieVisualModes, type ZombieVisualMode
-} from '../entities/enemies/variants/voxelZombie/view/ZombieVisualMode';
+} from '../entities/enemies/view/ZombieVisualMode';
 
 export class ZombieExperimentHud {
   private readonly root=document.createElement('section');

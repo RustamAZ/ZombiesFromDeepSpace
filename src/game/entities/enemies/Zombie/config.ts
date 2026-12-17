@@ -1,9 +1,5 @@
-import { playerConfig } from '../../../player/config';
-import type { EnemyConfig } from '../../Enemy';
-
-export const zombieAnimationConfig = {
-  viewMarginRadians:12*Math.PI/180, probeInterval:0.12, probesPerFrame:6
-} as const;
+import { playerConfig } from '../../player/config';
+import type { EnemyConfig } from '../Enemy';
 
 export const zombieImportedVisualConfig = {
   assetUrl:`${import.meta.env.BASE_URL}assets/models/enemies/voxel-zombie.glb`,
@@ -16,6 +12,7 @@ export const zombieImportedVisualConfig = {
 
 export type VoxelZombieConfig = Readonly<EnemyConfig & {width:number; depth:number; height:number; cell:number;
   collisionPadding:number;
+  sightRange:number; sightAngle:number; proximityAwarenessRadius:number; alertedHearingRadius:number; wait:number;
   headStartRow:number;
   headTurnLimit:number; headTurnSpeed:number; headRetargetAngle:number;
   wallBreakRadius:number; wallBreakDamage:number; wallBreakPenetration:number;

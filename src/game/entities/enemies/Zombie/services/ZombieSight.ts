@@ -1,5 +1,5 @@
 import { type AbstractMesh, Ray, type Scene, Vector3 } from '@babylonjs/core';
-import type { EnemyTarget } from '../../../Enemy';
+import type { EnemyTarget } from '../../Enemy';
 import type { VoxelZombieConfig } from '../config';
 
 export class ZombieSight {

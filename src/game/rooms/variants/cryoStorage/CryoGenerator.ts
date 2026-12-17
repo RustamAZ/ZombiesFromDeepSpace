@@ -1,4 +1,4 @@
-import { Vector3 } from '@babylonjs/core';
+import { type AbstractMesh, Vector3 } from '@babylonjs/core';
 import { HealthComponent } from '../../../entities/damageable/HealthComponent';
 import type { EnemyTarget } from '../../../entities/enemies/Enemy';
 import type { CryoVisual } from './CryoVisual';
@@ -17,7 +17,7 @@ export class CryoGenerator implements EnemyTarget {
   });
 
   constructor(readonly feet:Vector3,private readonly radius:number,private readonly visual:CryoVisual,
-    private readonly shutdown:()=>void) {
+    private readonly shutdown:()=>void,readonly shotCollider:AbstractMesh) {
     this.eyes=feet.add(new Vector3(0,cfg.height/2,0));
   }
   get isAlive() { return this.health.isAlive; }

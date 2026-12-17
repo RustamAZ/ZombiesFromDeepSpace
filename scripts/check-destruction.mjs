@@ -78,7 +78,7 @@ try {
   const mod = file=>server.ssrLoadModule('/src/game/'+file+'.ts');
   const [{WorkshopDoors},{WorldDamageTargets},{NavigationGrid},{EnemyController},{CrowdIndex},{zombieConfig}] =
     await Promise.all([mod('scenes/workshop/map/WorkshopDoors'),load('WorldDamageTargets'),mod('systems/navigation/NavigationGrid'),
-      mod('entities/enemies/services/EnemyController'),mod('systems/navigation/CrowdIndex'),mod('entities/enemies/variants/voxelZombie/config')]);
+      mod('entities/enemies/services/EnemyController'),mod('systems/navigation/CrowdIndex'),mod('entities/enemies/Zombie/config')]);
   const grid = new NavigationGrid(.2,1.2);
   grid.add({floor:true,min:new Vector3(0,-.5,-1.8),max:new Vector3(50,0,1.8)});
   const doors = new WorkshopDoors(scene,debris,grid,new WorldDamageTargets());
@@ -111,7 +111,7 @@ try {
   doors.dispose();
 
   const {NavigationAgent} = await mod('systems/navigation/NavigationAgent');
-  const {ZombieWallAttack} = await mod('entities/enemies/variants/voxelZombie/services/ZombieWallAttack');
+  const {ZombieWallAttack} = await mod('entities/enemies/Zombie/services/ZombieWallAttack');
   const radius = Math.hypot(zombieConfig.width, zombieConfig.depth) * zombieConfig.cell / 2 + .03;
   const height = zombieConfig.height * zombieConfig.cell;
   const doorway = new NavigationGrid(radius, height);

@@ -3,30 +3,35 @@ import { VoxelDebrisController } from '../../systems/destruction/VoxelDebrisCont
 import { NavigationGrid } from '../../systems/navigation/NavigationGrid';
 import { PathBuildQueue } from '../../systems/navigation/PathBuildQueue';
 import { CrowdIndex } from '../../systems/navigation/CrowdIndex';
-import { VoxelZombie, type ZombieWorld } from '../../entities/enemies/variants/voxelZombie/VoxelZombie';
-import { ZombieAnimationVisibility } from '../../entities/enemies/variants/voxelZombie/view/ZombieAnimationVisibility';
-import { zombieConfig } from '../../entities/enemies/variants/voxelZombie/config';
-import type { ImportedZombieAsset } from '../../entities/enemies/variants/voxelZombie/view/ImportedZombieAsset';
-import type { ZombieVisualMode } from '../../entities/enemies/variants/voxelZombie/view/ZombieVisualMode';
-import { ZombieSpawnModels } from '../../entities/enemies/variants/voxelZombie/view/ZombieSpawnModels';
-import type { Enemy, EnemyTarget, MechanismsIn } from '../../entities/enemies/Enemy';
+import { Zombie } from '../../entities/enemies/Zombie/Zombie';
+import { ZombieAnimationVisibility } from '../../entities/enemies/view/ZombieAnimationVisibility';
+import { zombieConfig } from '../../entities/enemies/Zombie/config';
+import type { ImportedZombieAsset } from '../../entities/enemies/Zombie/view/ImportedZombieAsset';
+import type { ZombieVisualMode } from '../../entities/enemies/view/ZombieVisualMode';
+import { ZombieSpawnModels } from '../../entities/enemies/Zombie/view/ZombieSpawnModels';
+import type { Enemy, EnemyKind, EnemyTarget, MechanismsIn } from '../../entities/enemies/Enemy';
 import { CleanupButton } from '../../entities/cleanup/CleanupButton';
 import { RoomLayout } from '../../levels/layout/RoomLayout';
 import { RoomPassages } from '../../levels/layout/RoomPassages';
 import { WorldDamageTargets } from '../../systems/destruction/WorldDamageTargets';
 import { TurretDeployment } from './TurretDeployment';
-import type { ZombieObstacleBreaker } from '../../entities/enemies/variants/voxelZombie/services/ZombieWallAttack';
+import type { ZombieActor, ZombieWorld, ZombieObstacleBreaker } from '../../entities/enemies/ZombieActor';
+import { EnemyShots } from '../../systems/projectiles/EnemyShots';
+import { FlyZombie } from '../../entities/enemies/FlyZombie/FlyZombie';
+import { flyZombieConfig } from '../../entities/enemies/FlyZombie/config';
+import { FlyZombieSpawnModels, type FlyZombieAsset } from '../../entities/enemies/FlyZombie/view/FlyZombieVisual';
 import type { FrameMetrics } from '../../systems/diagnostics/FrameMetrics';
 import type { RoomVisibility } from '../../systems/rooms/RoomVisibility';
 
 export interface ZombieAppearance {
   asset?: ImportedZombieAsset;
+  flyAsset?: FlyZombieAsset;
   mode: ZombieVisualMode;
   destructionEnabled: boolean;
 }
 
 export class ZombiePopulation {
-  readonly mannequins: VoxelZombie[] = [];
+  readonly mannequins: Zombie[] = [];
   private readonly world: ZombieWorld;
   private readonly spawnRooms: readonly string[];
   private spawnCursor = 0;
@@ -34,12 +39,14 @@ export class ZombiePopulation {
   private zombieDestructionEnabled: boolean;
   private readonly animationVisibility = new ZombieAnimationVisibility();
   private readonly pathBuilds?: PathBuildQueue;
-  private readonly prepared: ZombieSpawnModels[] = [];
+  private readonly prepared: (ZombieSpawnModels | FlyZombieSpawnModels)[] = [];
+  private readonly shots: EnemyShots;
+  private readonly spacing: number;
 
   constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
     private readonly grid: NavigationGrid, private readonly debris: VoxelDebrisController,
     obstacleBreaker: ZombieObstacleBreaker, private readonly damage: WorldDamageTargets,
-    private readonly coreTarget: EnemyTarget, readonly enemies: VoxelZombie[], private readonly defenses: TurretDeployment,
+    private readonly coreTarget: EnemyTarget, readonly enemies: ZombieActor[], private readonly defenses: TurretDeployment,
     private readonly cleanupButtons: readonly CleanupButton[], private readonly reward: (position: Vector3) => void,
     private readonly appearance: ZombieAppearance, private readonly profiler?: FrameMetrics,
     mechanisms?:MechanismsIn,private readonly visibility?:RoomVisibility) {
@@ -47,6 +54,8 @@ export class ZombiePopulation {
     this.zombieDestructionEnabled = appearance.destructionEnabled;
     const { level } = layout;
     const { rooms } = level;
+    this.shots=new EnemyShots(scene);
+    this.spacing=Math.max(zombieConfig.personalSpaceRadius,flyZombieConfig.personalSpaceRadius)*2+.3;
     if (level.maxPathBuildsPerFrame !== undefined)
       this.pathBuilds = new PathBuildQueue(level.maxPathBuildsPerFrame);
     this.world = {
@@ -74,12 +83,20 @@ export class ZombiePopulation {
       if (!enemy.deathComplete) enemy.setDestructionEnabled(enabled);
   }
 
-  prepareSpawnModels(count: number): void {
+  private prepare(kind = this.layout.level.waveEnemy) {
+    if (kind === 'FlyZombie') {
+      if (!this.appearance.flyAsset) throw new Error('Missing FlyZombie asset');
+      return new FlyZombieSpawnModels(this.scene,this.debris,this.appearance.flyAsset);
+    }
+    return new ZombieSpawnModels(this.scene,zombieConfig,this.debris,this.appearance.asset);
+  }
+
+  prepareSpawnModels(count: number, kindAt?: (offset: number) => EnemyKind | undefined): void {
     if (count <= 0) return;
     let next = this.prepared.at(-1);
     if (!next || next.ready) {
       if (this.prepared.length >= count) return;
-      next = new ZombieSpawnModels(this.scene, zombieConfig, this.debris, this.appearance.asset);
+      next = this.prepare(kindAt?.(this.prepared.length));
       this.prepared.push(next);
     }
     const started = this.profiler?.stamp() ?? 0;
@@ -87,18 +104,18 @@ export class ZombiePopulation {
     if (this.profiler) this.profiler.addZombie('prepare', this.profiler.stamp() - started);
   }
 
-  spawn(): Enemy | undefined {
+  spawn(kind?: EnemyKind): Enemy | undefined {
     const started = this.profiler?.stamp() ?? 0;
     const position = this.zombieSpawnPosition();
     if (!position) return undefined;
-    const zombie = this.create(position, false, this.prepared.shift());
+    const zombie = this.create(position, false, this.prepared.shift() ?? this.prepare(kind));
     if (this.profiler) this.profiler.addZombie('spawn', this.profiler.stamp() - started);
     return zombie;
   }
 
   private boardingSpawnPosition(): Vector3 | undefined {
     const port = this.layout.boarding!;
-    const spacing = zombieConfig.personalSpaceRadius*2+.3;
+    const spacing = this.spacing;
     for (let i=0;i<9;i++) {
       const spot = (this.spawnCursor+i)%9;
       const p = port.point((spot%3-1)*1.22,port.length+1.18+Math.floor(spot/3)*spacing);
@@ -110,14 +127,17 @@ export class ZombiePopulation {
     }
   }
 
-  private create(position: Vector3, stationary: boolean, prepared?: ZombieSpawnModels): VoxelZombie {
-    const zombie = new VoxelZombie(this.scene, position, this.world, {
-      asset: this.appearance.asset, visualMode: this.zombieVisualMode, destructionEnabled: this.zombieDestructionEnabled,
-      stationary, onDefeated: stationary ? () => { } : this.reward
-    }, zombieConfig, prepared);
-    (stationary ? this.mannequins : this.enemies).push(zombie);
+  private create(position:Vector3, stationary:boolean, prepared?:ZombieSpawnModels|FlyZombieSpawnModels):ZombieActor {
+    const models=stationary ? undefined : prepared ?? this.prepare();
+    const options={visualMode:this.zombieVisualMode, destructionEnabled:this.zombieDestructionEnabled,
+      onDefeated:stationary ? ()=>{} : this.reward};
+    const zombie=models instanceof FlyZombieSpawnModels
+      ? new FlyZombie(this.scene,position,this.world,options,models,this.shots)
+      : new Zombie(this.scene,position,this.world,{...options,asset:this.appearance.asset,stationary},zombieConfig,models);
+    if(stationary && zombie instanceof Zombie)this.mannequins.push(zombie);
+    else this.enemies.push(zombie);
     this.damage.registerActor(zombie, zombie.getDamageMeshes());
-    this.visibility?.track(zombie.getDamageMeshes(),zombie.position,zombieConfig.height*zombieConfig.cell);
+    this.visibility?.track(zombie.getDamageMeshes(),zombie.position,zombie.visualHeight);
     return zombie;
   }
 
@@ -127,7 +147,7 @@ export class ZombiePopulation {
     this.spawnCursor = (this.spawnCursor + 1) % this.spawnRooms.length;
     const {x: centerX, z: centerZ} = this.layout.center(room);
     const inset = this.grid.radius + 0.5, extent = this.layout.radius(room) - inset;
-    const minDistance = (zombieConfig.personalSpaceRadius * 2 + 0.3) ** 2;
+    const minDistance = this.spacing ** 2;
     const available = (position: Vector3): boolean =>
       this.layout.contains(room, position, inset) &&
       this.grid.passable(position, position) &&
@@ -148,6 +168,7 @@ export class ZombiePopulation {
   }
   update(dt: number, player: EnemyTarget, timeSeconds: number): void {
     this.updateEnemyActors(dt, player, timeSeconds);
+    this.shots.update(dt);
     this.updateMannequins(dt);
   }
 
@@ -185,6 +206,7 @@ export class ZombiePopulation {
   }
 
   dispose(): void {
+    this.shots.dispose();
     for (const models of this.prepared) models.dispose();
     this.prepared.length = 0;
     for (const group of [this.enemies, this.mannequins]) {

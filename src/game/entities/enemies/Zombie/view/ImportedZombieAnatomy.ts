@@ -1,5 +1,5 @@
 import { Vector3 } from '@babylonjs/core';
-import type { VoxelModel } from '../../../../../systems/destruction/VoxelModel';
+import type { VoxelModel } from '../../../../systems/destruction/VoxelModel';
 import { zombieImportedVisualConfig as importedCfg } from '../config';
 import type { ImportedZombieVisual } from './ImportedZombieAsset';
 

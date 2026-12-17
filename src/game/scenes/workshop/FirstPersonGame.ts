@@ -41,7 +41,7 @@ import { VacuumPoseTuner } from '../../ui/VacuumPoseTuner';
 import { BlasterPoseTuner } from '../../ui/BlasterPoseTuner';
 import { InteractionHandPoseTuner } from '../../ui/InteractionHandPoseTuner';
 import { HammerPoseTuner } from '../../ui/HammerPoseTuner';
-import type { ZombieVisualMode } from '../../entities/enemies/variants/voxelZombie/view/ZombieVisualMode';
+import type { ZombieVisualMode } from '../../entities/enemies/view/ZombieVisualMode';
 
 const handPressActions = new Set(['cleanup', 'open', 'close', 'buy', 'launch', 'buyAmmo', 'drink']);
 
@@ -121,9 +121,9 @@ export class FirstPersonGame {
       worldHit: (contact, impact) => damage.hit(contact, impact, false),
       targetsInBlast: (contact, radius) => damage.targetsInBlast(contact, radius)
     }, () => this.audio.play('impact'), mesh => damage.isEnemyHitMesh(mesh));
-    const initialZombieMode: ZombieVisualMode = assets.zombie ? 'imported-animated' : 'procedural';
+    const initialZombieMode: ZombieVisualMode = assets.zombie || assets.flyZombie ? 'imported-animated' : 'procedural';
     this.workshop = new Workshop(scene, this.projectiles, damage, this.profile, level, () => this.lose(), sound => this.audio.play(sound),
-      { asset: assets.zombie, mode: initialZombieMode, destructionEnabled: true },
+      { asset: assets.zombie, flyAsset: assets.flyZombie, mode: initialZombieMode, destructionEnabled: true },
       assets, this.heldItemMotion.anchor, fraction=>this.player.heal(fraction),
       {camera:this.player.camera,health:()=>this.player.health/this.player.maxHealth,saveProgress},this.frameProfiler);
     this.frameProfiler?.attach(this.workshop.statistics);

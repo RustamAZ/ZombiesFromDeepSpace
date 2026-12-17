@@ -1,10 +1,10 @@
-import type { VoxelZombie } from '../../entities/enemies/variants/voxelZombie/VoxelZombie';
+import type { ZombieActor } from '../../entities/enemies/ZombieActor';
 import { SceneStatistics } from '../../systems/diagnostics/SceneStatistics';
 import { type AbstractMesh, Ray, Scene, type TransformNode, Vector3 } from '@babylonjs/core';
 import { VoxelDebrisController } from '../../systems/destruction/VoxelDebrisController';
 import { shooterDebrisConfig } from '../../systems/destruction/destructionConfig';
 import { NavigationGrid } from '../../systems/navigation/NavigationGrid';
-import { zombieConfig } from '../../entities/enemies/variants/voxelZombie/config';
+import { zombieConfig } from '../../entities/enemies/Zombie/config';
 import type { EnemyTarget } from '../../entities/enemies/Enemy';
 import { halfRoom } from '../../levels/layout/workshopLayout';
 import type { ProjectileSystem } from '../../systems/projectiles/ProjectileSystem';
@@ -126,7 +126,7 @@ export class Workshop {
     const halfBase = reactorBaseWidth / 2;
     if (reactor) grid.add({ min: corePosition.add(new Vector3(-halfBase,0,-halfBase)),
       max: corePosition.add(new Vector3(halfBase,2.5,halfBase)) });
-    const activeEnemies: VoxelZombie[] = [];
+    const activeEnemies: ZombieActor[] = [];
     this.throws=new ThrowSystem(scene,mesh=>damage.isEnemyHitMesh(mesh));
     this.rooms=new RoomManager(this.layout,assets.roomModels,placement,{
       heldItemAnchor, heal, throws:this.throws, inventory:new Map(),
@@ -155,7 +155,7 @@ export class Workshop {
       hidden.clear();
       this.map.doorOcclusion.update(eye);
       for (const enemy of activeEnemies) {
-        if (enemy.deathComplete || !this.map.doorOcclusion.hides(enemy.position, eye.y, zombieConfig.height*zombieConfig.cell + zombieConfig.cell)) continue;
+        if (enemy.deathComplete || !this.map.doorOcclusion.hides(enemy.position, eye.y, enemy.visualHeight + zombieConfig.cell)) continue;
         for (const mesh of enemy.getDamageMeshes()) hidden.add(mesh);
       }
       return hidden;
@@ -176,7 +176,7 @@ export class Workshop {
         if (shop) this.visibility.track(shop.meshes[0].getChildMeshes(),reactor.center,reactor.radius);
       }
     }
-    this.waves = new EnemyWaveController(level.waves, () => this.zombies.spawn(), {
+    this.waves = new EnemyWaveController(level.waves, kind => this.zombies.spawn(kind), {
       ready: () => this.scenario.requirements.complete,
       completed: wave => { this.buffs.completeWave(); this.rooms.completeWave(); this.scenario.onWaveCompleted(wave); },
       started: wave => this.scenario.onWaveStarted(wave)
@@ -249,7 +249,7 @@ export class Workshop {
     this.visibility?.update();
     this.core.visual.update(timeSeconds,this.visibility);
     this.zombies.update(dt, player, timeSeconds);
-    this.zombies.prepareSpawnModels(this.waves.modelsToPrepare);
+    this.zombies.prepareSpawnModels(this.waves.modelsToPrepare, this.waves.enemyKindAt);
     this.boarding?.update(dt);
     this.waves.update(dt);
     if (this.boarding) {

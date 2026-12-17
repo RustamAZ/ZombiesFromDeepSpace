@@ -2,23 +2,20 @@ import { type Scene, Vector3 } from '@babylonjs/core';
 import { PhysicsRaycastResult } from '@babylonjs/core/Physics/physicsRaycastResult';
 import { PhysicsEngine } from '@babylonjs/core/Physics/v2/physicsEngine';
 import { PhysicsMotionType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
-import type { Enemy } from '../../../Enemy';
-import { zombieAnimationConfig as cfg, zombieConfig } from '../config';
-import type { RoomVisibility } from '../../../../../systems/rooms/RoomVisibility';
+import type { ZombieActor } from '../ZombieActor';
+import { zombieAnimationConfig as cfg } from '../targetingConfig';
+import type { RoomVisibility } from '../../../systems/rooms/RoomVisibility';
 
-const height=zombieConfig.height*zombieConfig.cell;
-const width=zombieConfig.width*zombieConfig.cell;
-const radius=Math.hypot(height,width); // Includes the sideways extension of a falling body.
 type Sight={inView:boolean; blockedChecks:number; next:number};
 
 export class ZombieAnimationVisibility {
-  private readonly states=new WeakMap<Enemy,Sight>();
+  private readonly states=new WeakMap<ZombieActor,Sight>();
   private readonly end=Vector3.Zero();
   private readonly hit=new PhysicsRaycastResult();
   private cursor=0;
   private available=false;
 
-  update(scene:Scene,enemies:readonly Enemy[],now:number,rooms?:RoomVisibility):void {
+  update(scene:Scene,enemies:readonly ZombieActor[],now:number,rooms?:RoomVisibility):void {
     const camera=scene.activeCamera;
     this.available=!!camera;
     if(!camera || !enemies.length)return;
@@ -26,7 +23,7 @@ export class ZombieAnimationVisibility {
     const origin=camera.globalPosition;
     const extent=(scale:number)=>Math.tan(Math.min(Math.PI/2-0.01,Math.atan(1/Math.abs(scale))+cfg.viewMarginRadians));
     const tx=extent(projection[0]), ty=extent(projection[5]);
-    const mx=radius*Math.hypot(1,tx), my=radius*Math.hypot(1,ty);
+    const fx=Math.hypot(1,tx),fy=Math.hypot(1,ty);
     const physics=scene.getPhysicsEngine();
     const start=this.cursor%enemies.length;
     let probes=0;
@@ -35,6 +32,8 @@ export class ZombieAnimationVisibility {
       if(enemy.deathComplete)continue;
       let state=this.states.get(enemy);
       if(!state)this.states.set(enemy,state={inView:false,blockedChecks:0,next:0});
+      const height=enemy.visualHeight, width=enemy.config.personalSpaceRadius*2;
+      const radius=Math.hypot(height,width), mx=radius*fx, my=radius*fy;
       const p=enemy.position, dx=p.x-origin.x, dy=p.y+height*0.5-origin.y, dz=p.z-origin.z;
       const z=dx*view[2]+dy*view[6]+dz*view[10];
       const inside=z>=-radius && (!rooms || rooms.intersects(p.z,radius)) &&
@@ -63,7 +62,7 @@ export class ZombieAnimationVisibility {
     }
   }
 
-  shouldAnimate(enemy:Enemy):boolean {
+  shouldAnimate(enemy:ZombieActor):boolean {
     const state=this.states.get(enemy);
     return !this.available || !state || (state.inView && state.blockedChecks<2);
   }

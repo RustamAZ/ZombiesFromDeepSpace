@@ -3,8 +3,8 @@ import {
   AbstractMesh, type AnimationGroup, AssetContainer, LoadAssetContainerAsync, Mesh, type Node, Scene, Skeleton, TransformNode, Vector3
 } from '@babylonjs/core';
 import { type VoxelZombieConfig, zombieImportedVisualConfig } from '../config';
-import { parseVox, type ParsedVoxModel } from '../../../../../systems/destruction/VoxAsset';
-import { ImportedZombieDamageVisual, type ZombieCell } from './ImportedZombieDamageVisual';
+import { parseVox, type ParsedVoxModel } from '../../../../systems/destruction/VoxAsset';
+import { ImportedZombieDamageVisual, type ZombieCell } from '../../view/ImportedZombieDamageVisual';
 
 export type ImportedZombieAnimationState='idle'|'run'|'attack'|'death';
 

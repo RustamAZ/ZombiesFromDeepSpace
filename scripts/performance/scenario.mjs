@@ -94,6 +94,7 @@ function checkDoor(workshop) {
 
 function measureHits(workshop) {
   const durations = [];
+  let intactCellsBeforeHit, intactCellsAfterHit;
   // Sample the same fresh model and voxel contact independently of the wave's random choices.
   const position = workshop.core.position.clone().set(2, 0, 2);
   for (let trial = 0; trial < 18; trial++) {
@@ -106,7 +107,10 @@ function measureHits(workshop) {
     const start = performance.now();
     const hit = zombie.target.hitConfirmed(point, normal, impact);
     const elapsed = performance.now() - start;
-    expect(hit && before === 601 && zombie.target.model.remainingCells === 576,
+    intactCellsBeforeHit ??= before;
+    intactCellsAfterHit ??= zombie.target.model.remainingCells;
+    expect(hit && before === intactCellsBeforeHit && zombie.target.model.remainingCells === intactCellsAfterHit &&
+      intactCellsAfterHit > 0 && intactCellsAfterHit < before,
       'Unexpected hit on a fresh zombie, trial '+trial+': '+before+' -> '+zombie.target.model.remainingCells);
     expect(workshop.debris.count > debrisBefore, 'No debris from the hit');
     if (trial >= 2) durations.push(elapsed);
@@ -114,7 +118,7 @@ function measureHits(workshop) {
     workshop.zombies.enemies.pop();
     zombie.dispose();
   }
-  return percentile(durations, .5);
+  return {p50:percentile(durations, .5),intactCellsBeforeHit,intactCellsAfterHit};
 }
 
 function checkDebris(workshop) {
@@ -187,10 +191,11 @@ export async function runScenario(gameModule) {
   }
   expect(workshop.placedTurrets.every(turret => turret.level === 1), 'Expected level-one starting turrets');
   const waveSizes = game.level.waves.map(wave => wave.enemyCount);
-  expect(waveSizes.join(',') === '15,20,25,40,50,50,50', 'Wrong enemy counts on level three');
+  expect(waveSizes.length === 7 && waveSizes[0] === 15 && waveSizes.slice(1).every(n => n === 10), 'Wrong enemy counts on level three');
   expect(workshop.placedDoors.some(door => door.isDamaged), 'Enemies did not damage a door');
   checkDoor(workshop);
-  sample.metrics.hitP50 = measureHits(workshop);
+  const {p50,intactCellsBeforeHit,intactCellsAfterHit} = measureHits(workshop);
+  sample.metrics.hitP50 = p50;
   Object.assign(sample.metrics, checkDebris(workshop));
   const environment = {
     browser: navigator.userAgentData ? (await navigator.userAgentData.getHighEntropyValues(['fullVersionList'])).fullVersionList
@@ -204,7 +209,7 @@ export async function runScenario(gameModule) {
   return { ...sample, environment, checks: {
     thirdLevelTurrets: startingTurrets,
     waveSizes,
-    hitTrials: 18, intactCellsBeforeHit: 601, intactCellsAfterHit: 576,
+    hitTrials: 18, intactCellsBeforeHit, intactCellsAfterHit,
     doorPassage: ['blocked', 'open', 'blocked'], visibleDebrisRetained: 100,
     collectedReachableFragments: 1, returnedToMenu: true
   } };

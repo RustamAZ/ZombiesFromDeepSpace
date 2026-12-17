@@ -15,7 +15,7 @@ const rooms = {
   core: {cell:[0,0], accent:'mint', halfSize:reactorRadius, centerOffset:[0,halfRoom - reactorRadius], reactorCeiling:sockets.wallHeight}
 } as const satisfies Record<string,Room>;
 
-const enemiesPerWave = [15, 20, 25, 40, 50, 50, 50] as const;
+const firstWavePattern = ['Zombie', 'Zombie', 'FlyZombie'] as const;
 const canteen = {id:'canteen-1', module:canteenConfig};
 const storage = {id:'storage-1', module:storageConfig};
 const greenhouse = {id:'greenhouse-1', module:greenhouseConfig};
@@ -27,6 +27,7 @@ export const thirdLevel:LevelDefinition = {
   trashAirlock: {roomId: 'core', side: 'reactor-bay'}, startingCoins: 100,
   maxPathBuildsPerFrame: 2, finishAfterLastWave: true,
   id:'thirdLevel',
+  waveEnemy:'FlyZombie',
   ...connectRooms(rooms.core,[canteen, storage, greenhouse, cryo, arcade]),
   waveBoarding:true,
   sideWindowRoomIds:['core'],
@@ -34,21 +35,26 @@ export const thirdLevel:LevelDefinition = {
       id: `core:pad-${index + 1}`, level: 1, fullyLoaded: true,
       position: [rooms.core.centerOffset[0] + x, y, rooms.core.centerOffset[1] + z] as const
     })),
-  waves: enemiesPerWave.map((enemyCount, index) => ({
-    enemyCount,
-    spawnBatchSize: 1,
-    maxSpawnsPerFrame: 1,
-    spawnIntervalSeconds: 0.6,
-    maxAlive: Math.min(16, enemyCount),
-    preparationSeconds: index === 0 ? 30 : 0,
-    intermissionSeconds: 20
-  }))
+  waves: Array.from({length:7}, (_, index) => {
+    const enemyCount = index === 0 ? firstWavePattern.length * 5 : 10;
+    return {
+      enemyCount,
+      enemyPattern: index === 0 ? firstWavePattern : undefined,
+      spawnBatchSize: 1,
+      maxSpawnsPerFrame: 1,
+      spawnIntervalSeconds: 0.6,
+      maxAlive: enemyCount,
+      preparationSeconds: index === 0 ? 30 : 0,
+      intermissionSeconds: 20
+    };
+  })
 };
 
 export const stressTest:LevelDefinition = {
   ...thirdLevel,
   ...connectRooms(rooms.core,[canteen, storage, arcade, greenhouse, cryo]),
   id:'stressTest',
+  waveEnemy:'Zombie',
   prebuildDefenses:true,
   finishAfterLastWave:false,
   waves:[{

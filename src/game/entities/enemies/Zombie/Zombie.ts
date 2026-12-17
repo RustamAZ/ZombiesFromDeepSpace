@@ -1,58 +1,32 @@
-import { ZombieCollisionBody } from './services/ZombieCollisionBody';
-import { ZombieWallAttack, type ZombieObstacleBreaker } from './services/ZombieWallAttack';
+import { ZombieCollisionBody } from '../services/ZombieCollisionBody';
 import { ZombieSight } from './services/ZombieSight';
 import { collapseImportedBody, poseImportedVoxels } from './view/ImportedZombieAnatomy';
 import { ZombieFace } from './view/ZombieFace';
-import { ZombieChill } from './view/ZombieChill';
-import { type AbstractMesh, Ray, Scene, Vector3 } from '@babylonjs/core';
-import { Enemy, type EnemyTarget, type MechanismsIn } from '../../Enemy';
-import { EnemyController } from '../../services/EnemyController';
-import type { VoxelModel } from '../../../../systems/destruction/VoxelModel';
-import type { VoxelDebrisController } from '../../../../systems/destruction/VoxelDebrisController';
+import { ZombieChill } from '../view/ZombieChill';
+import { type AbstractMesh, Scene, Vector3 } from '@babylonjs/core';
+import type { EnemyTarget } from '../Enemy';
+import { ZombieActor, type ZombieOptions, type ZombieWorld } from '../ZombieActor';
+import { ZombieWallAttack } from './services/ZombieWallAttack';
+import type { VoxelModel } from '../../../systems/destruction/VoxelModel';
 import { ZombieSpawnModels } from './view/ZombieSpawnModels';
-import type { NavigationGrid } from '../../../../systems/navigation/NavigationGrid';
-import type { PathBuildQueue } from '../../../../systems/navigation/PathBuildQueue';
-import type { CrowdIndex } from '../../../../systems/navigation/CrowdIndex';
-import { VoxelDamageTarget } from '../../../../systems/destruction/VoxelDamageTarget';
+import { VoxelDamageTarget } from '../../../systems/destruction/VoxelDamageTarget';
 import { zombieConfig, type VoxelZombieConfig, zombieImportedVisualConfig as importedCfg } from './config';
-import { ZombieTargetPriority } from './services/ZombieTargetPriority';
-import type { NavigationRoom, RoomPassages } from '../../../../levels/layout/RoomPassages';
+import type { NavigationRoom } from '../../../levels/layout/RoomPassages';
 import { type ImportedZombieAsset, type ImportedZombieVisual, type ImportedZombieAnimationState } from './view/ImportedZombieAsset';
-import type { ZombieVisualMode } from './view/ZombieVisualMode';
-import type { FrameMetrics } from '../../../../systems/diagnostics/FrameMetrics';
+import type { ZombieVisualMode } from '../view/ZombieVisualMode';
 import { ZombieShellHitSelector } from './services/ZombieShellHitSelector';
 
-export interface ZombieWorld {
-  grid: NavigationGrid;
-  debris: VoxelDebrisController;
-  obstacleBreaker: ZombieObstacleBreaker;
-  crowd: CrowdIndex;
-  core: EnemyTarget;
-  passages:RoomPassages;
-  mechanisms?:MechanismsIn;
-  turretsIn(room: string): ReadonlySet<EnemyTarget>;
-  pathBuilds?: PathBuildQueue;
-  profiler?: FrameMetrics;
-}
-
-interface ZombieSpawnOptions {
+interface ZombieSpawnOptions extends ZombieOptions {
   asset?: ImportedZombieAsset;
-  visualMode: ZombieVisualMode;
-  destructionEnabled: boolean;
   stationary: boolean;
-  onDefeated(position: Vector3): void;
 }
 
-export class VoxelZombie extends Enemy {
+export class Zombie extends ZombieActor {
+  get visualHeight() { return this.config.height*this.config.cell; }
   readonly target: VoxelDamageTarget;
-  private readonly ai: EnemyController;
-  private readonly priority: ZombieTargetPriority;
   private readonly face: ZombieFace;
-  private readonly body: ZombieCollisionBody;
+  protected readonly body: ZombieCollisionBody;
   private readonly wallAttack: ZombieWallAttack;
-  private health: number;
-  private deathTime = -1;
-  private deathCollapsed = false;
   private readonly headPivot: Vector3;
   private readonly sight: ZombieSight;
   private appliedHeadYaw = 0; // The voxel mesh is created in its neutral pose.
@@ -64,8 +38,6 @@ export class VoxelZombie extends Enemy {
   private deathLean = 0;
   private readonly ownMeshes: ReadonlySet<AbstractMesh>;
   private readonly damageMeshes: readonly AbstractMesh[];
-  private chill:0|1|2|3=0;
-  private speedMultiplier=1;
   private readonly proceduralModel: VoxelModel;
   private readonly importedModel?: VoxelModel;
   private readonly importedHitSelector?: ZombieShellHitSelector;
@@ -75,28 +47,20 @@ export class VoxelZombie extends Enemy {
   private importedDisposed = false;
   private disposed = false;
   private importedDamaged = false;
-  get state() { return this.ai.state; }
-  get deathComplete(): boolean { return this.deathCollapsed; }
-  get position(): Readonly<Vector3> { return this.ai.position; }
-  get aimPoint(): Vector3 { return this.aimPointToRef(Vector3.Zero()); }
   aimPointToRef(out: Vector3): Vector3 {
     const feet = this.ai.position;
     return out.set(feet.x, feet.y + this.config.height * this.config.cell * 0.5, feet.z);
   }
   ownsMesh(mesh: AbstractMesh): boolean { return this.ownMeshes.has(mesh) && !mesh.isDisposed(); }
-  /** Stable strike surface even after the visible voxel shell has holes. */
-  getMeleeContact(ray: Ray) { return this.body.getMeleeContact(ray); }
-  constructor(scene: Scene, spawn: Vector3, private readonly world: ZombieWorld,
+  constructor(scene: Scene, spawn: Vector3, world: ZombieWorld,
     private readonly options: ZombieSpawnOptions, readonly config: VoxelZombieConfig = zombieConfig,
     prepared?: ZombieSpawnModels) {
-    super();
-    const { grid, debris, obstacleBreaker, crowd, core, pathBuilds } = world;
+    super(spawn,world,config);
+    const { grid, debris, obstacleBreaker, crowd } = world;
     const { asset: importedAsset, visualMode, destructionEnabled, stationary } = options;
-    this.health = config.maxHealth;
     this.headPivot = new Vector3(-config.cell / 2, config.cell * config.headStartRow, -config.cell / 2);
     this.visualMode = visualMode;
     this.destructionEnabled = destructionEnabled;
-    this.priority = new ZombieTargetPriority(world.passages,world.turretsIn,core,undefined,world.mechanisms);
     const { procedural: model, importedModel, visual } =
       (prepared ?? new ZombieSpawnModels(scene, config, debris, importedAsset)).finish();
     this.proceduralModel = model;
@@ -138,8 +102,6 @@ export class VoxelZombie extends Enemy {
     const width = importedAsset ? importedAsset.voxels.size.x * importedCell : this.config.width * this.config.cell;
     const depth = importedAsset ? importedAsset.voxels.size.y * importedCell : this.config.depth * this.config.cell;
     this.body = new ZombieCollisionBody(scene, spawn, width, depth, config);
-    this.ai = new EnemyController(spawn.clone(), grid, config, crowd, pathBuilds,
-      this.world.profiler ? elapsed => this.world.profiler!.addZombie('pathBuild', elapsed) : undefined);
     this.setVisualMode(visualMode);
     if (!stationary) crowd.sync(this.ai.position);
     this.syncPose();
@@ -160,13 +122,7 @@ export class VoxelZombie extends Enemy {
 
   getDamageMeshes(): readonly AbstractMesh[] { return this.damageMeshes; }
 
-  setChill(stage:0|1|2|3,speedMultiplier:number) {
-    if (this.chill===stage && this.speedMultiplier===speedMultiplier) return;
-    this.chill=stage;
-    this.speedMultiplier=speedMultiplier;
-    this.imported?.setMotionSpeed(speedMultiplier);
-    ZombieChill.setStage(this.damageMeshes,stage);
-  }
+  protected override motionSpeedChanged(speed: number) { this.imported?.setMotionSpeed(speed); }
 
   dispose(): void {
     if (this.disposed) return;
@@ -276,16 +232,6 @@ export class VoxelZombie extends Enemy {
     this.syncPose(animate);
     if (this.world.profiler) this.world.profiler.addZombie('bodyPose', this.world.profiler.stamp() - started);
     if (this.world.profiler) this.world.profiler.add('zombieVisual', this.world.profiler.stamp() - started);
-  }
-
-  takeDamage(amount: number): void {
-    if (this.state === 'dead') return;
-    this.health = this.chill===3 && amount>0 ? 0 : Math.max(0, this.health - amount);
-    if (this.health > 0) return;
-    this.ai.state = 'dead';
-    this.body.dispose();
-    this.world.crowd.remove(this.ai.position);
-    this.deathTime = this.config.deathFallSeconds;
   }
 
   private updateDeath(dt: number, animate: boolean): void {

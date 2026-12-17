@@ -1,16 +1,22 @@
 import { type Mesh, MeshBuilder, Quaternion, Ray, Scene, Vector3 } from '@babylonjs/core';
 import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
 import { PhysicsMotionType, PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
-import { nonVoxelDebrisCollideMask } from '../../../../../systems/destruction/physicsCollisionGroups';
-import type { VoxelZombieConfig } from '../config';
+import { nonVoxelDebrisCollideMask } from '../../../systems/destruction/physicsCollisionGroups';
 
 export class ZombieCollisionBody {
+  enableProjectileHits(): void {
+    // The animation owns the pose. Havok can lag a simulation tick on a slow frame.
+    this.collisionAggregate.body.disableSync=true;
+    this.collisionBody.isPickable=true;
+  }
+
+  get mesh(): Mesh { return this.collisionBody; }
   private readonly collisionBody: Mesh;
   private readonly collisionAggregate: PhysicsAggregate;
   private readonly collisionHalfWidth: number;
   private readonly collisionHalfDepth: number;
 
-  constructor(scene: Scene, spawn: Vector3, width: number, depth: number, private readonly config: VoxelZombieConfig) {
+  constructor(scene: Scene, spawn: Vector3, width: number, depth: number, private readonly config: {height:number; cell:number; collisionPadding:number}) {
     this.collisionHalfWidth = (width + this.config.collisionPadding) / 2;
     this.collisionHalfDepth = (depth + this.config.collisionPadding) / 2;
     this.collisionBody = MeshBuilder.CreateBox('zombie-body-blocker', {
@@ -81,8 +87,10 @@ export class ZombieCollisionBody {
       this.collisionBody.position.z !== z || this.collisionBody.rotation.y !== colliderYaw) {
       this.collisionBody.position.set(x, y, z);
       this.collisionBody.rotation.y = colliderYaw;
-      this.collisionAggregate.body.setTargetTransform(this.collisionBody.position,
-        Quaternion.FromEulerAngles(0, colliderYaw, 0));
+      const rotation=Quaternion.FromEulerAngles(0, colliderYaw, 0);
+      this.collisionBody.rotationQuaternion?.copyFrom(rotation);
+      if(this.collisionBody.isPickable)this.collisionBody.computeWorldMatrix(true);
+      this.collisionAggregate.body.setTargetTransform(this.collisionBody.position,rotation);
     }
 
   }

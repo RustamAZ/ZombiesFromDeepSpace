@@ -1,7 +1,7 @@
 import { Color3, type Scene, Vector3 } from '@babylonjs/core';
-import type { VoxelDebrisController } from '../../../../../systems/destruction/VoxelDebrisController';
-import { VoxelModel } from '../../../../../systems/destruction/VoxelModel';
-import type { VoxVoxel } from '../../../../../systems/destruction/VoxAsset';
+import type { VoxelDebrisController } from '../../../../systems/destruction/VoxelDebrisController';
+import { VoxelModel } from '../../../../systems/destruction/VoxelModel';
+import type { VoxVoxel } from '../../../../systems/destruction/VoxAsset';
 import { zombieImportedVisualConfig, type VoxelZombieConfig } from '../config';
 import type { ImportedZombieAsset, ImportedZombieVisual } from './ImportedZombieAsset';
 
