@@ -135,6 +135,17 @@ def build_decks():
     for x in (-3.26, 0, 3.26):
         p.panel(transverse, x-.57, x+.57, -.31, -.10, LANDING-.14, LANDING-.09, black, .065)
         p.panel(transverse, x-.42, x+.42, -.25, -.155, LANDING-.15, LANDING-.135, amber, .035)
+    # Continue both ramp rails across the gallery lip, clear of the two feeder heads.
+    lip = LANDING-.06
+    end = LANDING-.16
+    for x in (-2.34, -.78, .78, 2.34):
+        p.panel(xy, x-.10, x+.10, lip-.09, lip+.16, -.11, .11, teal, .025)
+        p.panel(xy, x-.047, x+.047, lip-.047, lip+.047, .08, height(end)+.68, rail, .018)
+    for level, r, mat in ((.68, .062, cream), (.37, .028, steel)):
+        z = height(end)+level
+        p.panel(xy, -LANE_EDGE-r, LANE_EDGE+r, lip-r, lip+r, z-r, z+r, mat)
+        for x in (-LANE_EDGE, LANE_EDGE):
+            p.panel(xy, x-r, x+r, end, lip-r, z-r, z+r, mat)
     # Recessed amber strips outline the lower equipment bay.
     for s in (-1, 1):
         x = s*3.91

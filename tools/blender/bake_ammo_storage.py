@@ -343,6 +343,18 @@ def architecture():
     for x0,x1,y0,y1,z in [(-9.18,9.18,-9.7,-4.6,-2),(-4.42,4.42,-4.6,2.8,-2),
                           (-9.18,9.18,2.8,8,0)]:
         quad(p,(x0,y0,z),(x1,y0,z),(x1,y1,z),(x0,y1,z),'deck')
+    # Match the ramp end heights and the non-pickable gallery lip in StorageGeometry.
+    lip=2.74
+    rise=-.16*2/7.4
+    for x in (-2.34,-.78,.78,2.34):
+        p.box((x-.10,lip-.09,-.11),(x+.10,lip+.16,.11),{0:'245461',3:'498081'})
+        p.box((x-.047,lip-.047,.08),(x+.047,lip+.047,rise+.68),{0:'494C62',-2:'797484'})
+    for level,r,shade in [(.68,.062,'C59980'),(.37,.028,'767582')]:
+        z=rise+level
+        paint={0:shade,3:'EFBD9F' if level>.5 else '90909D',-3:'3D3745'}
+        p.box((-4.42-r,lip-r,z-r),(4.42+r,lip+r,z+r),paint)
+        for x in (-4.42,4.42):
+            p.box((x-r,2.64,z-r),(x+r,lip-r,z+r),paint)
     p.swap(deck)
     bpy.data.objects.remove(markings,do_unlink=True)
     for s,ob in ((-1,port),(1,starboard)):
