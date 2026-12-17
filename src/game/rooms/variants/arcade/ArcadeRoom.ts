@@ -42,6 +42,8 @@ export class ArcadeRoom implements RoomModule,RoomControl {
     const slot=this.prizes.target(ray);
     if(slot)return {e:'station',ePosition:slot.point,eLabel:slot.kind?'Заменить игрушку':'Поставить игрушку',r:'drop'};
     if(this.ctx.carry.item)return;
+    const prize=this.prizes.pickupTarget(ray);
+    if(prize)return {e:'takePrize',ePosition:prize,eLabel:'Взять игрушку'};
     const near=(p:Vector3)=>Vector3.DistanceSquared(p,ray.origin)<=cfg.reachMeters**2;
     if(Vector3.DistanceSquared(this.seat,ray.origin)<=cfg.seat.reachMeters**2 &&
       this.ctx.aiming.at(ray,this.seat,cfg.seat.interactionRadiusMeters,this.geometry.base)){
@@ -58,7 +60,9 @@ export class ArcadeRoom implements RoomModule,RoomControl {
     return {e:'station',ePosition:this.booth,buyCost:cfg.claw.price,eLabel:'Хваталка'};
   }
   interact(action:InteractionActions){
-    if(this.mode || action.e!=='station' || !action.ePosition)return false;
+    if(this.mode || !action.ePosition)return false;
+    if(action.e==='takePrize')return this.prizes.pickUp(action.ePosition);
+    if(action.e!=='station')return false;
     if(this.prizes.carrying)return this.prizes.install(action.ePosition);
     if(this.ctx.carry.item)return false;
     if(action.ePosition===this.seatPrompt)this.enter('pilot');

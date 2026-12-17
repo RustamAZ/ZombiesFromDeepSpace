@@ -4,6 +4,21 @@ import { icon } from './components/gameIcons';
 
 const icons={primary:'blaster',maintenance:'hammer',cleanup:'vacuum',throwable:'pumpkin',consumable:'burger'} as const;
 
+export function bindInventorySlot(button:HTMLButtonElement,select:()=>void){
+  // A second finger on the HUD may never generate a click while a stick is held.
+  let handledTouch=false;
+  button.onpointerdown=event=>{
+    handledTouch=event.pointerType==='touch' && event.button===0 && !button.disabled;
+    if(!handledTouch)return;
+    event.preventDefault();
+    select();
+  };
+  button.onclick=event=>{
+    // Keep mouse and keyboard activation without replaying a tap on release.
+    if(!button.disabled && (!handledTouch || event.detail===0))select();
+  };
+}
+
 export class EquipmentHud {
   private readonly root=document.createElement('div');
   private readonly slots=new Map<EquipmentSlotId,HTMLButtonElement>();
@@ -25,7 +40,7 @@ export class EquipmentHud {
         info.hidden=true;
         button.append(info);
       }
-      button.onclick=()=>select(id);
+      bindInventorySlot(button,()=>select(id));
       this.root.append(button);
       this.slots.set(id,button);
     }

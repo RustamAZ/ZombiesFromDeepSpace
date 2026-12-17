@@ -8,6 +8,7 @@ import { effectBar,shipAssistant } from '../ui/components/PlayerNotices';
 import { previewActions } from './UiTestActions';
 import { bindHudStyle,hudLayout,translateHud } from '../ui/components/HudLayout';
 import { thumbstick } from '../ui/mobile/Thumbstick';
+import { bindInventorySlot } from '../ui/EquipmentHud';
 
 const items=[
   {id:'blaster'},
@@ -97,7 +98,7 @@ export class UiTestScene {
       slots.forEach((slot,i)=>slot.setAttribute('aria-pressed',String(i===index)));
     };
     select(0);
-    slots.forEach((slot,i)=>slot.onclick=()=>select(i));
+    slots.forEach((slot,i)=>bindInventorySlot(slot,()=>select(i)));
 
     const {settings,exit}=gameDialogs(root.classList.contains('touch'),75,80,true);
     settings.querySelector<HTMLButtonElement>('[data-continue]')!.onclick=()=>settings.close();

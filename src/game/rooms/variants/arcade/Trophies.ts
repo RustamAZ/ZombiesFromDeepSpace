@@ -1,5 +1,6 @@
 import {Vector3,type Mesh,type TransformNode,type Ray} from '@babylonjs/core';
 import type { CarryItem } from '../../../entities/carry/CarrySlot';
+import type { DebrisHandle } from '../../../systems/destruction/VoxelDebrisController';
 import type { RoomMount } from '../../RoomModule';
 import type { ArcadeVisual } from './ArcadeVisual';
 import {arcadeConfig,plush,type Plush} from './config';
@@ -21,6 +22,7 @@ export class Trophies {
   readonly slots;
   private pending:Plush|null;
   private held?:HandPrize;
+  private readonly dropped=new Map<Vector3,{prize:HandPrize;debris:DebrisHandle}>();
   private tray?:Mesh;
   constructor(private ctx:RoomMount,private view:ArcadeVisual){
     const saved=ctx.profile.trophies;
@@ -53,6 +55,30 @@ export class Trophies {
     return true;
   }
   collect(){return !!this.pending && this.waiting && this.award(this.pending);}
+  pickupTarget(ray:Ray){
+    if(this.ctx.carry.item)return;
+    let best:Vector3|undefined;
+    let nearest=arcadeConfig.reachMeters**2;
+    for(const [point,{debris}] of this.dropped){
+      if(debris.vacuum)continue;
+      const distance=Vector3.DistanceSquared(ray.origin,point);
+      if(distance<=nearest && this.ctx.aiming.at(ray,point,arcadeConfig.claw.pickupRadiusMeters)){
+        nearest=distance;
+        best=point;
+      }
+    }
+    return best;
+  }
+  pickUp(point:Vector3){
+    const drop=this.dropped.get(point);
+    if(!drop || drop.debris.vacuum || !this.ctx.carry.take(drop.prize))return false;
+    this.held=drop.prize;
+    this.ctx.debris.evictOwner(drop.prize);
+    this.held.mesh.metadata=null;
+    this.pending=this.held.kind;
+    this.save();
+    return true;
+  }
   target(ray:Ray){
     if(!this.held)return;
     return this.slots.find(s=>Vector3.DistanceSquared(ray.origin,s.point)<arcadeConfig.reachMeters**2 &&
@@ -74,7 +100,7 @@ export class Trophies {
   }
   drop(position:Vector3){
     if(!this.held)return false;
-    const mesh=this.held.mesh;
+    const prize=this.held,mesh=prize.mesh;
     this.ctx.carry.release();
     this.held=undefined;
     this.pending=null;
@@ -84,12 +110,17 @@ export class Trophies {
     mesh.position.copyFrom(position);
     mesh.rotation.set(0,Math.random()*Math.PI*2,0);
     mesh.metadata={voxelDebris:true};
-    this.ctx.debris.register(()=>mesh.dispose(),()=>{},()=>{},()=>mesh.isVisible,false,
-      ()=>mesh.position,(p,s)=>{mesh.position.copyFrom(p);mesh.scaling.setAll(.48*s);},this);
+    const point=mesh.position;
+    const debris=this.ctx.debris.register(()=>{
+      this.dropped.delete(point);
+      if(this.held!==prize)mesh.dispose();
+    },()=>{},()=>{},()=>mesh.isVisible,false,
+      ()=>mesh.position,(p,s)=>{mesh.position.copyFrom(p);mesh.scaling.setAll(.48*s);},prize);
+    this.dropped.set(point,{prize,debris});
     return true;
   }
   dispose(){
-    this.ctx.debris.evictOwner(this);
+    for(const {prize} of this.dropped.values())this.ctx.debris.evictOwner(prize);
     if(this.held){this.ctx.carry.release();this.held.mesh.dispose();}
     this.tray?.dispose();
     for(const slot of this.slots)slot.mesh?.dispose();

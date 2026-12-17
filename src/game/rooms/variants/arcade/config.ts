@@ -10,7 +10,7 @@ export const arcadeConfig={
   },
   claw:{
     price:1,slotCount:12,scale:.842,travelMetersPerSecond:1.05,
-    grabRadiusMeters:.198,toyMarkerRadiusMeters:.142,
+    grabRadiusMeters:.198,toyMarkerRadiusMeters:.142,pickupRadiusMeters:.38,
     floor:1.292,left:-1.38,right:1.39,front:.46,back:-.39,
     caseWidthMeters:3.69,glassHalfWidthMeters:1.67,
     approachSeconds:.5,eyeHeightMeters:2.54,eyeDistanceMeters:3.65,pitchRadians:.079,fovRadians:1.15,

@@ -28,6 +28,8 @@ type DebrisEntry = {
     section:boolean;
   };
 
+export type DebrisHandle = Readonly<Pick<DebrisEntry, 'vacuum'>>;
+
 export type DebrisStats = {
   total:number;
   physical:number;
@@ -52,8 +54,8 @@ export class VoxelDebrisController {
   register(evict: () => void, deactivatePhysics: (settled?:boolean) => void,
     updateFallback: (dt: number) => void, isVisible: () => boolean, physical = true,
     position?:()=>Vector3, move?:(point:Vector3, scale:number)=>void, owner?:object,
-    isBatched?:()=>boolean, options?:{section:boolean; isSettled?:()=>boolean}): void {
-    const entry = {evict,deactivatePhysics,updateFallback,isVisible,physical,position,move,owner,isBatched,
+    isBatched?:()=>boolean, options?:{section:boolean; isSettled?:()=>boolean}): DebrisHandle {
+    const entry:DebrisEntry = {evict,deactivatePhysics,updateFallback,isVisible,physical,position,move,owner,isBatched,
       section:options?.section ?? false, isSettled:options?.isSettled};
     if (entry.section) ++this.sections;
     this.queue.push(entry);
@@ -61,6 +63,7 @@ export class VoxelDebrisController {
     if (physical) this.physicalEntries.add(entry);
     if (this.physicalEntries.size > this.physicalCapacity)
       this.releasePhysics(this.physicalEntries.values().next().value!);
+    return entry;
   }
 
   hasOwner(owner:object):boolean { return this.ownerCounts.has(owner); }
@@ -126,6 +129,7 @@ export class VoxelDebrisController {
   }
 
   get count():number { return this.queue.length; }
+  get physicalCount():number { return this.physicalEntries.size; }
   get freePhysicsSlots():number { return Math.max(0,this.physicalCapacity-this.physicalEntries.size); }
 
   // Read only for the debug HUD. Sample sparingly: frustum checks cost more than the counters.

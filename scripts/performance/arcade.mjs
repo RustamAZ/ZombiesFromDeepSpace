@@ -207,11 +207,22 @@ export async function runScenario(gameModule) {
   const count=w.debris.count;
   check(room.prizes.award(kind) && w.interactions.tryAlternate(at(-6,0),game.getAimRay()) && w.debris.count===count+1,'Discard');
   const suction=aim(at(-6,-2),at(-6,0));
+  const pickup=()=>w.interactions.getInteractions(at(-6,-2),suction);
+  check(pickup().e==='takePrize' && !profile().pending,'Floor prize prompt');
+  check(!room.prizes.pickupTarget(aim(at(-6,-5),at(-6,0))),'Remote pickup');
+  check(room.prizes.award(other) && !room.prizes.pickupTarget(suction),'Occupied hand');
+  check(w.interactions.tryAlternate(at(-6,3),game.getAimRay()),'Drop another prize');
+  check(w.interactions.tryInteract(at(-6,-2),suction) && w.carry.item?.kind===kind &&
+    profile().pending===kind && w.debris.count===count+1,'Recover only the targeted prize');
+  check(!w.carry.item.mesh.isDisposed() && !w.carry.item.mesh.metadata?.voxelDebris,'Held prize still debris');
+  check(w.interactions.tryAlternate(at(-6,0),game.getAimRay()),'Drop recovered prize');
+  check(use(at(-6,1),at(-6,3)) && w.carry.item?.kind===other && place(),'Display recovered prize');
   const vacuum={};
   let collected=false;
   check(w.debris.pullNearestBatch(suction.origin,suction.direction,suction.origin,3,.1,10,vacuum,1,()=>false,()=>collected=true,()=>{})===1,'Vacuum');
+  check(pickup().e!=='takePrize','Prize already being vacuumed');
   w.debris.update(1);
-  check(collected && count===w.debris.count,'Collected prize');
+  check(collected && count===w.debris.count && pickup().e!=='takePrize','Collected prize');
   const restored=new game.profile.constructor(JSON.parse(localStorage.getItem('kubotseh-profile-v1')));
   check(restored.trophies.slots[5]===other && !restored.trophies.pending,'Reload');
   const cabinet=new room.prizes.constructor({...room.ctx,profile:restored},room.view);

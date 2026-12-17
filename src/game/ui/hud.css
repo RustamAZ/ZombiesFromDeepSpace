@@ -80,14 +80,14 @@
 }
 .ut-inventory {
   position:absolute; bottom:calc(var(--pad) + 6px); left:50%; transform:translateX(-50%);
-  gap:var(--item-gap);
+  gap:var(--item-gap); pointer-events:auto; touch-action:none;
 }
 .ut-inventory button {
   position:relative; border:3px solid #7e9aaa; font:inherit; color:white; cursor:pointer;
   width:var(--item-size); aspect-ratio:1; padding:0; border-radius:21%;
   background:linear-gradient(150deg,#335675,#16283e 75%);
   box-shadow:0 0 0 3px #081c2e,inset 0 3px 4px #0e23356b,0 5px #0c1a2e;
-  transition:transform .13s ease-out; touch-action:manipulation;
+  transition:transform .13s ease-out; touch-action:none;
 }
 .ut-inventory .game-icon { position:absolute; inset:10%; width:80%; height:80% }
 .ut-inventory button[aria-pressed=true] {

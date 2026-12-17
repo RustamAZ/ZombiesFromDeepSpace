@@ -28,7 +28,7 @@ export const texts={
   defendMe:'Защищай меня',
   objective:'Отбивай волны зомби. Не дай им уничтожить ядро. Между волнами ремонтируй двери и пополняй патроны турелей.',
   interactE:{station:'Использовать',cleanup:'Убрать мусор',open:'Открыть',close:'Закрыть',buy:'Купить комплект',take:'Взять',
-    unload:'Выгрузить бак',launch:'Выбросить мусор',buyAmmo:'Купить ящик',takeAmmo:'Взять ящик',
+    unload:'Выгрузить бак',launch:'Выбросить мусор',buyAmmo:'Купить ящик',takeAmmo:'Взять ящик',takePrize:'Взять игрушку',
     takeWall:'Взять баррикаду',buyWall:'Баррикада',drink:'Газировка',ingredient:'Взять ингредиент',harvest:'Сорвать тыкву',replant:'Починить и посадить'},
   interactQ:{ammo:'Пополнить патроны',install:'Установить',installWall:'Поставить'},
   interactR:{drop:'Положить комплект',upgrade:'Улучшить'},
