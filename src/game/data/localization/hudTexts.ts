@@ -3,7 +3,7 @@ import type { Language } from '../settings/LanguageSettings';
 const ru={
   hudStyle:'Стиль HUD',classicHud:'A · Классика',shipHud:'B · Бортовой',
   leaveRun:'Текущий забег завершится.',training:'Полигон',battle:'Атака',prep:'Подготовка',win:'Победа!',cold:'Холод',vacant:'Свободно',lost:'Уничтожена',
-  install:'Поставить',drop:'Положить',use:'Действие',unload:'Выгрузить',launch:'Сброс',collect:'Убрать',add:'Взять',
+  install:'Поставить',drop:'Положить',navigate:'Карта',use:'Действие',unload:'Выгрузить',launch:'Сброс',collect:'Убрать',add:'Взять',
   player:'Игрок',core:'Ядро',coins:'Монеты',experience:'Опыт',wave:'Волна',attackIn:'До атаки',
   remaining:'Осталось врагов',
   moveStick:'Движение',fireStick:'Стрельба',
@@ -37,7 +37,7 @@ const ru={
 
 const en:typeof ru={
   leaveRun:'The current run will end.',training:'Practice',battle:'Attack',prep:'Prepare',win:'Victory!',cold:'Cold',vacant:'Vacant',lost:'Destroyed',
-  install:'Place',drop:'Drop',use:'Use',unload:'Unload',launch:'Eject',collect:'Clean',add:'Take',
+  install:'Place',drop:'Drop',navigate:'Map',use:'Use',unload:'Unload',launch:'Eject',collect:'Clean',add:'Take',
   player:'Player',core:'Core',coins:'Coins',experience:'Experience',wave:'Wave',attackIn:'Attack in',
   remaining:'Enemies remaining',
   moveStick:'Move',fireStick:'Fire',

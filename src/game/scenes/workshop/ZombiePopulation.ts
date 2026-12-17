@@ -21,6 +21,9 @@ import { WorldDamageTargets } from '../../systems/destruction/WorldDamageTargets
 import { TurretDeployment } from './TurretDeployment';
 import type { ZombieActor, ZombieWorld, ZombieObstacleBreaker } from '../../entities/enemies/ZombieActor';
 import { EnemyShots } from '../../systems/projectiles/EnemyShots';
+import { eliteVariant } from '../../entities/enemies/config';
+import { maxEnemiesBeforeBreach, maxEnemiesInBoardingPassage } from '../../systems/waves/config';
+import type { SlidingDoor } from '../../entities/doors/SlidingDoor';
 import { FlyZombie } from '../../entities/enemies/FlyZombie/FlyZombie';
 import { flyZombieConfig } from '../../entities/enemies/FlyZombie/config';
 import { FlyZombieSpawnModels, type FlyZombieAsset } from '../../entities/enemies/FlyZombie/view/FlyZombieVisual';
@@ -89,22 +92,32 @@ export class ZombiePopulation {
       if (!enemy.deathComplete) enemy.setDestructionEnabled(enabled);
   }
 
-  private prepare(kind = this.layout.level.waveEnemy) {
-    if (kind === 'FlyZombie') {
-      if (!this.appearance.flyAsset) throw new Error('Missing FlyZombie asset');
-      return new FlyZombieSpawnModels(this.scene,this.debris,this.appearance.flyAsset);
-    }
-    if(kind==='ChefZombie')return new ZombieSpawnModels(this.scene,chefConfig,this.debris,this.appearance.chefAsset,kind);
-    if(kind==='TankZombie')return new ZombieSpawnModels(this.scene,tankConfig,this.debris,this.appearance.tankAsset,kind);
-    return new ZombieSpawnModels(this.scene,zombieConfig,this.debris,this.appearance.asset);
+  private variant<T extends {maxHealth:number;damage:number;wallBreakDamage:number;cell:number} & import('../../entities/enemies/Enemy').EnemyConfig>(cfg:T,elite:boolean) {
+    const rank=this.layout.level.campaign?.rank;
+    const base=rank ? {...cfg,maxHealth:Math.round(cfg.maxHealth*rank.hp),
+      damage:Math.round(cfg.damage*rank.damage),wallBreakDamage:Math.round(cfg.wallBreakDamage*rank.damage)} : cfg;
+    return elite ? eliteVariant(base) : base;
   }
 
-  prepareSpawnModels(count: number, kindAt?: (offset: number) => EnemyKind | undefined): void {
+  private prepare(kind = this.layout.level.waveEnemy, elite=false) {
+    if (kind === 'FlyZombie') {
+      if (!this.appearance.flyAsset) throw new Error('Missing FlyZombie asset');
+      return new FlyZombieSpawnModels(this.scene,this.debris,this.appearance.flyAsset,
+        this.variant(flyZombieConfig,elite));
+    }
+    const [config,asset] = kind==='ChefZombie' ? [chefConfig,this.appearance.chefAsset]
+      : kind==='TankZombie' ? [tankConfig,this.appearance.tankAsset]
+      : [zombieConfig,this.appearance.asset];
+    return new ZombieSpawnModels(this.scene,this.variant(config,elite),this.debris,asset,kind);
+  }
+
+  prepareSpawnModels(count: number, kindAt?: (offset: number) => EnemyKind | undefined,
+    eliteAt?: (offset:number)=>boolean): void {
     if (count <= 0) return;
     let next = this.prepared.at(-1);
     if (!next || next.ready) {
       if (this.prepared.length >= count) return;
-      next = this.prepare(kindAt?.(this.prepared.length));
+      next = this.prepare(kindAt?.(this.prepared.length),eliteAt?.(this.prepared.length));
       this.prepared.push(next);
     }
     const started = this.profiler?.stamp() ?? 0;
@@ -112,11 +125,22 @@ export class ZombiePopulation {
     if (this.profiler) this.profiler.addZombie('prepare', this.profiler.stamp() - started);
   }
 
-  spawn(kind?: EnemyKind): Enemy | undefined {
+  spawn(kind?: EnemyKind, elite=false, door?:SlidingDoor): Enemy | undefined {
     const started = this.profiler?.stamp() ?? 0;
+    const port=this.layout.boarding;
+    if(port && door) {
+      // Keep space for the front ranks to move through a breach, even during endless landings.
+      const limit=door.passage.passable ? maxEnemiesInBoardingPassage : maxEnemiesBeforeBreach;
+      const threshold=door.passage.passable ? 0 : port.along(door.position);
+      let waiting=0;
+      for(const enemy of this.enemies) {
+        if(enemy.state==='dead' || port.along(enemy.position)<threshold) continue;
+        if(++waiting>=limit) return undefined;
+      }
+    }
     const position = this.zombieSpawnPosition();
     if (!position) return undefined;
-    const zombie = this.create(position, false, this.prepared.shift() ?? this.prepare(kind));
+    const zombie = this.create(position, false, this.prepared.shift() ?? this.prepare(kind,elite));
     if (this.profiler) this.profiler.addZombie('spawn', this.profiler.stamp() - started);
     return zombie;
   }
@@ -145,7 +169,7 @@ export class ZombiePopulation {
       const walker={...options,asset:models ? models.asset : this.appearance.asset,stationary};
       if(models?.kind==='ChefZombie')zombie=new ChefZombie(this.scene,position,this.world,walker,models,this.shots);
       else if(models?.kind==='TankZombie')zombie=new TankZombie(this.scene,position,this.world,walker,models);
-      else zombie=new Zombie(this.scene,position,this.world,walker,zombieConfig,models);
+      else zombie=new Zombie(this.scene,position,this.world,walker,models?.config ?? zombieConfig,models);
     }
     if(stationary && zombie instanceof Zombie)this.mannequins.push(zombie);
     else this.enemies.push(zombie);

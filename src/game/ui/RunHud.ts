@@ -58,7 +58,8 @@ export class RunHud {
   private fpsElapsedMs=0;
   private t=hudTexts.ru;
 
-  constructor(){
+  constructor(private readonly level:Pick<import('../levels/LevelDefinition').LevelDefinition,'id'|'campaign'>,
+    private readonly cleanup:import('../systems/cleanup/WaveCleanup').WaveCleanup){
     this.root.classList.add('run-hud');
     this.fps.className='ut-fps';
     this.fps.type='button';
@@ -88,29 +89,49 @@ export class RunHud {
     setText(this.fps,Math.round(value)+' FPS');
   }
 
-  update(player:PlayerCharacter,core:Core,profile:PlayerProfile,run:RunProfile,
+  update(player:PlayerCharacter,core:Core,profile:PlayerProfile,wallet:RunProfile,
     waves:EnemyWaveController,scenario:LevelScenario,ammoNotice=''){
     this.player.set(Math.ceil(player.health),player.maxHealth);
     this.core.set(Math.ceil(core.health),core.maxHealth);
-    setText(this.coins,String(run.coins));
+    setText(this.coins,String(wallet.coins));
     setText(this.xp,String(profile.experience));
     const s=waves.status,t=this.t,range=waves.totalWaves===0;
+    const run=this.level.campaign;
+    const safe=run?.safe;
+    const ru=t===hudTexts.ru;
     const counting=!range && (s.phase==='preparation'||s.phase==='intermission');
     const seconds=Math.ceil(s.secondsRemaining);
     const part=(n:number)=>String(n).padStart(2,'0');
-    if(this.enemies.hidden!==range){
-      this.wave.parentElement!.hidden=range;
-      this.enemies.hidden=range;
+    if(this.enemies.hidden!==(range||!!safe)){
+      this.wave.parentElement!.hidden=range||!!safe;
+      this.enemies.hidden=range||!!safe;
     }
     setText(this.wave,waves.endlessLimit?'∞':s.wave+(waves.totalWaves?' / '+waves.totalWaves:''));
     setText(this.remaining,String(waves.enemiesRemaining));
-    setText(this.phase,range?t.training:counting?t.attackIn:s.phase==='complete'?t.win:s.phase==='objectives'?t.prep:t.battle);
+    setText(this.phase,safe?(ru?'На орбите · ':'Orbit · ')+run.travel.current.name:range?t.training:counting?t.attackIn:s.phase==='complete'?t.win:s.phase==='objectives'?t.prep:t.battle);
     setText(this.timer,counting?part(Math.floor(seconds/60))+':'+part(seconds%60):'');
 
     const translate=(label:string)=>t===hudTexts.en?english[label] ?? label:label;
     const messages=scenario.requirements.items.filter(task=>!task.complete).map(task=>translate(task.label));
     if(!messages.length)messages.push(range?t.rangeHint:translate(scenario.objective));
     if(ammoNotice && !range && !scenario.requirements.items.length)messages.unshift(ammoNotice);
+    if(safe){
+      messages.splice(0,messages.length,ru?'Выбери планету на компьютере за ядром.':'Pick a planet at the computer behind the core.');
+    }else if(run && s.phase==='preparation'){
+      const name=run.travel.current.name;
+      messages.unshift(ru?'Ух, быстро долетели! На орбите '+name+'. Готовь оборону!':'That was fast! Orbiting '+name+'. Get ready!');
+    }else if((run || this.level.id==='tutorial') && s.phase==='objectives' && !this.cleanup.ready){
+      const cleanup=this.cleanup;
+      const hint=cleanup.canConfirm && !scenario.canConfirmLaunch ?
+        (ru?'Убрано. Заверши ремонт и перезарядку до сброса.':'Clean. Finish repairs and reloading before ejecting.') : cleanup.canConfirm ?
+        (ru?'Закрой шлюз и нажми «Сброс» для старта.':'Close the airlock and press Eject to start.') :
+        (ru?'Собери мусор пылесосом · ':'Vacuum debris · ')+cleanup.percent+' / '+cleanup.threshold+'%';
+      const index=messages.indexOf(translate(levelTexts.clean));
+      if(index>=0)messages[index]=hint;
+      else messages.unshift(hint);
+      if(this.level.id==='tutorial')messages.push(ru?'Мусорный шлюз справа от ядра. Выгрузи бак внутрь.':'Empty your vacuum into the airlock right of the core.');
+    }
+    if(run?.sessionOnly)messages.push(ru?'Сохранение доступно только до закрытия вкладки.':'This run is saved only until the tab closes.');
     if(messages.length!==this.messages.length || messages.some((value,i)=>value!==this.messages[i])){
       this.messages=messages;
       this.messageIndex=-1;

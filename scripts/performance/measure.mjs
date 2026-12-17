@@ -34,7 +34,7 @@ if (!gameChunk) throw new Error('Cannot locate FirstPersonGame in the production
 const destruction = process.argv[3] === 'destruction';
 const frameDrops = process.argv[3] === 'frame-drops';
 const mobileFire = process.argv[3] === 'mobile-autofire';
-const roomTest = ['storage','greenhouse','cryo','canteen','arcade','stress','visibility','box-drop','reactor-clearance'].includes(process.argv[3]);
+const roomTest = ['campaign','storage','greenhouse','cryo','canteen','arcade','stress','visibility','box-drop','reactor-clearance'].includes(process.argv[3]);
 const scenarioName = roomTest || frameDrops || destruction || mobileFire ? process.argv[3] : 'scenario';
 const scenario = readFileSync(new URL(`./${scenarioName}.mjs`, import.meta.url), 'utf8');
 const seed = 427;
@@ -54,7 +54,7 @@ function pageFor(token) {
     try { await send({sample:await runScenario('/assets/${gameChunk}')}); }
     catch (e) { await send({error:e.stack || String(e)}); }
   </script>`;
-  return html.replace('<head>', '<head>'+init).replace('</body>', runner+'</body>');
+  return html.replace('<head>', '<head>'+init).replace('</body>', ['first','second','third'].map(id=>'<button hidden id="start-'+id+'-level"></button>').join('')+runner+'</body>');
 }
 
 const server = await preview({

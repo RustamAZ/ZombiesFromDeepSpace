@@ -1,3 +1,5 @@
+import { CampaignSession } from './CampaignSession';
+import { GalaxyMap } from '../../ui/navigation/GalaxyMap';
 import { PoseTuningController } from '../../ui/debug/PoseTuningController';
 import { WorkshopAssets } from './WorkshopAssets';
 import { WorldDamageTargets } from '../../systems/destruction/WorldDamageTargets';
@@ -92,6 +94,8 @@ export class FirstPersonGame {
   private readonly equipmentHud: EquipmentHud;
   private readonly turretStatusHud: TurretStatusHud;
   private readonly worldLabels: WorldLabelsOverlay;
+  private readonly campaign?:CampaignSession;
+  private readonly galaxyMap?:GalaxyMap;
   private readonly settings: SettingsScreen;
   private repairPending=false;
   private readonly input: InputController;
@@ -128,7 +132,7 @@ export class FirstPersonGame {
         mode: initialZombieMode, destructionEnabled: true },
       assets, this.heldItemMotion.anchor, fraction=>this.player.heal(fraction),
       {camera:this.player.camera,health:()=>this.player.health/this.player.maxHealth,saveProgress},this.frameProfiler);
-    this.hud = new RunHud();
+    this.hud = new RunHud(level,this.workshop.cleanup);
     this.frameProfiler?.attach(this.workshop.statistics,scene,this.hud.root,this.hud.fps);
     this.worldLabels = new WorldLabelsOverlay(scene, this.workshop);
     this.input = new InputController(canvas,this.hud.root);
@@ -170,6 +174,19 @@ export class FirstPersonGame {
         document.querySelector<HTMLElement>('#status')!.textContent=texts.pointerLockError;
       });
     },onMenu);
+    if(this.workshop.navigation) {
+      const resume=()=>{void this.play(this.pausedFromTouch).catch(()=>this.settings.open());};
+      if(level.campaign){
+        this.campaign=new CampaignSession(level.campaign,this.workshop,this.player,saveProgress,()=>{
+          this.pausedFromTouch=this.touchPlaying;
+          this.touchPlaying=false;
+          if(document.pointerLockElement===this.canvas)document.exitPointerLock();
+          this.syncInput();
+        },resume,()=>this.onResult(true));
+        window.addEventListener('pagehide',()=>this.campaign?.save(),{signal:this.events.signal});
+      }
+      this.galaxyMap=new GalaxyMap(this.workshop.navigation.travel,resume,this.campaign);
+    }
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('turretDebug'))
       this.turretVisibilityHud = new TurretVisibilityHud(this.workshop.defenses);
     if (experimentEnabled)
@@ -177,7 +194,7 @@ export class FirstPersonGame {
     if (import.meta.env.DEV) {
       const tuning = this.tuning = new PoseTuningController({
         playing: () => this.playing,
-        canOpen: () => !this.defeat && !this.settings.isOpen,
+        canOpen: () => !this.defeat && !this.settings.isOpen && !(this.galaxyMap?.isOpen || this.campaign?.isOpen),
         pause: () => {
           if (document.pointerLockElement === canvas) document.exitPointerLock();
           this.syncInput();
@@ -216,7 +233,7 @@ export class FirstPersonGame {
     document.addEventListener('pointerlockchange', () => {
       const wasPlaying = document.body.classList.contains('playing');
       this.syncInput();
-      if (wasPlaying && !this.playing && !this.defeat && !this.tuning?.isOpen && document.hasFocus())
+      if (wasPlaying && !this.playing && !this.defeat && !this.tuning?.isOpen && !(this.galaxyMap?.isOpen || this.campaign?.isOpen) && document.hasFocus())
         this.settings.open();
     }, opts);
     window.addEventListener('blur', () => {
@@ -235,11 +252,11 @@ export class FirstPersonGame {
   }
 
   private get playing(): boolean {
-    return !this.defeat && (this.touchPlaying || document.pointerLockElement === this.canvas);
+    return !this.defeat && !(this.galaxyMap?.isOpen || this.campaign?.isOpen) && (this.touchPlaying || document.pointerLockElement === this.canvas);
   }
 
   async play(touch: boolean): Promise<void> {
-    if (this.defeat) return;
+    if (this.defeat || (this.galaxyMap?.isOpen || this.campaign?.isOpen)) return;
     this.audio.unlock();
     this.pausedFromTouch = touch;
     this.touchPlaying = touch;
@@ -263,7 +280,7 @@ export class FirstPersonGame {
   }
 
   private openSettings(exit=false): void {
-    if (this.defeat || this.settings.isOpen) return;
+    if (this.defeat || this.settings.isOpen || (this.galaxyMap?.isOpen || this.campaign?.isOpen)) return;
     this.tuning?.hide();
     this.pausedFromTouch = this.touchPlaying;
     this.touchPlaying = false;
@@ -273,7 +290,10 @@ export class FirstPersonGame {
   }
 
   start(): void {
+    this.campaign?.start();
     this.engine.runRenderLoop(() => {
+      // The modal owns the screen. Keep the last 3D frame until play resumes.
+      if ((this.galaxyMap?.isOpen || this.campaign?.isOpen)) return;
       const profiler = this.frameProfiler;
       profiler?.beginFrame();
       const elapsedMs = this.engine.getDeltaTime();
@@ -319,6 +339,15 @@ export class FirstPersonGame {
         } else if (interact) {
           const aim = this.getAimRay();
           const action = this.workshop.interactions.getInteractions(this.player.feet, aim, this.player.equipment.selectedSlot.item);
+          if(action.e==='navigate' && this.galaxyMap) {
+            this.pausedFromTouch=this.touchPlaying;
+            this.touchPlaying=false;
+            this.galaxyMap.open();
+            if(document.pointerLockElement===this.canvas) document.exitPointerLock();
+            this.syncInput();
+            profiler?.endFrame();
+            return;
+          }
           const interacted=this.workshop.interactions.tryInteract(this.player.feet, aim, this.player.equipment.selectedSlot.item);
           if (interacted && action.e==='ingredient') this.player.selectEquipment('consumable',this.input.primaryAction);
           if (interacted && action.e && handPressActions.has(action.e) && this.handView) {
@@ -366,6 +395,7 @@ export class FirstPersonGame {
         this.hud.update(this.player,this.workshop.core,this.profile,this.workshop.runProfile,this.workshop.waves,
           this.workshop.scenario,this.turretStatusHud.ammoNotice);
         if (this.player.isDead) this.lose();
+        else this.campaign?.update();
         if (profiler) profiler.add('ui', profiler.stamp() - started);
       } else {
         this.player.stopMovement();
@@ -403,6 +433,7 @@ export class FirstPersonGame {
   }
 
   dispose(): void {
+    this.campaign?.dispose();
     this.events.abort();
     this.input.dispose();
     this.engine.stopRenderLoop();
@@ -411,6 +442,7 @@ export class FirstPersonGame {
     this.frameProfiler?.dispose();
     this.zombieExperimentHud?.dispose();
     this.tuning?.dispose();
+    this.galaxyMap?.dispose();
     this.worldLabels.dispose(); this.settings.dispose(); this.defeat?.dispose();
     this.player.equipment.dispose();
     this.handView?.dispose();
@@ -426,6 +458,7 @@ export class FirstPersonGame {
     if (this.defeat) return;
     this.settings.close();
     this.tuning?.hide();
+    this.level.campaign?.end();
     this.audio.play('lose');
     const completed = this.workshop.scenario.defeatCompletesLevel;
     if (completed) {

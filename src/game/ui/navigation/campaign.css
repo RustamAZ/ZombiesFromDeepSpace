@@ -1,0 +1,25 @@
+.run-panel {
+  font-size:min(2.2vw,3.8dvh);
+  color:#fff5df;
+  width:32em;
+  padding:1.55em;
+  background:linear-gradient(145deg,#244557,#102235);
+  border:.19em solid #ffe6c6;
+  box-shadow:inset 0 .4em #ef903f;
+  border-radius:.9em;
+  text-align:center;
+}
+.run-panel::backdrop {background:#061322e8}
+.run-panel h2 {margin:0;color:#6bffff;text-transform:uppercase;font-size:1.42em}
+.run-panel p {font-size:.87em;line-height:1.4;color:#cae9ec}
+.run-panel button {cursor:pointer;background:#102537;color:inherit;border:.13em solid #5997a4;padding:.75em;font:inherit;font-weight:800;border-radius:.42em}
+.run-panel button:disabled {opacity:.48;cursor:default}
+.run-panel button[aria-pressed=true] {border-color:#ffbd36;background:#62402e}
+.run-panel button:enabled:hover {border-color:#6bffff}
+.run-panel footer,.run-payment {display:flex;justify-content:center;align-items:center;gap:.8em;margin-top:1em}
+.run-panel button.go {background:#ffbf43;color:#122837;border-color:#ffe39c;min-width:9em}
+.run-modules {display:grid;grid-template-columns:repeat(3,1fr);gap:.5em}
+.run-modules button {display:grid;justify-items:center;gap:.4em;font-size:.88em}
+.run-panel svg {width:1.9em;height:1.9em}
+.run-payment {font-size:1.25em;font-weight:900;color:#ffca43}
+.run-panel strong {color:#58ffff}

@@ -30,4 +30,8 @@ export class CoinPickups {
       this.coins[i].dispose(); this.coins.splice(i, 1);
     }
   }
+  snapshot(){return this.coins.map(c=>c.mesh.position.asArray() as [number,number,number]);}
+  restoreState(data:number[][]){
+    for(const point of data)this.coins.push(new CoinPickup(this.scene,Vector3.FromArray(point)));
+  }
 }

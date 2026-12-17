@@ -17,6 +17,8 @@ class LanguageSettings {
     } catch { /* Use Russian when storage is unavailable. */ }
   }
 
+  get language(): Language { return this.current; }
+
   set(language: Language): void {
     if (language === this.current) return;
     this.current = language;

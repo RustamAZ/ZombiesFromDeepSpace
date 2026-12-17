@@ -1,3 +1,4 @@
+import type { RoomState } from '../../../data/profile/RunCheckpoint';
 import { Vector3, type Ray } from '@babylonjs/core';
 import type { RoomModule, RoomMount } from '../../RoomModule';
 import type { InteractionActions } from '../../../systems/interaction/InteractionActions';
@@ -20,6 +21,11 @@ export class AmmoStorageRoom implements RoomModule {
   private readonly clearGeometry;
   private readonly button;
   private readonly table;
+  snapshot(){return {health:this.conveyor.health.current,...this.bench.snapshot()};}
+  restoreState(s:RoomState){
+    if(s.health!==undefined)this.conveyor.takeDamage(this.conveyor.health.maximum-s.health);
+    this.bench.restoreState(s);
+  }
   constructor(private readonly ctx:RoomMount) {
     const origin=ctx.center.add(new Vector3(0,0,cfg.modelOffsetZ));
     this.visual=new AmmoStorageVisual(ctx.scene,ctx.asset,origin);

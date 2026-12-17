@@ -1,3 +1,8 @@
+import { RunRepository } from '../data/profile/RunCheckpoint';
+import { Campaign } from '../systems/run/Campaign';
+import { campaignLevel } from '../levels/campaign/config';
+import { CampaignDialogs } from '../ui/navigation/CampaignDialogs';
+import { languageSettings } from '../data/settings/LanguageSettings';
 import { LevelSession } from '../levels/LevelSession';
 import { levels } from '../levels/LevelRegistry';
 import type { LevelId } from '../levels/LevelDefinition';
@@ -23,15 +28,12 @@ export class SceneController {
   private readonly audio = new GameAudio();
   private state: 'menu' | 'loading' | 'workshop' | TestScene = 'menu';
   private preview?: { dispose(): void };
-  private readonly uiTestButton = document.querySelector<HTMLButtonElement>('#start-ui-test')!;
-  private readonly audioTestButton = document.querySelector<HTMLButtonElement>('#start-audio-test')!;
+  private readonly runs=new RunRepository();
+  private readonly dialogs=new CampaignDialogs();
   private game?: LevelSession;
   private readonly store = new ProfileStore();
   private readonly levelButtons = new Map<LevelId, HTMLButtonElement>([
     ['tutorial', document.querySelector<HTMLButtonElement>('#start-tutorial')!],
-    ['firstLevel', document.querySelector<HTMLButtonElement>('#start-first-level')!],
-    ['secondLevel', document.querySelector<HTMLButtonElement>('#start-second-level')!],
-    ['thirdLevel', document.querySelector<HTMLButtonElement>('#start-third-level')!],
     ['stressTest', document.querySelector<HTMLButtonElement>('#start-stress-test')!]
   ]);
 
@@ -42,8 +44,11 @@ export class SceneController {
     this.canvas.setAttribute('aria-label',texts.canvasLabel);
     document.querySelector<HTMLButtonElement>('#play-button')!.textContent=texts.continue;
     this.showMenu();
-    this.bindButton(this.uiTestButton, () => this.openPreview('ui-test'));
-    this.bindButton(this.audioTestButton, () => this.openPreview('audio-test'));
+    // The performance harness injects its own hidden fixture buttons.
+    for(const id of ['firstLevel','secondLevel','thirdLevel'] as const){
+      const button=document.querySelector<HTMLButtonElement>('#start-'+id.replace('Level','-level'));
+      if(button)this.levelButtons.set(id,button);
+    }
     const preview=location.hash.slice(1);
     if (preview==='ui-test' || preview==='audio-test') void this.openPreview(preview);
     this.bindButton(this.startButton, touch => this.start(touch));
@@ -89,12 +94,13 @@ export class SceneController {
     this.menu.hidden = false;
     this.workshop.hidden = true;
     this.startButton.disabled = false;
-    this.uiTestButton.disabled = false;
-    this.audioTestButton.disabled = false;
-    this.startButton.textContent = texts.start;
+    const ru=languageSettings.language==='ru';
+    let resume=false;
+    try{resume=!!this.runs.load();}catch { /* Report load errors when the player starts. */ }
+    this.startButton.textContent=resume?(ru?'Продолжить забег':'Continue run'):(ru?'Начать игру':'Start game');
     for (const [id, button] of this.levelButtons) {
       button.disabled = levels[id].requiresTutorial && !this.store.player.tutorialCompleted;
-      button.textContent = id === 'firstLevel' && button.disabled ? levelTexts.locked : levelTexts[id];
+      button.textContent = !ru && id==='tutorial' ? 'Tutorial' : !ru && id==='stressTest' ? 'Stress test' : levelTexts[id];
     }
     this.menuStatus.textContent = this.status.textContent = '';
   }
@@ -102,8 +108,6 @@ export class SceneController {
   private async openPreview(name: TestScene): Promise<void> {
     if (this.state !== 'menu') return;
     this.state = 'loading';
-    const button=name==='ui-test'?this.uiTestButton:this.audioTestButton;
-    button.disabled = true;
     try {
       const Preview = name==='ui-test' ? (await import('./UiTestScene')).UiTestScene
         : (await import('./AudioTestScene')).AudioTestScene;
@@ -113,7 +117,7 @@ export class SceneController {
         this.preview = undefined;
         if (location.hash === '#'+name) history.replaceState(history.state, '', location.pathname + location.search);
         this.showMenu();
-        button.focus();
+        this.startButton.focus();
       });
       this.menu.hidden = true;
       this.state = name;
@@ -124,15 +128,28 @@ export class SceneController {
     }
   }
 
-  private async start(touch: boolean, requested?:LevelId): Promise<void> {
+  private async start(touch: boolean, requested?:LevelId, campaign?:Campaign): Promise<void> {
     if (this.state !== 'menu') return;
-    const id=requested ?? (this.store.player.tutorialCompleted?'firstLevel':'tutorial');
-    if (levels[id].requiresTutorial && !this.store.player.tutorialCompleted) return;
+    if(!requested && !campaign){
+      try{
+        const saved=this.runs.load();
+        if(!saved){
+          this.dialogs.choose(this.store.player.unlockedModules,kind=>
+            void this.start(touch,undefined,new Campaign(this.store.player,this.runs,undefined,kind)));
+          return;
+        }
+        campaign=new Campaign(this.store.player,this.runs,saved);
+      }catch(error){
+        console.error(error);
+        this.menuStatus.textContent=languageSettings.language==='ru'?'Не удалось прочитать забег. Сохранение оставлено без изменений.':'Cannot read run. The save is unchanged.';
+        return;
+      }
+    }
+    const level=campaign ? campaignLevel(campaign) : levels[requested!];
+    if (level.requiresTutorial && !this.store.player.tutorialCompleted) return;
     this.audio.unlock();
     this.state = 'loading';
     this.startButton.disabled = true;
-    this.uiTestButton.disabled = true;
-    this.audioTestButton.disabled = true;
     for (const button of this.levelButtons.values()) button.disabled = true;
     this.startButton.textContent = texts.loading;
     this.workshop.hidden = false;
@@ -141,9 +158,9 @@ export class SceneController {
         ? requestMouseLock(this.canvas).catch(() => {}) : Promise.resolve();
       this.fullscreen.request();
       if (this.events.signal.aborted) return;
-      const game = await LevelSession.create(this.canvas,this.audio,levels[id],this.store.player,completed=>{
+      const game = await LevelSession.create(this.canvas,this.audio,level,this.store.player,completed=>{
         this.backToMenu();
-        void this.start(touch,completed ? levels[id].nextLevel ?? id : id);
+        void this.start(touch,campaign || (requested==='tutorial' && completed) ? undefined : requested);
       },()=>this.backToMenu(),()=>this.store.save());
       if (this.events.signal.aborted) { game.dispose(); return; }
       this.game = game;
@@ -174,6 +191,7 @@ export class SceneController {
 
   dispose(): void {
     this.events.abort();
+    this.dialogs.dispose();
     this.preview?.dispose();
     this.game?.dispose();
     this.store.save();

@@ -1,3 +1,4 @@
+import type { RoomState } from '../../../data/profile/RunCheckpoint';
 import { Vector3,type Ray } from '@babylonjs/core';
 import type { RoomModule, RoomMount } from '../../RoomModule';
 import type { InteractionActions } from '../../../systems/interaction/InteractionActions';
@@ -19,6 +20,8 @@ export class CanteenRoom implements RoomModule {
   private readonly stations;
   private combat=false;
 
+  snapshot(){return {burger:this.consumable.snapshot()};}
+  restoreState(s:RoomState){if(s.burger)this.consumable.restoreState(s.burger);}
   constructor(private readonly ctx:RoomMount) {
     this.visual=new CanteenVisual(ctx.asset,ctx.center);
     this.clearGeometry=canteenGeometry(ctx,this.visual);

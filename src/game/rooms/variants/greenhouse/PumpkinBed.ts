@@ -51,4 +51,12 @@ export class PumpkinBed implements EnemyTarget {
     this.pendingBurst=false;
     return true;
   }
+  snapshot(){return {age:this.age,hp:this.health.current};}
+  restoreState(data:{age:number;hp:number}){
+    this.age=0;
+    this.health.takeDamage(this.health.maximum-data.hp);
+    this.age=data.age;
+    this.pendingBurst=false;
+    this.fright=0;
+  }
 }

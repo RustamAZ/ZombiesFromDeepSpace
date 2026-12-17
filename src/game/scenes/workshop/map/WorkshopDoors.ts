@@ -173,4 +173,14 @@ export class WorkshopDoors {
     for (const mesh of target.model.getIntactMeshes()) mesh.checkCollisions = mesh.isPickable = false;
     target.model.setStaticCollisionEnabled(false);
   }
+  snapshot(){
+    return this.items.map(door=>door.targets.map(leaf=>leaf.model.removedIds()));
+  }
+  restoreState(doors:number[][][]){
+    doors.forEach((leaves,i)=>leaves.forEach((ids,j)=>{
+      const door=this.items[i],target=door.targets[j];
+      if(ids.length && target.model.applyDamagePlan({removedVoxelIds:ids,debrisEntries:[]}))
+        this.removeDamagedCells(door,target,ids,[]);
+    }));
+  }
 }

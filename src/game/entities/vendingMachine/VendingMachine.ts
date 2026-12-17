@@ -10,7 +10,7 @@ export abstract class VendingMachine {
     readonly effect:WaveBuff, private readonly durationSeconds:number) {}
   get available() { return !this.busy && this.buffs.available(this.effect.id); }
   buy(spend:(coins:number)=>boolean):boolean {
-    if (!this.available || !this.buffs.reserve(this.effect.id)) return false;
+    if (!this.available || !this.buffs.reserve(this.effect)) return false;
     if (!spend(this.price)) { this.buffs.cancel(this.effect.id); return false; }
     this.busy=true;
     this.elapsed=0;

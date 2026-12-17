@@ -6,8 +6,7 @@ import { parseVox, type ParsedVoxModel } from '../../../../systems/destruction/V
 import { VoxelModel } from '../../../../systems/destruction/VoxelModel';
 import type { VoxelDebrisController } from '../../../../systems/destruction/VoxelDebrisController';
 import { ImportedZombieDamageVisual, type ZombieCell } from '../../view/ImportedZombieDamageVisual';
-import { ZombieChill } from '../../view/ZombieChill';
-import { flyZombieConfig as cfg } from '../config';
+import { flyZombieConfig as cfg, type FlyZombieConfig } from '../config';
 import { bone, eyeAt, lidAt } from './anatomy';
 
 export class FlyZombieAsset {
@@ -27,10 +26,10 @@ export class FlyZombieAsset {
     return new FlyZombieAsset(container,voxels);
   }
 
-  instantiate(scene:Scene) {
+  instantiate(scene:Scene, cell:number) {
     const prefix='fly-'+(++this.id)+'-';
     const instance=this.container.instantiateModelsToScene(n=>prefix+n,false);
-    return new FlyZombieVisual(scene,instance,this.voxels);
+    return new FlyZombieVisual(scene,instance,this.voxels,cell);
   }
 
   dispose(){this.container.dispose();}
@@ -41,12 +40,12 @@ export class FlyZombieSpawnModels {
   private model?:VoxelModel;
   private visual?:FlyZombieVisual;
   constructor(private readonly scene:Scene,private readonly debris:VoxelDebrisController,
-    private readonly asset:FlyZombieAsset) {}
+    private readonly asset:FlyZombieAsset,readonly config:FlyZombieConfig=cfg) {}
   get ready(){return !!this.visual;}
   prepareNext(){
     if(!this.model){
-      this.model=VoxelModel.forSkinnedShell(this.scene,this.asset.voxels,this.debris,cfg.cell,cfg.chipSize);
-    }else if(!this.visual)this.visual=this.asset.instantiate(this.scene);
+      this.model=VoxelModel.forSkinnedShell(this.scene,this.asset.voxels,this.debris,this.config.cell,this.config.chipSize);
+    }else if(!this.visual)this.visual=this.asset.instantiate(this.scene,this.config.cell);
   }
   finish(){
     while(!this.ready)this.prepareNext();
@@ -67,14 +66,14 @@ class FlyZombieVisual {
   private readonly clips=new Map<Clip,AnimationGroup>();
   private readonly phase=Math.random()*2;
 
-  constructor(scene:Scene,private readonly instance:InstantiatedEntries,data:ParsedVoxModel){
+  constructor(scene:Scene,private readonly instance:InstantiatedEntries,data:ParsedVoxModel,cell:number){
     this.root=new TransformNode('fly-zombie',scene);
     this.root.setEnabled(false);
     const content=new TransformNode('fly-rig',scene);
     content.parent=this.root;
-    content.scaling.setAll(cfg.cell);
+    content.scaling.setAll(cell);
     // Babylon converts the right-handed GLB to the game's left-handed world by flipping X.
-    content.position.set(data.size.x*.5*cfg.cell,0,data.size.y*.5*cfg.cell);
+    content.position.set(data.size.x*.5*cell,0,data.size.y*.5*cell);
     for(const node of instance.rootNodes)node.parent=content;
     this.original=content.getChildMeshes().filter(mesh=>{
       mesh.isPickable=mesh.checkCollisions=false;
@@ -93,7 +92,6 @@ class FlyZombieVisual {
       for(const extra of this.original.splice(1))extra.dispose();
     }
     this.meshes=[...this.original,this.shell.mesh];
-    ZombieChill.prepare(this.meshes);
     for(const clip of instance.animationGroups){
       clip.stop();
       this.clips.set(clip.name.split('-').at(-1) as Clip,clip);

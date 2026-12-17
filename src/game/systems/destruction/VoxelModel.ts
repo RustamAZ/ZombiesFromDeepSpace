@@ -1042,4 +1042,9 @@ export class VoxelModel {
     this.intactMaterial = null;
   }
 
+  removedIds(){
+    const ids:number[]=[];
+    for(const piece of this.piecesById.values())if(!piece.isActive)ids.push(piece.id);
+    return ids;
+  }
 }

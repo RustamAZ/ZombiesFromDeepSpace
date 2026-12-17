@@ -1,3 +1,4 @@
+import type { RoomState } from '../../../data/profile/RunCheckpoint';
 import { Ray, Vector3 } from '@babylonjs/core';
 import type { RoomModule, RoomMount } from '../../RoomModule';
 import type { EnemyTarget } from '../../../entities/enemies/Enemy';
@@ -21,6 +22,10 @@ export class CryoStorageRoom implements RoomModule {
   private readonly button;
   private combat=false;
 
+  snapshot(){return {health:this.generator.health.current};}
+  restoreState(s:RoomState){
+    if(s.health!==undefined)this.generator.takeDamage(this.generator.health.maximum-s.health);
+  }
   constructor(private readonly ctx:RoomMount) {
     const {asset,scene,center,grid,enemies,buffs}=ctx;
     this.visual=new CryoVisual(asset,center);

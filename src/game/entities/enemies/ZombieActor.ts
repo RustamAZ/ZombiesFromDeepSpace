@@ -77,7 +77,7 @@ export abstract class ZombieActor extends Enemy {
     this.chill=stage;
     this.speedMultiplier=speedMultiplier;
     this.motionSpeedChanged(speedMultiplier);
-    ZombieChill.setStage(this.getDamageMeshes(),stage);
+    ZombieChill.setStage(this.getDamageMeshes(),stage,this.config.elite);
   }
 
   protected motionSpeedChanged(_speed:number) {}

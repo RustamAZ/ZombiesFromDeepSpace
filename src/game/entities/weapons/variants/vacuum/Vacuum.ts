@@ -63,4 +63,5 @@ export class Vacuum extends HandItem<typeof vacuumConfig> {
     this.reservedDebris=0;
   }
   private updateGauge():void { this.view.setFill(this.storedDebris/this.config.capacity); }
+  restoreFill(value:number){this.storedDebris=value;this.updateGauge();}
 }

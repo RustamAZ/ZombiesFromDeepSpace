@@ -13,5 +13,5 @@ export const levelTexts={
   tasks:'Подготовься к следующей волне', done:'Готово', pending:'Нужно выполнить',
   complete:'Обучение пройдено!',
   completeBody:'Теперь ты можешь защищать ядро от волн зомби в основной игре.',
-  playMain:'Первый уровень', menu:'В меню'
+  playMain:'Начать игру', menu:'В меню'
 } as const;

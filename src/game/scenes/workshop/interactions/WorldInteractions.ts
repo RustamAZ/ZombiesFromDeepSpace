@@ -1,3 +1,4 @@
+import type { NavigationComputer } from '../../../entities/navigationComputer/NavigationComputer';
 import { Ray, type Scene, Vector3 } from '@babylonjs/core';
 import { VoxelDebrisController } from '../../../systems/destruction/VoxelDebrisController';
 import type { Turret } from '../../../entities/turrets/Turret';
@@ -22,6 +23,7 @@ import { AmmoSupply } from '../../../entities/ammo/services/AmmoSupply';
 import type { RoomManager } from '../../../systems/rooms/RoomManager';
 
 interface InteractionRules {
+  launched():void;
   canPurchase(): boolean;
   availableCoins(): number;
   needsCleaning(id: string): boolean;
@@ -33,11 +35,12 @@ export class WorldInteractions {
     private readonly turrets: readonly Turret[], private readonly slidingDoors: readonly SlidingDoor[],
     private readonly cleanupButtons: readonly CleanupButton[], private readonly trashAirlock: TrashAirlock | undefined,
     private readonly debris: VoxelDebrisController, private readonly rules: InteractionRules,
-    private readonly onSound: (sound: GameSound) => void, private readonly rooms:RoomManager) { }
+    private readonly onSound: (sound: GameSound) => void, private readonly rooms:RoomManager,
+    private readonly navigation?:NavigationComputer) { }
 
   tryInteract(position: Vector3, aim: Ray, heldItem?: HandItem): boolean {
     const action = this.getInteractions(position, aim, heldItem);
-    if (action.notice) return false;
+    if (action.notice || action.e==='navigate') return false;
     if (action.e==='station' || action.e==='takePrize') return this.rooms.interact(action);
     if (action.e==='ingredient' || action.e==='harvest' || action.e==='replant' || action.e==='drink' || action.e==='buyWall' || action.e==='takeWall') {
       if (!this.rooms.interact(action)) return false;
@@ -50,6 +53,7 @@ export class WorldInteractions {
       heldItem.unload(); this.onSound('vacuum'); return true;
     }
     if (action.e === 'launch' && this.trashAirlock?.launch()) {
+      this.rules.launched();
       this.onSound('door'); return true;
     }
     if ((action.e === 'open' || action.e === 'close') && this.trashAirlock &&
@@ -89,6 +93,7 @@ export class WorldInteractions {
 
 
   getInteractions(position: Vector3, aim: Ray, heldItem?: HandItem): InteractionActions {
+    if(this.navigation?.inRange(aim,this.aiming)) return {e:'navigate',ePosition:this.navigation.target};
     const moduleAction=this.rooms.action(aim,this.rules.canPurchase());
     if (moduleAction) return moduleAction;
     const supply = this.ammo.interaction(position, aim);

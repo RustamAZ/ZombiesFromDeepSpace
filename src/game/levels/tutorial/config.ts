@@ -12,5 +12,6 @@ export const tutorialLevel:LevelDefinition = {
     {enemyCount:3,spawnBatchSize:3,spawnIntervalSeconds:5,maxAlive:3,preparationSeconds:10,intermissionSeconds:5},
     {enemyCount:8,spawnBatchSize:3,spawnIntervalSeconds:5,maxAlive:8,preparationSeconds:0,intermissionSeconds:5},
     {enemyCount:0,endless:true,spawnBatchSize:5,spawnIntervalSeconds:5,maxAlive:30,preparationSeconds:0,intermissionSeconds:5}
-  ]
+  ],
+  trashAirlock:{roomId:'core',side:'right',offset:3.7},
 };

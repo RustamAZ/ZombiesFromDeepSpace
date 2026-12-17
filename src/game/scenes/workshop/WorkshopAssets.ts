@@ -1,3 +1,4 @@
+import { enemyKinds } from '../../systems/contracts/ContractWaves';
 import { FlyZombieAsset } from '../../entities/enemies/FlyZombie/view/FlyZombieVisual';
 import { LoadAssetContainerAsync, type AssetContainer, type Scene } from '@babylonjs/core';
 import type { LevelDefinition } from '../../levels/LevelDefinition';
@@ -27,11 +28,12 @@ export class WorkshopAssets {
     readonly vacuum?: ModelAsset, readonly blaster?: ModelAsset, readonly hammer?: ModelAsset,
     readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset, readonly reactorRoom?: AssetContainer,
     readonly reactorCore?: AssetContainer, readonly turretShop?: AssetContainer, readonly ammoShop?: AssetContainer, readonly ammoCrate?: AssetContainer,
-    readonly trashAirlock?: AssetContainer, readonly boardingShip?: AssetContainer, readonly roomModels = new Map<string,AssetContainer>()) { }
+    readonly trashAirlock?: AssetContainer, readonly boardingShip?: AssetContainer, readonly roomModels = new Map<string,AssetContainer>(),
+    readonly navigation?:AssetContainer) { }
 
   static async load(scene: Scene, level: LevelDefinition): Promise<WorkshopAssets> {
     const roomModels = new Map<string,AssetContainer>();
-    const enemies = new Set(level.waves.flatMap(wave => wave.enemyPattern?.length
+    const enemies = new Set(level.campaign ? enemyKinds : level.waves.flatMap(wave => wave.enemyPattern?.length
       ? wave.enemyPattern : [level.waveEnemy ?? 'Zombie']));
     const models = new Set(Object.values(level.rooms).flatMap(room=>room.module ? [room.module.model] : []));
     const assets = await Promise.all([
@@ -69,7 +71,8 @@ export class WorkshopAssets {
       level.waveBoarding
         ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/boarding-ship.glb`, scene)
         : undefined,
-      Promise.all([...models].map(async file=>roomModels.set(file,await loadRoom(file,scene)))).then(()=>roomModels)
+      Promise.all([...models].map(async file=>roomModels.set(file,await loadRoom(file,scene)))).then(()=>roomModels),
+      level.rooms.core.reactorCeiling ? loadRoom('navigation.glb',scene) : undefined
     ] as const);
     return new WorkshopAssets(...assets);
   }
@@ -84,6 +87,7 @@ export class WorkshopAssets {
     this.tankZombie?.dispose();
     this.reactorRoom?.dispose();
     this.reactorCore?.dispose();
+    this.navigation?.dispose();
     this.turretShop?.dispose();
     this.ammoShop?.dispose();
     this.ammoCrate?.dispose();

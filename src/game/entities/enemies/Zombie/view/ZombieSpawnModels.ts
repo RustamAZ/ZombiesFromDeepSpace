@@ -11,7 +11,7 @@ export class ZombieSpawnModels {
   private importedModel?: VoxelModel;
   private visual?: ImportedZombieVisual;
 
-  constructor(private readonly scene: Scene, private readonly config: VoxelZombieConfig,
+  constructor(private readonly scene: Scene, readonly config: VoxelZombieConfig,
     private readonly debris: VoxelDebrisController, readonly asset?: ImportedZombieAsset, readonly kind: 'Zombie'|'ChefZombie'|'TankZombie'='Zombie') {}
 
   get ready(): boolean { return !!this.procedural && (!this.asset || !!this.visual); }

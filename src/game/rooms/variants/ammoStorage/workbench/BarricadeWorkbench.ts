@@ -17,6 +17,26 @@ export class BarricadeWorkbench {
     this.ghost.setEnabled(false);
     for (const mesh of this.ghost.getChildMeshes()) mesh.visibility=.53;
   }
+  snapshot(){
+    const walls=[...this.installed].filter(w=>w.health.isAlive)
+      .map(w=>({slot:this.slots.indexOf(w.slot),hp:w.health.current}));
+    const wallKits:([number,number,number]|null)[]=[...this.dropped.keys()].map(p=>[p.x,p.y-.22,p.z]);
+    if(this.kit)wallKits.push(null);
+    return {walls,wallKits};
+  }
+  restoreState(s:import('../../../../data/profile/RunCheckpoint').RoomState){
+    for(const {slot,hp} of s.walls ?? []){
+      const wall=this.place(this.slots[slot],new BarricadeKit(this.visual.barricade()));
+      wall.health.takeDamage(wall.health.maximum-hp);
+    }
+    for(const point of s.wallKits ?? []){
+      const kit=new BarricadeKit(this.visual.barricade());
+      if(!point){this.kit=kit;this.ctx.carry.take(kit);continue;}
+      const p=Vector3.FromArray(point);
+      kit.place(p,.36);
+      this.dropped.set(p.addInPlaceFromFloats(0,.22,0),kit);
+    }
+  }
   private free(slot:Vector3) {
     for (const wall of this.installed) if (wall.slot===slot && wall.health.isAlive) return false;
     return true;
@@ -72,7 +92,9 @@ export class BarricadeWorkbench {
   private place(slot:Vector3,kit:BarricadeKit) {
     kit.place(slot);
     this.ctx.visibility?.track(kit.visual.root.getChildMeshes(),slot,2);
-    this.installed.add(new Barricade(this.ctx.grid,slot,kit.visual,cfg.bench.health));
+    const wall=new Barricade(this.ctx.grid,slot,kit.visual,cfg.bench.health);
+    this.installed.add(wall);
+    return wall;
   }
   fillSlots() {
     for (const slot of this.slots) if (this.free(slot)) this.place(slot,new BarricadeKit(this.visual.barricade()));

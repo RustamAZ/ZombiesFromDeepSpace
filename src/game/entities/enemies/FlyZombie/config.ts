@@ -18,4 +18,4 @@ export const flyZombieConfig = {
   modelUrl:import.meta.env.BASE_URL+'assets/models/enemies/flying-zombie'
 } satisfies EnemyConfig & Record<string,unknown>;
 
-export type FlyZombieConfig = typeof flyZombieConfig;
+export type FlyZombieConfig = typeof flyZombieConfig & Pick<EnemyConfig,'elite'>;

@@ -4,7 +4,7 @@ export const canteenConfig={
   counter:{width:14.6,depth:2,height:.52},
   reachMeters:3.1,
   cola:{price:15,waves:3,bonusPercent:30,dispenseSeconds:20/24,travelMeters:.072},
-  burger:{displayName:'Бургер',maxFillings:5,healPercent:10,dropSeconds:.4,flipSeconds:.36}
+  burger:{displayName:'Бургер',maxFillings:10,maxHealingFillings:5,healPercent:10,dropSeconds:.4,flipSeconds:.36}
 } as const;
 
 export const ingredientNames={

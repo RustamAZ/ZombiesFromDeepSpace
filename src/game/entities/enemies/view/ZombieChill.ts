@@ -14,14 +14,17 @@ export class ZombieChill extends MaterialPluginBase {
     this._enable(true);
   }
 
-  static prepare(meshes: readonly AbstractMesh[]) {
+  static prepare(meshes: readonly AbstractMesh[], elite=false) {
     for (const { material } of meshes) {
       if (material && !material.pluginManager?.getPlugin('ZombieChill')) new ZombieChill(material);
     }
+    if (elite) this.setStage(meshes,0,true);
   }
 
-  static setStage(meshes: readonly AbstractMesh[], stage: 0|1|2|3) {
-    for (const mesh of meshes) stages.set(mesh, stage);
+  static setStage(meshes: readonly AbstractMesh[], stage: 0|1|2|3, elite=false) {
+    // Ice takes precedence. Reuse the same uniform for warm gold when thawed.
+    const tint=elite && !stage ? -1 : stage;
+    for (const mesh of meshes) stages.set(mesh, tint);
   }
 
   override getClassName() { return 'ZombieChill'; }
@@ -43,7 +46,12 @@ export class ZombieChill extends MaterialPluginBase {
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: 'uniform float zombieChill;',
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
-        if (zombieChill > 0.0) {
+        if (zombieChill < 0.0) {
+          float luma = clamp(dot(${rgb}, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+          vec3 gold = mix(vec3(0.24, 0.085, 0.012), vec3(1.0, 0.65, 0.06), smoothstep(0.0, 0.58, luma));
+          gold = mix(gold, vec3(1.0, 0.94, 0.55), smoothstep(0.58, 1.0, luma));
+          ${rgb} = mix(${rgb}, gold, 0.49 * smoothstep(0.0, 0.22, luma));
+        } else if (zombieChill > 0.0) {
           float tone = clamp(dot(${rgb}, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
           vec3 blue = mix(vec3(0.015, 0.16, 0.45), vec3(0.39, 0.85, 1.0), tone);
           vec3 ice = mix(vec3(0.08, 0.44, 0.77), vec3(0.86, 1.0, 1.0), tone);

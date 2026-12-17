@@ -128,4 +128,5 @@ export class ClawMachine{
     }
   }
   dispose(){this.caught?.mesh.dispose();this.pile.dispose();}
+  restoreUsed(used:boolean){this.used=used;}
 }

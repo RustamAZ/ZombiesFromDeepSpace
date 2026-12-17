@@ -116,6 +116,10 @@ try {
   for (const [index, counts] of thirdKinds.entries()) assert.deepEqual(counts, {
     Zombie: index === 0 ? 6 : 2, FlyZombie: index === 0 ? 5 : 4, TankZombie: 2, ChefZombie: 2
   });
+  const {defenseWaves} = await load('levels/waves/defenseWaves');
+  const selected = defenseWaves([2,4]);
+  assert.deepEqual(selected.map(wave=>wave.elite),[false,true,false,true,false]);
+  checkWaves({...firstLevel,waves:selected},[8,11,14,22,18]);
 
   function checkWaves(level, expected) {
     assert.equal(level.waveBoarding, true);
@@ -132,12 +136,15 @@ try {
       setOpen(t) { assert.ok(docked); leaves = t; },
       hide() { events.push('away'); docked = false; }
     }, {setOpen(t) { gate = t; }}, () => { events.push('sealed'); assert.equal(gate, 0); });
-    const waves = new EnemyWaveController(level.waves, (kind = level.waveEnemy) => {
+    let elites = 0, plannedElite = -1;
+    const waves = new EnemyWaveController(level.waves, (kind = level.waveEnemy, elite) => {
       assert.ok(wave && docked && gate === 1 && leaves === 1);
       const sequence=level.waves[wave-1].enemyPattern;
       const expectedKind=sequence[spawned[wave-1]%sequence.length];
       assert.equal(kind, expectedKind);
+      assert.equal(elite, spawned[wave-1] === plannedElite);
       if (retry) { retry = false; return undefined; }
+      if (elite) elites++;
       if (!spawned[wave-1]) events.push('landing');
       spawned[wave-1]++;
       const counts=kinds[wave-1];
@@ -147,8 +154,14 @@ try {
       return actor;
     }, {
       ready: () => clock >= nextCountdown,
-      started(n) { wave = n; retry = true; },
+      started(n) {
+        wave = n; retry = true; elites = 0;
+        const tickets = Array.from({length:expected[n-1]}, (_,i)=>waves.eliteAt(i));
+        plannedElite = tickets.indexOf(true);
+        assert.equal(tickets.filter(Boolean).length,level.waves[n-1].elite ? 1 : 0);
+      },
       completed(n) {
+        assert.equal(elites,level.waves[n-1].elite ? 1 : 0);
         assert.equal(spawned[n-1], expected[n-1]);
         nextCountdown = clock + 4;
       }
@@ -174,7 +187,7 @@ try {
     assert.equal(waves.status.phase, 'complete');
     return kinds;
   }
-  console.log('All three levels completed 17 boarding cycles with the expected enemy rosters and blocked landing retries.');
+  console.log('Boarding cycles passed for all three levels and a mixed elite schedule, including blocked landing retries.');
 } finally {
   await server.close();
 }

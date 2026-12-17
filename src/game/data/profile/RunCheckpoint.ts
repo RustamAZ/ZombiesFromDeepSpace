@@ -1,0 +1,85 @@
+import type { GalaxyState } from '../../systems/galaxy/GalaxyTravel';
+import type { RoomKind } from '../../systems/contracts/config';
+import type { WaveBuff } from '../../systems/buffs/BuffSystem';
+import { RunProfile, type RunProfileData } from './RunProfile';
+
+export type Point3 = [number,number,number];
+export type RoomState = {
+  health?:number;
+  walls?:{slot:number;hp:number}[];
+  wallKits?:(Point3|null)[];
+  beds?:{age:number;hp:number}[];
+  pumpkins?:number;
+  burger?:{layers:string[];made:boolean};
+  played?:boolean;
+  toys?:{kind:string;position:Point3}[];
+};
+
+export interface ShipState {
+  wallet:RunProfileData;
+  hp:number;
+  core:number;
+  buffs:WaveBuff[];
+  turrets:{position:Point3;hp:number;level:number;ammo:number}[];
+  doors:number[][][];
+  rooms:Record<string,RoomState>;
+  debris:Point3[];
+  vacuum:number;
+  cargo:number;
+  coins:Point3[];
+  crates:(Point3|null)[];
+  kit?:Point3|null;
+}
+
+export interface RunCheckpoint {
+  version:1;
+  galaxy:GalaxyState;
+  cleared:string[];
+  modules:RoomKind[];
+  rewards:Record<string,RoomKind>;
+  escapes:number;
+  ship:ShipState;
+}
+
+const key='kubotseh-campaign-v1';
+
+// Only safe snapshots live here. Leaving the page during a contract never writes the live scene.
+export class RunRepository {
+  private temporary=false;
+  private memory:string|null=null;
+  get sessionOnly(){return this.temporary;}
+
+  private read(){
+    if(!this.temporary){
+      try{this.memory=localStorage.getItem(key);}
+      catch{this.temporary=true;}
+    }
+    return this.memory;
+  }
+  load():RunCheckpoint|undefined {
+    const raw=this.read();
+    if(raw===null)return;
+    const data=JSON.parse(raw) as RunCheckpoint;
+    if(data?.version!==1 || !RunProfile.deserialize(data.ship?.wallet) ||
+       !(data.ship.hp>0 && data.ship.core>0) || !Array.isArray(data.modules) ||
+       !Array.isArray(data.cleared) || !Number.isSafeInteger(data.escapes) || data.escapes<0 ||
+       ![data.ship.turrets,data.ship.doors,data.ship.buffs,data.ship.debris,data.ship.coins,data.ship.crates].every(Array.isArray) ||
+       !data.ship.rooms || !data.rewards ||
+       !data.cleared.includes(data.galaxy.location)) throw new Error('Unsupported or invalid run');
+    return data;
+  }
+  private write(next:string|null){
+    // A newer client may have upgraded this key in another tab.
+    if(!this.temporary){
+      try{
+        const previous=localStorage.getItem(key);
+        if(previous!==null && JSON.parse(previous)?.version!==1)this.temporary=true;
+        else if(next===null)localStorage.removeItem(key);
+        else localStorage.setItem(key,next);
+      }catch{this.temporary=true;}
+    }
+    this.memory=next;
+  }
+  save(data:RunCheckpoint){this.write(JSON.stringify(data));}
+  clear(){this.write(null);}
+}

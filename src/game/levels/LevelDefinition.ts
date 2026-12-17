@@ -6,7 +6,7 @@ import type { WaveDefinition } from '../systems/waves/config';
 
 export type LevelId = 'tutorial' | 'firstLevel' | 'secondLevel' | 'thirdLevel' | 'stressTest';
 export interface LevelDefinition {
-  readonly id: LevelId;
+  readonly id: LevelId | 'campaign';
   readonly requiresTutorial: boolean;
   readonly nextLevel?: LevelId;
   recordCompletion?(profile: PlayerProfile): void;
@@ -32,4 +32,5 @@ export interface LevelDefinition {
   readonly finishAfterLastWave?: boolean;
   readonly maxPathBuildsPerFrame?: number;
   readonly waves: readonly WaveDefinition[];
+  readonly campaign?:import('../systems/run/Campaign').Campaign;
 }

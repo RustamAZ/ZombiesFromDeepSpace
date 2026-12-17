@@ -21,7 +21,7 @@ export interface RoomControl {
 
 export interface RoomContext {
   visibility?:RoomVisibility;
-  profile:PlayerProfile; saveProgress:()=>void;
+  profile:Pick<PlayerProfile,'trophies'|'setTrophies'>; saveProgress:()=>void;
   debris:VoxelDebrisController; damage:WorldDamageTargets; sound:(id:GameSound)=>void;
   camera:FreeCamera; health:()=>number;
   heal:(fraction:number)=>boolean;
@@ -50,4 +50,6 @@ export interface RoomModule {
   repair?(ray:Ray,reach:number):boolean;
   repairPrice?(ray:Ray,reach?:number):number|undefined;
   dispose():void;
+  snapshot():import('../data/profile/RunCheckpoint').RoomState;
+  restoreState(state:import('../data/profile/RunCheckpoint').RoomState):void;
 }

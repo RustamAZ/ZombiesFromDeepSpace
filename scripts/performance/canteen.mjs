@@ -60,9 +60,13 @@ export async function runScenario(gameModule) {
   tick();
   check(player.equipment.selectedId==='consumable' && item.count===1,'Automatic selection');
   check(!take('Crown') && !take('Heel'),'Bun order');
-  for(let i=0;i<5;i++) check(take('Patty'),'Patty '+i);
+  for(let i=1;i<=10;i++) {
+    check(take('Patty'),'Patty '+i);
+    check(item.fillings===i && item.percent===Math.min(i*10,50),'Healing at layer '+i);
+  }
+  check(item.slotLabel.endsWith('10/10'),'Full stack label');
   check(!take('Cheese') && !item.startPrimaryAction() && take('Heel'),'Filling limit');
-  for(let i=0;i<240;i++) player.equipment.updateViews(1/60,1.5,true);
+  for(let i=0;i<360;i++) player.equipment.updateViews(1/60,1.5,true);
   check(item.view.flip===1 && item.view.layers.every(layer=>layer.mesh.isEnabled() &&
     Math.abs(layer.mesh.position.y-layer.base-layer.height)<1e-6),'Stack');
   check(!item.startPrimaryAction() && item.ready,'No waste at full health');
@@ -131,6 +135,7 @@ export async function runScenario(gameModule) {
   const hp=enemy.health;
   scene.render();
   for (let i=0;i<180 && enemy.health===hp;i++) {
+    w.zombies.update(1/30,player,10+i/30);
     w.defenses.update(1/30,10+i/30);
     game.projectiles.update(1/30);
   }

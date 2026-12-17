@@ -101,7 +101,7 @@ export class Zombie extends ZombieActor {
       ...(this.imported?.getHitMeshes() ?? [])
     ];
     this.ownMeshes = new Set(this.damageMeshes);
-    ZombieChill.prepare(this.damageMeshes);
+    ZombieChill.prepare(this.damageMeshes,config.elite);
     for (const m of model.getIntactMeshes()) m.isPickable = m.checkCollisions = true;
     for (const m of this.importedModel?.getIntactMeshes() ?? []) m.isPickable = m.checkCollisions = true;
     for (const m of this.imported?.getHitMeshes() ?? []) { m.isPickable = true; m.checkCollisions = false; }

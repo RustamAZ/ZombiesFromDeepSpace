@@ -9,6 +9,9 @@ export class TutorialScenario extends LevelScenario {
   defeatCompletesLevel=false;
   private completedWave=0;
   constructor(private readonly context:ScenarioContext) { super(); }
+  get canConfirmLaunch(){
+    return this.context.doorsRepaired() && this.context.turretReady(tutorialRules.turretId);
+  }
   get reservedCoins(): number {
     return this.requirements.complete ? 0 : this.context.serviceCost(tutorialRules.turretId);
   }

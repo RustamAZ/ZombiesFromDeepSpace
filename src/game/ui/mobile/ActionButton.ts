@@ -2,6 +2,7 @@ import { icon } from '../components/gameIcons';
 import type { HudText } from '../../data/localization/hudTexts';
 
 const actions={
+  navigate:['upgrade','cyan'],
   openDoor:['openDoor','cyan'],
   fix:['wrench','orange'],
   refill:['cartridge','cyan'],

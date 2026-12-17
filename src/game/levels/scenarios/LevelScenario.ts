@@ -11,6 +11,7 @@ export interface ScenarioContext {
 }
 
 export abstract class LevelScenario {
+  get canConfirmLaunch():boolean { return true; }
   get reservedCoins(): number { return 0; }
   abstract readonly objective:string;
   abstract readonly requirements:RequirementGroup;

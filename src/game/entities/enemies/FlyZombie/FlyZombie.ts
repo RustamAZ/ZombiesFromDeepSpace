@@ -6,15 +6,16 @@ import type { EnemyTarget } from '../Enemy';
 import { ZombieActor, type ZombieOptions, type ZombieWorld } from '../ZombieActor';
 import { ZombieCollisionBody } from '../services/ZombieCollisionBody';
 import type { ZombieVisualMode } from '../view/ZombieVisualMode';
-import { flyZombieConfig as cfg } from './config';
+import { ZombieChill } from '../view/ZombieChill';
+import type { FlyZombieConfig } from './config';
 import { RangedZombieAttack } from '../services/RangedZombieAttack';
 import { lidAt } from './view/anatomy';
 import type { FlyZombieSpawnModels } from './view/FlyZombieVisual';
 
 export class FlyZombie extends ZombieActor {
-  readonly config=cfg;
+  readonly config:FlyZombieConfig;
   readonly target:VoxelDamageTarget;
-  readonly visualHeight=cfg.hoverHeight+cfg.cell*32;
+  get visualHeight(){return this.config.hoverHeight+this.config.cell*32;}
   protected readonly body:ZombieCollisionBody;
   private readonly visual;
   private readonly attack:RangedZombieAttack;
@@ -27,7 +28,9 @@ export class FlyZombie extends ZombieActor {
 
   constructor(scene:Scene,spawn:Vector3,world:ZombieWorld,private readonly options:ZombieOptions,
     prepared:FlyZombieSpawnModels,shots:EnemyShots) {
+    const cfg=prepared.config;
     super(spawn,world,cfg);
+    this.config=cfg;
     const {model,visual}=prepared.finish();
     this.visual=visual;
     this.attack=new RangedZombieAttack(world,shots,cfg);
@@ -35,6 +38,7 @@ export class FlyZombie extends ZombieActor {
     // Babylon ray picks use the bind pose of a skinned mesh. The hit box follows the animated head.
     this.body.enableProjectileHits();
     this.meshes=[this.body.mesh,...visual.meshes];
+    ZombieChill.prepare(visual.meshes,cfg.elite);
     this.target=new VoxelDamageTarget(model,cfg.material,undefined,(_,normal,impact)=>{
       if(impact.knockbackSpeed)this.ai.applyKnockback(normal.negate(),impact.knockbackSpeed);
       this.ai.applyHitSlow(cfg.hitSlowSeconds);
@@ -64,6 +68,7 @@ export class FlyZombie extends ZombieActor {
 
   // Area damage (e.g. a pumpkin) has no picked triangle. Project it onto the head.
   override takeDamage(amount:number,origin?:Vector3){
+    const cfg=this.config;
     if(this.state==='dead' || amount<=0)return;
     const outward=origin?.subtract(this.center) ?? Vector3.Zero();
     if(outward.lengthSquared()<1e-6)outward.set(Math.sin(this.ai.yaw),0,Math.cos(this.ai.yaw));
@@ -79,6 +84,7 @@ export class FlyZombie extends ZombieActor {
   setDestructionEnabled(enabled:boolean){this.options.destructionEnabled=enabled;}
 
   update(dt:number,player:EnemyTarget,animate=true,playerRoom?:NavigationRoom|null){
+    const cfg=this.config;
     if(this.deathComplete)return;
     if(this.state==='dead'){
       const profiler=this.world.profiler, start=profiler?.stamp() ?? 0;
@@ -118,6 +124,7 @@ export class FlyZombie extends ZombieActor {
   }
 
   private syncPose(animate:boolean){
+    const cfg=this.config;
     const {position,yaw}=this.ai;
     const dead=this.state==='dead';
     this.base.copyFrom(position);
@@ -141,6 +148,7 @@ export class FlyZombie extends ZombieActor {
   }
 
   private startCollapse(){
+    const cfg=this.config;
     const model=this.target.model;
     model.setPose(this.position,this.ai.yaw+Math.PI);
     // At the last Death key the hands lie beside the head and the lids cover the whites.

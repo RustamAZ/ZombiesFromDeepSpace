@@ -88,4 +88,10 @@ export class RoomManager {
     for (const room of this.modules.values()) room.dispose();
     this.modules.clear();
   }
+  snapshot(){
+    return Object.fromEntries([...this.modules].map(([id,room])=>[id,room.snapshot()]));
+  }
+  restoreState(data:Record<string,import('../../data/profile/RunCheckpoint').RoomState>){
+    for(const [id,room] of this.modules)if(data[id])room.restoreState(data[id]);
+  }
 }

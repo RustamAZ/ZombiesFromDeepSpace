@@ -26,6 +26,7 @@ type DebrisEntry = {
     isBatched?:()=>boolean;
     isSettled?:()=>boolean;
     section:boolean;
+    optional?:boolean;
   };
 
 export type DebrisHandle = Readonly<Pick<DebrisEntry, 'vacuum'>>;
@@ -54,9 +55,9 @@ export class VoxelDebrisController {
   register(evict: () => void, deactivatePhysics: (settled?:boolean) => void,
     updateFallback: (dt: number) => void, isVisible: () => boolean, physical = true,
     position?:()=>Vector3, move?:(point:Vector3, scale:number)=>void, owner?:object,
-    isBatched?:()=>boolean, options?:{section:boolean; isSettled?:()=>boolean}): DebrisHandle {
+    isBatched?:()=>boolean, options?:{section:boolean;optional?:boolean; isSettled?:()=>boolean}): DebrisHandle {
     const entry:DebrisEntry = {evict,deactivatePhysics,updateFallback,isVisible,physical,position,move,owner,isBatched,
-      section:options?.section ?? false, isSettled:options?.isSettled};
+      optional:options?.optional,section:options?.section ?? false, isSettled:options?.isSettled};
     if (entry.section) ++this.sections;
     this.queue.push(entry);
     if (owner) this.ownerCounts.set(owner,(this.ownerCounts.get(owner) ?? 0)+1);
@@ -126,6 +127,21 @@ export class VoxelDebrisController {
       if (point && (includeVacuum || !entry.vacuum) && inArea(point,bounds)) ++count;
     }
     return count;
+  }
+
+  get cleanupCount(){
+    let count=0;
+    for(const entry of this.queue)if(!entry.optional && entry.position && entry.move)++count;
+    return count;
+  }
+  snapshot():[number,number,number][] {
+    const points:[number,number,number][]=[];
+    for(const entry of this.queue){
+      if(entry.optional || !entry.move)continue;
+      const p=entry.position?.();
+      if(p)points.push([p.x,p.y,p.z]);
+    }
+    return points;
   }
 
   get count():number { return this.queue.length; }

@@ -1,5 +1,23 @@
+export const runProfileVersion = 1;
+export type RunProfileData = {
+  version: typeof runProfileVersion;
+  coins: number;
+};
+
 export class RunProfile {
   private coinsValue=0;
+  static deserialize(value: unknown): RunProfile | undefined {
+    if (!value || typeof value !== 'object' ||
+        !('version' in value) || value.version !== runProfileVersion ||
+        !('coins' in value) || typeof value.coins !== 'number' ||
+        !Number.isSafeInteger(value.coins) || value.coins < 0) return;
+    const run = new RunProfile();
+    run.coinsValue = value.coins;
+    return run;
+  }
+  serialize(): RunProfileData {
+    return { version: runProfileVersion, coins: this.coinsValue };
+  }
   get coins(): number { return this.coinsValue; }
   addCoins(amount:number): void { this.coinsValue+=Math.max(0,Math.floor(amount)); }
   spendCoins(amount:number): boolean {

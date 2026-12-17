@@ -145,4 +145,12 @@ export class ConstructionShop {
       this.enemies.every(e => e.state === 'dead' || Vector3.Distance(p, e.position) > 1.5);
     this.candidate = { ...cell, valid };
   }
+  snapshot(){
+    return this.kit.inWorld ? this.kit.position.asArray() as [number,number,number] :
+      this.carry.item===this.kit ? null : undefined;
+  }
+  restoreState(point?:number[]|null){
+    if(point)this.kit.place(Vector3.FromArray(point));
+    else if(point===null){this.kit.place(Vector3.Zero());this.carry.take(this.kit);}
+  }
 }

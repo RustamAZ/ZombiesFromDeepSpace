@@ -1,3 +1,4 @@
+import type { RoomState } from '../../../data/profile/RunCheckpoint';
 import { Vector3, type Ray } from '@babylonjs/core';
 import type { RoomModule, RoomMount } from '../../RoomModule';
 import type { InteractionActions } from '../../../systems/interaction/InteractionActions';
@@ -18,6 +19,11 @@ export class GreenhouseRoom implements RoomModule {
   private readonly button;
   private readonly visual;
   private readonly clearGeometry;
+  snapshot(){return {beds:this.objectives.map(b=>b.snapshot()),pumpkins:this.throwable.count};}
+  restoreState(s:RoomState){
+    s.beds?.forEach((bed,i)=>this.objectives[i]?.restoreState(bed));
+    this.ctx.inventory.set('pumpkin',s.pumpkins ?? 0);
+  }
   constructor(private readonly ctx:RoomMount) {
     this.visual=new GreenhouseVisual(ctx.scene,ctx.asset,ctx.center);
     this.soda=new OrangeSoda(ctx.buffs,this.visual);

@@ -2,7 +2,7 @@ import type { TransformNode } from '@babylonjs/core';
 import { HandItem } from '../../../entities/weapons/HandItem';
 import type { CanteenVisual } from './CanteenVisual';
 import { HeldBurger } from './HeldBurger';
-import { canteenConfig, type Ingredient } from './config';
+import { ingredients, canteenConfig, type Ingredient } from './config';
 
 export class BurgerItem extends HandItem {
   readonly primaryTrigger='press';
@@ -20,7 +20,7 @@ export class BurgerItem extends HandItem {
   get ready() { return this.layers.at(-1)==='Heel'; }
   override get selectable() { return super.selectable && (!this.inCombat() || this.ready); }
   get fillings() { return Math.max(0,this.layers.length-(this.ready ? 2 : 1)); }
-  get percent() { return this.fillings*this.config.healPercent; }
+  get percent() { return Math.min(this.fillings,this.config.maxHealingFillings)*this.config.healPercent; }
   get slotLabel() {
     if (!this.count) return super.slotLabel;
     return this.config.displayName+(this.ready ? ' +'+this.percent+'%' : ' '+this.fillings+'/'+this.config.maxFillings);
@@ -39,6 +39,14 @@ export class BurgerItem extends HandItem {
     this.view.add(kind);
     if (this.ready) this.madeThisRound=true;
     return true;
+  }
+  snapshot(){return {layers:[...this.layers],made:this.madeThisRound};}
+  restoreState(data:{layers:string[];made:boolean}){
+    for(const name of data.layers) {
+      const kind=ingredients.find(k=>k===name);
+      if(kind)this.add(kind);
+    }
+    this.madeThisRound=data.made;
   }
   completeWave() { this.madeThisRound=false; }
   startPrimaryAction() {

@@ -13,13 +13,13 @@ export class TankZombie extends Zombie {
   private shieldBroken=false;
 
   constructor(scene:Scene,spawn:Vector3,world:ZombieWorld,options:ZombieSpawnOptions,prepared:ZombieSpawnModels){
-    super(scene,spawn,world,options,tankConfig,prepared);
+    super(scene,spawn,world,options,prepared.config,prepared);
   }
 
   override update(dt:number,player:EnemyTarget,animate=true,playerRoom?:NavigationRoom|null){
     // Finish the impact's normal voxel damage before splitting off the surviving plate.
     if(!this.shieldBroken && this.state!=='dead' && this.canDetachGear &&
-      this.health<=tankConfig.maxHealth*tankConfig.shieldBreakFraction){
+      this.health<=this.config.maxHealth*tankConfig.shieldBreakFraction){
       this.shieldBroken=true;
       this.syncImportedHitPose();
       if(this.target.model.detachSection((x,y,z)=>rig.part(x,y,z)==='Shield'))this.refreshShell();

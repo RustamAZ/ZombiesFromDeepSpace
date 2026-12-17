@@ -1,3 +1,4 @@
+import type { RoomState } from '../../../data/profile/RunCheckpoint';
 import {Vector3,type Ray} from '@babylonjs/core';
 import type {RoomModule,RoomControl,RoomMount} from '../../RoomModule';
 import type {InteractionActions} from '../../../systems/interaction/InteractionActions';
@@ -27,6 +28,11 @@ export class ArcadeRoom implements RoomModule,RoomControl {
   private combat=false;
   get activeControl():RoomControl|undefined{return this.mode?this:undefined;}
 
+  snapshot(){return {played:this.claw.spent,toys:this.prizes.snapshot()};}
+  restoreState(s:RoomState){
+    this.claw.restoreUsed(!!s.played);
+    this.prizes.restoreState(s.toys ?? []);
+  }
   constructor(private ctx:RoomMount){
     this.view=new ArcadeVisual(ctx.asset,ctx.center);
     this.geometry=arcadeGeometry(ctx,this.view);

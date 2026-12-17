@@ -81,4 +81,16 @@ export class AmmoSupply {
       crate.dispose();
     }
   }
+  snapshot(){
+    return this.ammoCrates.map(crate=>crate.isPlaced ? crate.position.asArray() as [number,number,number] : null);
+  }
+  restoreState(data:(number[]|null)[]){
+    if(!this.depot || !this.crateModel)return;
+    for(const point of data){
+      const crate=new AmmoCrate(this.scene,this.crateModel,this.depot.config);
+      if(point)crate.place(Vector3.FromArray(point).subtractFromFloats(0,crate.config.height/2,0));
+      else this.carry.take(crate);
+      this.ammoCrates.push(crate);
+    }
+  }
 }

@@ -100,11 +100,25 @@ export class Trophies {
   }
   drop(position:Vector3){
     if(!this.held)return false;
-    const prize=this.held,mesh=prize.mesh;
+    const prize=this.held;
     this.ctx.carry.release();
     this.held=undefined;
     this.pending=null;
     this.save();
+    this.putOnFloor(prize,position);
+    return true;
+  }
+  snapshot(){
+    return [...this.dropped].map(([p,{prize}])=>({kind:prize.kind,position:p.asArray() as [number,number,number]}));
+  }
+  restoreState(toys:{kind:string;position:number[]}[]){
+    for(const toy of toys){
+      const kind=plush(toy.kind);
+      if(kind)this.putOnFloor(new HandPrize(this.view.toy(kind,null,.48),kind),Vector3.FromArray(toy.position));
+    }
+  }
+  private putOnFloor(prize:HandPrize,position:Vector3){
+    const mesh=prize.mesh;
     mesh.parent=null;
     mesh.renderingGroupId=0;
     mesh.position.copyFrom(position);
@@ -115,9 +129,8 @@ export class Trophies {
       this.dropped.delete(point);
       if(this.held!==prize)mesh.dispose();
     },()=>{},()=>{},()=>mesh.isVisible,false,
-      ()=>mesh.position,(p,s)=>{mesh.position.copyFrom(p);mesh.scaling.setAll(.48*s);},prize);
+      ()=>mesh.position,(p,s)=>{mesh.position.copyFrom(p);mesh.scaling.setAll(.48*s);},prize,undefined,{section:false,optional:true});
     this.dropped.set(point,{prize,debris});
-    return true;
   }
   dispose(){
     for(const {prize} of this.dropped.values())this.ctx.debris.evictOwner(prize);

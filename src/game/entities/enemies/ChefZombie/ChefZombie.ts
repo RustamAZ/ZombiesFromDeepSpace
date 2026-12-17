@@ -13,8 +13,8 @@ export class ChefZombie extends Zombie {
 
   constructor(scene:Scene,spawn:Vector3,world:ZombieWorld,options:ZombieSpawnOptions,
     prepared:ZombieSpawnModels,shots:EnemyShots){
-    super(scene,spawn,world,options,chefConfig,prepared);
-    this.ranged=new RangedZombieAttack(world,shots,chefConfig);
+    super(scene,spawn,world,options,prepared.config,prepared);
+    this.ranged=new RangedZombieAttack(world,shots,{...this.config,shot:chefConfig.shot});
   }
 
   override update(dt:number,player:EnemyTarget,animate=true,playerRoom?:NavigationRoom|null){
@@ -22,7 +22,8 @@ export class ChefZombie extends Zombie {
     const {x,y,z}=this.position;
     const sin=Math.sin(this.ai.yaw),cos=Math.cos(this.ai.yaw);
     const {side,height,forward}=chefConfig.release;
-    this.ranged.origin.set(x+side*cos+forward*sin,y+height,z-side*sin+forward*cos);
+    const scale=this.config.cell/chefConfig.cell;
+    this.ranged.origin.set(x+(side*cos+forward*sin)*scale,y+height*scale,z+(forward*cos-side*sin)*scale);
     super.update(dt,player,animate,playerRoom);
   }
 }

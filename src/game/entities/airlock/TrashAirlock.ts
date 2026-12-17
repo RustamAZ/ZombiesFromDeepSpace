@@ -15,7 +15,10 @@ export class TrashAirlock {
   get buttonPosition():Vector3 { return this.visual.buttonPosition; }
   get chamberTarget():Vector3 { return this.visual.chamberTarget; }
   get canLoad():boolean { return this.phase==='idle' && this.innerDoor.state==='open'; }
-  get ready():boolean { return this.phase==='idle' && this.cargo>0 && this.innerDoor.state==='closed'; }
+  allowEmptyLaunch=false;
+  get storedCargo(){return this.phase==='idle'?this.cargo:0;}
+  restoreCargo(amount:number){this.cargo=amount;this.visual.setCargo(amount);this.refreshButton();}
+  get ready():boolean { return this.phase==='idle' && (this.allowEmptyLaunch || this.cargo>0) && this.innerDoor.state==='closed'; }
   blocksPlacement(point:Readonly<Vector3>):boolean { return this.visual.containsChamber(point); }
 
   load(amount:number):boolean {
