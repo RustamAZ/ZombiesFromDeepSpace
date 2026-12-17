@@ -1,0 +1,12 @@
+.run-hud.show-combat-profiler>.gc-turrets { display:none }
+.run-hud .combat-profiler {
+  position:absolute; top:calc(var(--pad) + var(--menu-size) + 6px); right:var(--pad);
+  pointer-events:none; margin:0; box-sizing:content-box; width:26ch; padding:5px 8px; border-left:3px solid #ffb638;
+  color:#e4faff; background:#0b1c2eef; font:600 14px/1.2 Consolas,monospace;
+  font-variant-numeric:tabular-nums; white-space:pre; text-shadow:none;
+}
+.run-hud .combat-profiler::first-line { color:#61faff }
+.run-hud.touch .combat-profiler { font-size:11px; line-height:11px; padding:3px 6px; right:6px }
+.run-hud button.ut-fps { font-family:inherit; font-weight:inherit; border:0; touch-action:none }
+.run-hud button.ut-fps:enabled { pointer-events:auto; cursor:pointer; box-shadow:inset 0 -2px #52ecff }
+.run-hud button.ut-fps:disabled { pointer-events:none; opacity:1 }

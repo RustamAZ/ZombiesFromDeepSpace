@@ -128,8 +128,8 @@ export class FirstPersonGame {
         mode: initialZombieMode, destructionEnabled: true },
       assets, this.heldItemMotion.anchor, fraction=>this.player.heal(fraction),
       {camera:this.player.camera,health:()=>this.player.health/this.player.maxHealth,saveProgress},this.frameProfiler);
-    this.frameProfiler?.attach(this.workshop.statistics);
     this.hud = new RunHud();
+    this.frameProfiler?.attach(this.workshop.statistics,scene,this.hud.root,this.hud.fps);
     this.worldLabels = new WorldLabelsOverlay(scene, this.workshop);
     this.input = new InputController(canvas,this.hud.root);
     if (assets.hand)
@@ -244,6 +244,7 @@ export class FirstPersonGame {
     this.pausedFromTouch = touch;
     this.touchPlaying = touch;
     this.input.setMode(touch ? 'mobile' : 'desktop');
+    this.frameProfiler?.setTouchMode(touch);
     if (!touch && document.pointerLockElement !== this.canvas) {
       await requestMouseLock(this.canvas);
     }

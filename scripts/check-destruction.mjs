@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { NullEngine, Scene, HavokPlugin, Vector3, Color3, Ray } from '@babylonjs/core';
+import { NullEngine, Scene, HavokPlugin, Vector3, Color3, Ray, MeshBuilder } from '@babylonjs/core';
 import HavokPhysics from '@babylonjs/havok';
 import { createServer } from 'vite';
 
@@ -26,6 +26,64 @@ try {
     const target = new VoxelDamageTarget(model,'soft',0);
     return {model,target};
   }
+  // A mirrored, moving limb can be far from its bind-pose grid. Compare with
+  // a direct world-space sphere test and check that shared shell data stays intact.
+  {
+    const voxels=Array.from({length:16},(_,x)=>({x,y:x%2,z:x%3,colorIndex:0}));
+    const asset={size:new Vector3(16,2,3),voxels,palette:[Color3.White()]};
+    const posed=VoxelModel.forSkinnedShell(scene,asset,debris,.1);
+    const intact=VoxelModel.forSkinnedShell(scene,asset,debris,.1);
+    posed.setMirroredX(true);
+    posed.setPose(new Vector3(10,2,-1),.7,-.26);
+    const posedCenters=voxels.map(({x,y,z})=>new Vector3(10+x*.08,2+z*.04,-1+y*.1));
+    posed.sampleSkin((x,y,z,p)=>p.copyFrom(posedCenters[x]));
+    const expected=voxels.filter(v=>Vector3.Distance(posedCenters[v.x],posedCenters[11])<.235);
+    const hits=posed.getDamageCandidates(posedCenters[11],.235);
+    assert.deepEqual(hits.map(c=>c.gridX),expected.map(v=>v.x));
+    posed.applyDamagePlan({removedVoxelIds:hits.map(c=>c.voxelId),debrisEntries:[]});
+    const cells=voxels.map(({x,y,z,colorIndex})=>({x,y:z,z:y,colorIndex}));
+    assert.deepEqual(posed.getActiveVoxels(),cells.filter(c=>!expected.includes(voxels[c.x])));
+    assert.deepEqual(intact.getActiveVoxels(),cells);
+    const segments=[0,1].map(side=>({name:'part'+side,select:x=>Number(x>=8)===side,
+      gridOffset:Vector3.Zero(),impulse:Vector3.Zero()}));
+    intact.collapseRigidSegments(segments,true);
+    intact.prepareCollapse();
+    intact.prepareCollapse();
+    assert.equal(debris.count,0,'Hidden sections must not enter physics before landing');
+    intact.finishCollapse();
+    assert.equal(debris.count,2,'A skipped animation frame must still release both parts');
+    posed.collapseRigidSegments(segments,true);
+    posed.prepareCollapse();
+    posed.prepareCollapse();
+    posed.disposeAll();
+    intact.disposeAll();
+    assert.equal(debris.count,0);
+    assert(!scene.meshes.some(m=>m.name==='fallen-section'),'Cancelled collapse leaked a mesh');
+  }
+  {
+    const {ProjectileSystem}=await server.ssrLoadModule('/src/game/systems/projectiles/ProjectileSystem.ts');
+    const wall=MeshBuilder.CreateBox('cover',{},scene);
+    wall.checkCollisions=true;
+    wall.position.z=5;
+    wall.computeWorldMatrix(true);
+    const enemy=MeshBuilder.CreateBox('target',{},scene);
+    enemy.position.z=8;
+    enemy.computeWorldMatrix(true);
+    const shots=new ProjectileSystem(scene,{},undefined,m=>m===enemy);
+    const trace=length=>shots.firstHit(new Ray(Vector3.Zero(),Vector3.Forward(),length))?.pickedMesh?.name;
+    assert.equal(trace(2),undefined);
+    assert.equal(trace(10),wall.name);
+    enemy.position.z=2;
+    enemy.computeWorldMatrix(true);
+    assert.equal(trace(10),enemy.name);
+    assert.equal(trace(1.51),enemy.name);
+    assert.equal(trace(1.49),undefined);
+    enemy.setEnabled(false);
+    assert.equal(trace(10),wall.name);
+    wall.dispose();
+    enemy.dispose();
+  }
+
   // Cut one connecting cell. Every voxel above it must fall, even with zero retained chips.
   const tower = fixture(1,7);
   const support = tower.model.getSolidContactBounds().find(b=>Math.abs(b.min.y-.25)<1e-6);

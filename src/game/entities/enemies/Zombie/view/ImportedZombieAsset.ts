@@ -53,6 +53,7 @@ export class ImportedZombieVisual {
   private readonly meshes:AbstractMesh[];
   private readonly clips:Partial<Record<ImportedZombieAnimationState,AnimationGroup>>={};
   private readonly damagedVisual?:ImportedZombieDamageVisual;
+  private readonly distantSkin?:Mesh;
   private activeState?:ImportedZombieAnimationState;
   private damaged=false;
   private enabled=true;
@@ -87,6 +88,15 @@ export class ImportedZombieVisual {
       const skinnedMesh=this.meshes.find(mesh=>mesh.skeleton===skeletons[0]);
       this.damagedVisual.mesh.parent=skinnedMesh?.parent ?? this.content;
       if(skinnedMesh instanceof Mesh)this.damagedVisual.mesh.sideOrientation=skinnedMesh.sideOrientation;
+      if(version!=='v1' && skinnedMesh instanceof Mesh){
+        const lod=this.distantSkin=new Mesh('walker-compact',scene);
+        this.damagedVisual.compactGeometry(voxels).applyToMesh(lod);
+        lod.material=skinnedMesh.material;
+        lod.sideOrientation=skinnedMesh.sideOrientation;
+        lod.skeleton=skeletons[0];
+        lod.isPickable=false;
+        skinnedMesh.addLODLevel(zombieImportedVisualConfig.compactSkinDistanceMeters,lod);
+      }
     }
     for(const animation of animations) {
       animation.stop();
@@ -205,6 +215,7 @@ export class ImportedZombieVisual {
 
   dispose():void {
     for(const animation of this.animations) animation.dispose();
+    this.distantSkin?.dispose();
     this.damagedVisual?.dispose();
     for(const skeleton of this.skeletons) skeleton.dispose();
     this.root.dispose(false,false);

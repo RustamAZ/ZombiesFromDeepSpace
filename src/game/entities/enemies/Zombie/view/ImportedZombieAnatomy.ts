@@ -33,7 +33,7 @@ function closeLids(x:number,y:number,z:number){
   return z===6 && eyelid(x,y) ? closedLidOffset : undefined;
 }
 
-export function collapseWalker(model:VoxelModel,feet:Vector3,yaw:number,cell:number,fallen:boolean,version='v2'):void {
+export function collapseWalker(model:VoxelModel,feet:Vector3,yaw:number,cell:number,fallen:boolean,version='v2',staged=false):void {
   const rig=walkerRig(version);
   const scale=fallen ? importedCfg.walkerV2.fallenImpulseScale : 1;
   const speed=importedCfg.deathFragmentSpeed*scale, lift=importedCfg.deathFragmentLift*scale;
@@ -61,7 +61,7 @@ export function collapseWalker(model:VoxelModel,feet:Vector3,yaw:number,cell:num
     segment('Head',0,1.55,.2),segment('Body',0,.65,-.25),
     segment('Arm_L',1,1,.15),segment('Arm_R',-1,1,.15),
     segment('Leg_L',.45,.55,-.35),segment('Leg_R',-.45,.55,-.35)
-  ]);
+  ],staged);
 }
 
 type SegmentPitches = ReturnType<ImportedZombieVisual['getSegmentPitches']>;

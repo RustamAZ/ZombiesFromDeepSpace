@@ -13,6 +13,9 @@ export class SceneStatistics {
     return alive;
   }
 
+  get debrisCount(){return this.debris.count;}
+  get physicalDebrisCount(){return this.debris.physicalCount;}
+
   getDebugEntityCounts() {
     let alive = 0, dying = 0, retainedDead = 0;
     for (const enemy of this.enemies) {

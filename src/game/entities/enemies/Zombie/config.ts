@@ -9,6 +9,7 @@ export const zombieImportedVisualConfig = {
     tank:`${import.meta.env.BASE_URL}assets/models/enemies/voxel-zombie-tank`
   },
   walkerV2:{hitPatchSize:9, hitDepthLayers:2, idleDelaySeconds:.11, stepThresholdMps:.18, strikeSeconds:.2, fallenImpulseScale:.9},
+  compactSkinDistanceMeters: 8,
   walkClip:'Run', sourceHeight:19, coreColorIndices:[9,10] as readonly number[],
   glbFacingYaw:0, voxFacingYaw:Math.PI,
   deathFragmentSpeed:1.35, deathFragmentLift:0.8,

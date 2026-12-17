@@ -6,6 +6,7 @@ import type {
 import type { VoxelModel } from './VoxelModel';
 import type { Impact } from '../../entities/projectiles/Projectile';
 import { VoxelLayerResolver } from './VoxelLayerResolver';
+import type { FrameMetrics } from '../diagnostics/FrameMetrics';
 
 type ImpactReaction = (point: Vector3, normal: Vector3, impact: Impact) => void;
 
@@ -16,7 +17,7 @@ export interface VoxelHitSelector {
 
 export class VoxelDamageTarget {
   private readonly layers = new VoxelImpactMaterialController();
-  private hitTiming?: (elapsedMilliseconds:number)=>void;
+  private profiler?:FrameMetrics;
   private afterDamage?: (removed: readonly number[], detached: readonly number[][]) => void;
   private beforeDamage?:()=>void;
 
@@ -37,7 +38,7 @@ export class VoxelDamageTarget {
 
   model:VoxelModel;
 
-  setHitTiming(record:(elapsedMilliseconds:number)=>void):void { this.hitTiming=record; }
+  setHitProfiler(profiler:FrameMetrics|undefined):void { this.profiler=profiler; }
   setAfterDamage(callback: (removed: readonly number[], detached: readonly number[][]) => void): void {
     this.afterDamage = callback;
   }
@@ -66,10 +67,13 @@ export class VoxelDamageTarget {
   }
 
   private hitInternal(point: Vector3, normal: Vector3, impact: Impact, confirmed: boolean): boolean {
-    if(!this.hitTiming)return this.applyHit(point,normal,impact,confirmed);
-    const started=performance.now();
-    try { return this.applyHit(point,normal,impact,confirmed); }
-    finally { this.hitTiming(performance.now()-started); }
+    const profiler=this.profiler;
+    if(!profiler)return this.applyHit(point,normal,impact,confirmed);
+    const started=profiler.stamp(), before=this.model.remainingCells;
+    const hit=this.applyHit(point,normal,impact,confirmed);
+    profiler.addZombie('damage',profiler.stamp()-started);
+    if(hit)profiler.noteHit(before-this.model.remainingCells);
+    return hit;
   }
 
   private applyHit(point: Vector3, normal: Vector3, impact: Impact, confirmed: boolean): boolean {
@@ -82,16 +86,13 @@ export class VoxelDamageTarget {
     }
     // A fatal impact can change the actor's state before the same hit sheds its shell.
     const canDestroy=this.canDestroy();
+    const profiler=this.profiler;
+    const start=profiler?.stamp() ?? 0;
     if(canDestroy)this.beforeDamage?.();
-    const bounds = this.model.getWorldBounds();
-    if (Vector3.DistanceSquared(point, Vector3.Clamp(point, bounds.min, bounds.max)) > radius * radius) {
-      if(confirmed)this.onImpact?.(point,normal,impact);
-      return confirmed;
-    }
-    const extent = new Vector3(radius, radius, radius);
-    const overlapBounds = { min: point.subtract(extent), max: point.add(extent) };
-    const candidates = this.model.getDamageCandidates(overlapBounds)
-      .filter(candidate => Vector3.DistanceSquared(candidate.worldPosition, point) <= radius * radius);
+    const search=profiler?.stamp() ?? 0;
+    profiler?.addImpact('pose',search-start);
+    const candidates = this.model.getDamageCandidates(point,radius);
+    profiler?.addImpact('search',profiler.stamp()-search);
     if (!candidates.length) {
       if(confirmed)this.onImpact?.(point,normal,impact);
       return confirmed;
@@ -101,13 +102,15 @@ export class VoxelDamageTarget {
     const contact: VoxelContactInfo = {
       contactPoint: point, projectileSurfaceNormal: normal, penetration: impact.penetration, depth: radius
     };
-    const shellCandidates=candidates.filter(candidate=>!candidate.indestructible);
+    const selection=profiler?.stamp() ?? 0;
+    const shellCandidates=this.hitSelector ? candidates : candidates.filter(candidate=>!candidate.indestructible);
     const request = { contact, candidates:shellCandidates, material: this.material };
     const selected=this.hitSelector?.select(candidates,contact);
-    const destructible=impact.forceDestruction ? shellCandidates : this.layers.getDestructibleCandidates(request);
-    const direct = selected ?? destructible
+    const direct = selected ?? (impact.forceDestruction ? shellCandidates : this.layers.getDestructibleCandidates(request))
       .sort((a, b) => Vector3.DistanceSquared(a.worldPosition, point) - Vector3.DistanceSquared(b.worldPosition, point))
       .slice(0, Math.max(0, Math.floor(impact.damage)));
+    const apply=profiler?.stamp() ?? 0;
+    profiler?.addImpact('search',apply-selection);
     if (!direct.length) return true;
     const groups = this.structuralDamage ? this.model.getUnsupportedGroups(direct) : [];
     const plan = this.layers.createDamagePlan(request, direct);
@@ -119,7 +122,10 @@ export class VoxelDamageTarget {
       }
     }
     const applied=this.model.applyDamagePlan(plan, groups, groups.length);
+    const shell=profiler?.stamp() ?? 0;
+    profiler?.addImpact('apply',shell-apply);
     if(applied)this.afterDamage?.(plan.removedVoxelIds, groups);
+    profiler?.addImpact('shell',profiler.stamp()-shell);
     return applied || confirmed;
   }
 }

@@ -56,7 +56,7 @@ export class FlyZombie extends ZombieActor {
       }
     });
     model.enableExplicitCoreSupport(color=>cfg.coreColorIndices.includes(color));
-    if(world.profiler)this.target.setHitTiming(elapsed=>world.profiler!.addZombie('damage',elapsed));
+    this.target.setHitProfiler(world.profiler);
     this.target.setAfterDamage(()=>visual.rebuild(model.getActiveVoxels()));
     world.crowd.sync(this.position);
     this.syncPose(true);
@@ -81,12 +81,18 @@ export class FlyZombie extends ZombieActor {
   update(dt:number,player:EnemyTarget,animate=true,playerRoom?:NavigationRoom|null){
     if(this.deathComplete)return;
     if(this.state==='dead'){
+      const profiler=this.world.profiler, start=profiler?.stamp() ?? 0;
+      if(this.deathTime===cfg.deathFallSeconds)this.startCollapse();
+      this.target.model.prepareCollapse();
       this.deathTime-=dt;
       this.syncPose(animate);
       if(this.deathTime<=0)this.finishDeath();
+      const elapsed=(profiler?.stamp() ?? 0)-start;
+      profiler?.addZombie('death',elapsed);
+      profiler?.add('zombieVisual',elapsed);
       return;
     }
-    if(this.chill===3){this.syncPose(animate);return;}
+    if(this.chill===3){this.updateLivingPose(animate);return;}
     this.motionTime+=dt*this.speedMultiplier;
     this.attackTime+=dt;
     const {ai,world}=this;
@@ -98,7 +104,17 @@ export class FlyZombie extends ZombieActor {
     ai.update(dt,target,player,seesPlayer,goal?.destination,goal?.scope,this.speedMultiplier,this.attack);
     if(!aiming && ai.state==='windup')this.attackTime=0;
     world.crowd.sync(ai.position,ai.assaultPosition);
+    this.updateLivingPose(animate);
+  }
+
+  private updateLivingPose(animate:boolean){
+    const profiler=this.world.profiler,start=profiler?.stamp() ?? 0;
     this.syncPose(animate);
+    if(profiler){
+      const elapsed=profiler.stamp()-start;
+      profiler.addZombie('bodyPose',elapsed);
+      profiler.add('zombieVisual',elapsed);
+    }
   }
 
   private syncPose(animate:boolean){
@@ -124,8 +140,7 @@ export class FlyZombie extends ZombieActor {
     this.target.model.setPose(this.base,yaw+Math.PI);
   }
 
-  private finishDeath(){
-    this.visual.dispose();
+  private startCollapse(){
     const model=this.target.model;
     model.setPose(this.position,this.ai.yaw+Math.PI);
     // At the last Death key the hands lie beside the head and the lids cover the whites.
@@ -133,7 +148,12 @@ export class FlyZombie extends ZombieActor {
       {name:'arm-r',select:x=>x<11,gridOffset:new Vector3(-19,-8,2).scale(cfg.cell),impulse:Vector3.Zero()},
       {name:'arm-l',select:x=>x>34,gridOffset:new Vector3(20,-8,5).scale(cfg.cell),impulse:Vector3.Zero()},
       {name:'head',select:(x,y,z)=>z!==0 && !(z===1 && lidAt(x,y)),gridOffset:Vector3.Zero(),impulse:Vector3.Zero()}
-    ]);
+    ],true);
+  }
+
+  private finishDeath(){
+    this.visual.dispose();
+    this.target.model.finishCollapse();
     this.deathCollapsed=true;
     this.options.onDefeated(this.position.clone());
   }

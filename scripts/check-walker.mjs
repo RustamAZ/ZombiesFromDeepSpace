@@ -106,6 +106,8 @@ try {
     }
     names.forEach(name=>new Bone(name,skeleton));
     const skin=new ImportedZombieDamageVisual(scene,skeleton,vox.palette,walkerJoint);
+    const compact=skin.compactGeometry(vox);
+    assert.ok(compact.getTotalIndices()<gltf.accessors[gltf.meshes[0].primitives[0].indices].count);
     // Compare merged triangles with exposed voxel faces, including moving seams.
     const key=(x,y,z)=>[x,y,z].join(',');
     const grid=new Map(cells.map(c=>[key(c.x,c.y,c.z),walkerJoint(c)]));
@@ -128,6 +130,19 @@ try {
     }
     assert.equal(area,expected);
     assert.ok(skin.mesh.getTotalVertices()<expected*4);
+    // Successive local holes must match a fresh build, with the shared LOD intact.
+    const originalCount=compact.getTotalIndices();
+    let remaining=cells;
+    for(const center of [cells[250],cells[1700],cells[3000]]){
+      remaining=remaining.filter(c=>Math.hypot(c.x-center.x,c.y-center.y,c.z-center.z)>3);
+      skin.rebuild(remaining);
+      const fresh=new ImportedZombieDamageVisual(scene,skeleton,vox.palette,walkerJoint);
+      fresh.rebuild(remaining);
+      for(const field of ['position','normal','matricesIndices','color'])
+        assert.deepEqual(skin.mesh.getVerticesData(field),fresh.mesh.getVerticesData(field));
+      fresh.dispose();
+    }
+    assert.equal(compact.getTotalIndices(),originalCount);
     console.log(version,'Walker clips, skeleton and merged shell OK',cells.length,'cells,',area,'exposed faces');
     skin.dispose();
     scene.dispose();

@@ -6,6 +6,8 @@ export const shooterDebrisConfig = {
   maxActivePhysicsBodies: 20,
   visibleChipFraction: 0.5,
   maxLooseChipsPerImpact: 12,
+  maxEnemyChipsPerImpact: 6,
+  physicalEnemyChipsPerImpact: 1,
   physicalChipsPerImpact: 3,
   settleProbeSeconds: 0.25,
   maxCompoundBoxes: 24,

@@ -1,6 +1,7 @@
-import type { Engine } from '@babylonjs/core';
+import type { Engine, Scene } from '@babylonjs/core';
 import type { SceneStatistics } from '../../systems/diagnostics/SceneStatistics';
-import type { FrameMetrics, FramePart, VacuumPart, ZombiePart } from '../../systems/diagnostics/FrameMetrics';
+import type { FrameMetrics, FrameSample, FramePart, ImpactPart, VacuumPart, ZombiePart } from '../../systems/diagnostics/FrameMetrics';
+import { CombatProfilerHud } from './CombatProfilerHud';
 
 
 const zombieParts:readonly ZombiePart[]=[
@@ -26,10 +27,6 @@ const parts:readonly FramePart[]=[
   'player','heldItem','projectiles','zombieLogic','zombieVisual',
   'turretLogic','turretVisual','world','ui','render'
 ];
-type FrameSample={at:number;delta:number;cpu:number;parts:Record<FramePart,number>;
-  zombieParts:Record<ZombiePart,number>;zombieUpdated:number;zombieAnimated:number;
-  vacuumParts:Record<VacuumPart,number>;
-  enemies:number};
 type BrowserHeap={usedJSHeapSize:number;totalJSHeapSize:number};
 
 export class FrameProfiler implements FrameMetrics {
@@ -45,6 +42,14 @@ export class FrameProfiler implements FrameMetrics {
   private frameStart=0;
   private lastDisplay=0;
   private statistics?:SceneStatistics;
+  private compact?:CombatProfilerHud;
+  private gpuSamples=0;
+  private captureGpu=false;
+  private detachPhysics?:()=>void;
+  private physics=0;
+  private hits=0;
+  private removed=0;
+  private readonly impact={pose:0,search:0,apply:0,shell:0};
 
   constructor(private readonly engine:Engine, visible:boolean) {
     this.root.className='frame-profiler';
@@ -57,8 +62,26 @@ export class FrameProfiler implements FrameMetrics {
     document.querySelector('#workshop')!.append(this.root);
   }
 
-  attach(statistics: SceneStatistics): void { this.statistics = statistics; }
+  attach(statistics: SceneStatistics,scene:Scene,root:HTMLElement,button:HTMLButtonElement): void {
+    this.statistics=statistics;
+    this.compact=new CombatProfilerHud(root,button,visible=>{
+      this.setGpuCapture(visible);
+      if(visible)this.compact?.update(this.frames);
+      else if(this.root.hidden)this.frames.length=0;
+    });
+    let start=0;
+    const before=scene.onBeforePhysicsObservable.add(()=>{start=this.stamp();});
+    const after=scene.onAfterPhysicsObservable.add(()=>{this.physics+=this.stamp()-start;});
+    this.detachPhysics=()=>{before.remove();after.remove();};
+  }
+  setTouchMode(touch:boolean){
+    const mode=new URLSearchParams(location.search).get('perf');
+    this.compact?.setEnabled(mode==='compact' || (touch && !mode));
+  }
   beginFrame():void {
+    this.physics=this.hits=this.removed=0;
+    this.impact.pose=this.impact.search=this.impact.apply=this.impact.shell=0;
+    if(this.compact?.visible)this.engine._drawCalls.fetchNewFrame();
     for(const part of parts)this.current[part]=0;
     for(const part of zombieParts)this.currentZombie[part]=0;
     for(const part of vacuumParts)this.currentVacuum[part]=0;
@@ -75,6 +98,8 @@ export class FrameProfiler implements FrameMetrics {
     this.currentZombie[part]+=Math.max(0,milliseconds);
   }
   zombieValue(part:ZombiePart):number { return this.currentZombie[part]; }
+  addImpact(part:ImpactPart,ms:number){this.impact[part]+=ms;}
+  noteHit(removedCells:number){this.hits++;this.removed+=removedCells;}
   addVacuum(part:VacuumPart,milliseconds:number):void {
     this.currentVacuum[part]+=Math.max(0,milliseconds);
   }
@@ -88,22 +113,46 @@ export class FrameProfiler implements FrameMetrics {
       this.current.turretLogic+this.current.turretVisual;
   }
   endFrame():void {
+    if(this.root.hidden && !this.compact?.visible)return;
     const at=performance.now();
     const sample:FrameSample={
       at,delta:this.engine.getDeltaTime(),cpu:at-this.frameStart,parts:{...this.current},
       zombieParts:{...this.currentZombie},vacuumParts:{...this.currentVacuum},
       zombieUpdated:this.zombieUpdated,
       zombieAnimated:this.zombieAnimated,
+      impact:{...this.impact},physics:this.physics,hits:this.hits,removed:this.removed,
+      draws:this.engine._drawCalls.current,gpu:this.gpuTimeMs(),
+      debris:this.statistics?.debrisCount ?? 0,physical:this.statistics?.physicalDebrisCount ?? 0,
       enemies:this.statistics?.livingEnemyCount ?? 0
     };
     this.frames.push(sample);
     while(this.frames.length>1 && this.frames[0].at<at-5000)this.frames.shift();
     if(at-this.lastDisplay>=500) {
       this.lastDisplay=at;
-      this.show();
+      if(!this.root.hidden)this.show();
+      this.compact?.update(this.frames);
     }
   }
-  dispose():void { this.root.remove(); }
+  private setGpuCapture(enabled:boolean){
+    if(!this.engine.getCaps().timerQuery || this.captureGpu===enabled)return;
+    this.captureGpu=enabled;
+    this.engine.captureGPUFrameTime(enabled);
+    this.gpuSamples=this.engine.getGPUFrameTimeCounter().count;
+  }
+  private gpuTimeMs():number|undefined {
+    if(!this.captureGpu)return;
+    // GPU queries resolve asynchronously. Count each result only once.
+    const timer=this.engine.getGPUFrameTimeCounter();
+    if(timer.count===this.gpuSamples)return;
+    this.gpuSamples=timer.count;
+    return timer.current/1e6;
+  }
+  dispose():void {
+    this.setGpuCapture(false);
+    this.detachPhysics?.();
+    this.compact?.dispose();
+    this.root.remove();
+  }
 
   private show():void {
     const frames=this.frames,n=frames.length;

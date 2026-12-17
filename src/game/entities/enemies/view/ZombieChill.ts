@@ -31,7 +31,8 @@ export class ZombieChill extends MaterialPluginBase {
   }
 
   override hardBindForSubMesh(_buffer: UniformBuffer, _scene: Scene, _engine: AbstractEngine, subMesh: SubMesh) {
-    subMesh.effect?.setFloat('zombieChill', stages.get(subMesh.getMesh()) ?? 0);
+    const mesh=subMesh.getMesh();
+    subMesh.effect?.setFloat('zombieChill', stages.get(mesh._masterMesh ?? mesh) ?? 0);
   }
 
   override getCustomCode(shaderType: string) {

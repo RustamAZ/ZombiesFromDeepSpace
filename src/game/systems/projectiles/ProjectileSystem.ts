@@ -24,9 +24,32 @@ export class ProjectileSystem {
   }
 
   firstHit(ray: Ray) {
-    const hit = this.scene.pickWithRay(ray, mesh => mesh.isPickable && mesh.isEnabled() &&
-      (mesh.checkCollisions || this.isEnemyHitMesh(mesh)));
-    return hit?.hit && hit.distance <= ray.length ? hit : null;
+    // Babylon can visit triangles beyond the end of a short flight step. Reject
+    // those meshes in world space before transforming the ray into each mesh.
+    const pick = (segment:Ray, group:'all'|'solid'|'skin') => {
+      const {origin:o,direction:d,length}=segment;
+      const x=o.x+d.x*length, y=o.y+d.y*length, z=o.z+d.z*length;
+      const pad=0.001;
+      const x0=Math.min(o.x,x)-pad, x1=Math.max(o.x,x)+pad;
+      const y0=Math.min(o.y,y)-pad, y1=Math.max(o.y,y)+pad;
+      const z0=Math.min(o.z,z)-pad, z1=Math.max(o.z,z)+pad;
+      const hit=this.scene.pickWithRay(segment,mesh=>{
+        if(!mesh.isPickable || !mesh.isEnabled())return false;
+        if(mesh.checkCollisions){
+          if(group==='skin')return false;
+        }else if(group==='solid' || !this.isEnemyHitMesh(mesh))return false;
+        if(mesh.hasThinInstances)return true;
+        mesh.computeWorldMatrix();
+        const {minimumWorld:min,maximumWorld:max}=mesh.getBoundingInfo().boundingBox;
+        return min.x<=x1 && max.x>=x0 && min.y<=y1 && max.y>=y0 && min.z<=z1 && max.z>=z0;
+      });
+      return hit?.hit && hit.distance<=length ? hit : null;
+    };
+    if(ray.length<=4)return pick(ray,'all');
+    // On long sight lines cap the detailed skin test at the first solid obstacle.
+    const solid=pick(ray,'solid');
+    const actor=pick(solid ? new Ray(ray.origin,ray.direction,solid.distance) : ray,'skin');
+    return actor && (!solid || actor.distance<solid.distance) ? actor : solid;
   }
 
   impactAlong(ray: Ray, projectile: Projectile): boolean {

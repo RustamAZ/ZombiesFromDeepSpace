@@ -86,7 +86,12 @@ class FlyZombieVisual {
     this.shell=new ImportedZombieDamageVisual(scene,skeleton,data.palette,bone);
     const skin=this.original[0];
     this.shell.mesh.parent=skin.parent;
-    if(skin instanceof Mesh)this.shell.mesh.sideOrientation=skin.sideOrientation;
+    if(skin instanceof Mesh){
+      this.shell.mesh.sideOrientation=skin.sideOrientation;
+      // The arms, jaw and eyelids share a palette and the same bind space.
+      this.shell.compactGeometry(data).applyToMesh(skin);
+      for(const extra of this.original.splice(1))extra.dispose();
+    }
     this.meshes=[...this.original,this.shell.mesh];
     ZombieChill.prepare(this.meshes);
     for(const clip of instance.animationGroups){

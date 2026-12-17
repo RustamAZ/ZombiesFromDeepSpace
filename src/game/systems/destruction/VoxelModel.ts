@@ -16,6 +16,10 @@ import type { VoxelDamageCandidate, VoxelDamageEntry, VoxelDamagePlan, VoxelWorl
 import { defaultVoxPalette, type ParsedVoxModel } from './VoxAsset';
 import { paintLooseCube, particleSurface, type CellFinish, type VoxelSurface } from './VoxelSurface';
 
+type ShellCell = Readonly<{x:number;y:number;z:number;colorIndex:number}>;
+// Bind-pose coordinates are identical for every instance of the same VOX asset.
+const shellCells=new WeakMap<ParsedVoxModel,readonly ShellCell[]>();
+
 type VoxelPiece = {
   finish?: CellFinish;
   id: number;
@@ -44,6 +48,15 @@ type RawVoxelPiece = {
   gridZ: number;
 };
 
+type RigidSegment = {
+  name:string;
+  select:(gridX:number,gridY:number,gridZ:number)=>boolean;
+  impulse:Vector3;
+  gridOffset?:Vector3;
+  gridRotation?:Quaternion;
+  gridShift?:(x:number,y:number,z:number)=>Vector3 | undefined;
+};
+
 type VoxelChunk = {
   particles: SolidParticleSystem;
   mesh: Mesh;
@@ -59,6 +72,7 @@ export class VoxelModel {
   private readonly chunkSize = 24;
 
   private pieces: VoxelPiece[] = [];
+  private shellSource?:ParsedVoxModel;
   private readonly piecesById = new Map<number, VoxelPiece>();
   private readonly piecesByGridKey = new Map<number, VoxelPiece>();
   private readonly chunks = new Map<string, VoxelChunk>();
@@ -73,6 +87,8 @@ export class VoxelModel {
   private gridOrigin = Vector3.Zero();
   private floorAnchors?: VoxelPiece[];
   private chipRemainder = 0;
+  private collapseSteps?:Generator<void>;
+  private readonly pendingSections:{mesh:Mesh;mass:number;velocity:Vector3}[]=[];
   private solidBody?: ReturnType<typeof createVoxelSolidBody>;
   private hasLocalDeformation = false;
   private mirroredX = false;
@@ -105,6 +121,7 @@ export class VoxelModel {
   static forSkinnedShell(scene: Scene, data: ParsedVoxModel, debris: VoxelDebrisController,
     voxelSize: number, chipSize = voxelSize): VoxelModel {
     const model = new VoxelModel(scene, voxelSize, debris, Vector3.Zero(), 0, undefined, chipSize);
+    model.shellSource=data;
     model.build(data, false);
     return model;
   }
@@ -114,7 +131,18 @@ export class VoxelModel {
   }
 
   /** The imported zombie rebuilds its skinned shell only after a voxel is removed. */
-  getActiveVoxels(): {x:number;y:number;z:number;colorIndex:number}[] {
+  getActiveVoxels(): ShellCell[] {
+    if(this.shellSource){
+      let cells=shellCells.get(this.shellSource);
+      if(!cells){
+        // Skinned models index a single chunk in the original file order.
+        cells=this.shellSource.voxels.map(v=>({x:v.x,y:v.z,z:v.y,colorIndex:v.colorIndex}));
+        shellCells.set(this.shellSource,cells);
+      }
+      const active:ShellCell[]=[];
+      for(const piece of this.piecesByGridKey.values())active.push(cells[piece.particleIndex]);
+      return active;
+    }
     return Array.from(this.piecesByGridKey.values(),piece=>({
       x:piece.gridX,y:piece.gridY,z:piece.gridZ,colorIndex:piece.colorIndex
     }));
@@ -281,6 +309,9 @@ export class VoxelModel {
   get remainingCells(): number { return this.activePieceCount; }
 
   disposeIntact(): void {
+    this.collapseSteps=undefined;
+    for(const {mesh} of this.pendingSections)mesh.dispose();
+    this.pendingSections.length=0;
     this.solidBody?.dispose();
     this.solidBody=undefined;
     this.disposeIntactMeshes();
@@ -327,21 +358,27 @@ export class VoxelModel {
     this.disposeIntact();
   }
 
-  collapseRigidSegments(segments:readonly {
-    name:string;
-    select:(gridX:number,gridY:number,gridZ:number)=>boolean;
-    impulse:Vector3;
-    gridOffset?:Vector3;
-    gridRotation?:Quaternion;
-    gridShift?:(x:number,y:number,z:number)=>Vector3 | undefined;
-  }[]):void {
+  // Build hidden fragments during the fall. Activate all of them together on
+  // the terminal animation key, including when a long frame skips that key.
+  prepareCollapse():void {
+    this.collapseSteps?.next();
+  }
+
+  collapseRigidSegments(segments:readonly RigidSegment[],staged=false):void {
+    this.collapseSteps=this.buildSections(segments);
+    if(!staged)this.finishCollapse();
+  }
+
+  private *buildSections(segments:readonly RigidSegment[]):Generator<void> {
     if(!this.activePieceCount)return;
     const groups=segments.map(segment=>({segment,pieces:[] as VoxelPiece[]}));
     for(const piece of this.piecesByGridKey.values()) {
-      const group=groups.find(item=>item.segment.select(piece.gridX,piece.gridY,piece.gridZ));
-      if(group)group.pieces.push(piece);
-      piece.isActive=false;
+      for(const group of groups)if(group.segment.select(piece.gridX,piece.gridY,piece.gridZ)){
+        group.pieces.push(piece);
+        break;
+      }
     }
+    yield;
     const sin=Math.sin(this.rotationY),cos=Math.cos(this.rotationY);
     for(const {segment,pieces} of groups) {
       if(!pieces.length)continue;
@@ -371,10 +408,23 @@ export class VoxelModel {
       const local=segment.impulse;
       const velocity=new Vector3(local.x*cos+local.z*sin,local.y,-local.x*sin+local.z*cos);
       const mass=Math.max(0.02,pieces.length*0.01);
+      mesh.setEnabled(false);
+      mesh.isPickable=false;
+      this.pendingSections.push({mesh,mass,velocity});
+      yield;
+    }
+  }
+
+  finishCollapse():void {
+    if(!this.collapseSteps)return;
+    while(!this.collapseSteps.next().done){ /* catch up after a long frame */ }
+    for(const {mesh,mass,velocity} of this.pendingSections){
+      mesh.setEnabled(true);
       this.fragments.register(mesh,'section',mass,velocity,
         new Vector3((Math.random()-0.5)*1.8,(Math.random()-0.5)*2.4,(Math.random()-0.5)*1.8),
         ()=>new PhysicsAggregate(mesh,PhysicsShapeType.BOX,{mass,friction:0.5,restitution:0.08},this.scene));
     }
+    this.pendingSections.length=0;
     this.activePieceCount=0;
     // Corpses can stay on the floor for several waves. Only their rigid fragments remain.
     this.pieces.length=0;
@@ -456,8 +506,8 @@ export class VoxelModel {
     }
 
     const half = this.voxelSize * 0.5;
-    const candidatePieces = worldBounds
-      ? this.getActivePiecesInWorldBounds(worldBounds)
+    const candidatePieces = worldBounds && !this.hasLocalDeformation
+      ? this.getPiecesInLocalBounds(this.getLocalBounds(worldBounds))
       : this.piecesByGridKey.values();
     const sin=Math.sin(this.rotationY), cos=Math.cos(this.rotationY);
     const diagonal=Math.abs(sin*cos)>1e-6;
@@ -468,6 +518,7 @@ export class VoxelModel {
     for (const piece of candidatePieces) {
       const worldPosition = this.getWorldPosition(piece.localPosition);
 
+      if (worldBounds && !this.intersectsPieceBounds(worldPosition,worldBounds)) continue;
       if (containsPoint && !containsPoint(worldPosition)) {
         continue;
       }
@@ -483,12 +534,22 @@ export class VoxelModel {
     return contactBounds;
   }
 
-  getDamageCandidates(worldBounds: VoxelWorldBounds): VoxelDamageCandidate[] {
-    if (this.activePieceCount === 0) {
-      return [];
+  getDamageCandidates(point: Vector3, radius:number): VoxelDamageCandidate[] {
+    if (!this.mayIntersectSphere(point,radius))return [];
+    // Posed limbs no longer follow the rest grid. Test the sphere in local space
+    // instead of building world AABBs and temporary vectors for every cell.
+    const center=this.getLocalPosition(point);
+    const radiusSquared=radius*radius;
+    const result:VoxelDamageCandidate[]=[];
+    let pieces:Iterable<VoxelPiece>;
+    if(this.hasLocalDeformation)pieces=this.piecesByGridKey.values();
+    else {
+      const extent=new Vector3(radius,radius,radius);
+      pieces=this.getPiecesInLocalBounds({min:center.subtract(extent),max:center.add(extent)});
     }
-
-    return this.getActivePiecesInWorldBounds(worldBounds).map((piece) => ({
+    for(const piece of pieces){
+      if(Vector3.DistanceSquared(center,piece.localPosition)>radiusSquared)continue;
+      result.push({
         voxelId: piece.id,
         worldPosition: this.getWorldPosition(piece.localPosition),
         depth01: piece.depth01,
@@ -497,7 +558,9 @@ export class VoxelModel {
         gridX:piece.gridX,
         gridY:piece.gridY,
         gridZ:piece.gridZ
-      }));
+      });
+    }
+    return result;
   }
 
   private *faceNeighbors(piece: VoxelPiece): IterableIterator<VoxelPiece> {
@@ -744,8 +807,11 @@ export class VoxelModel {
     // Carry the fractional chip between impacts so single-voxel hits also average one in two.
     const quota = entries.length * shooterDebrisConfig.visibleChipFraction + this.chipRemainder;
     this.chipRemainder = quota % 1;
-    const visible = Math.min(Math.floor(quota), shooterDebrisConfig.maxLooseChipsPerImpact);
-    const physical = Math.min(visible, shooterDebrisConfig.physicalChipsPerImpact, this.debrisController.freePhysicsSlots);
+    const visible = Math.min(Math.floor(quota),this.shellSource
+      ? shooterDebrisConfig.maxEnemyChipsPerImpact : shooterDebrisConfig.maxLooseChipsPerImpact);
+    const physical = Math.min(visible,this.shellSource
+      ? shooterDebrisConfig.physicalEnemyChipsPerImpact : shooterDebrisConfig.physicalChipsPerImpact,
+      this.debrisController.freePhysicsSlots);
     for (let i = 0; i < visible; ++i) {
       const { piece, damage } = entries[Math.floor((i + 0.5) * entries.length / visible)];
       const body = Math.floor((i + 1) * physical / visible) > Math.floor(i * physical / visible);
@@ -842,12 +908,7 @@ export class VoxelModel {
     return `${Math.floor(gridX / this.chunkSize)}:${Math.floor(gridY / this.chunkSize)}:${Math.floor(gridZ / this.chunkSize)}`;
   }
 
-  private getActivePiecesInWorldBounds(worldBounds: VoxelWorldBounds): VoxelPiece[] {
-    if (this.hasLocalDeformation) {
-      return Array.from(this.piecesByGridKey.values()).filter(piece =>
-        this.intersectsPieceBounds(this.getWorldPosition(piece.localPosition),worldBounds));
-    }
-    const localBounds = this.getLocalBounds(worldBounds);
+  private getPiecesInLocalBounds(localBounds: VoxelWorldBounds): VoxelPiece[] {
     const half = this.voxelSize * 0.5;
     const minX = this.clampGridCoordinate(
       Math.ceil((localBounds.min.x - half - this.gridOrigin.x) / this.voxelSize - 0.0001),
@@ -886,15 +947,7 @@ export class VoxelModel {
             voxelGridKey(gridX, gridY, gridZ, this.gridSizeX, this.gridSizeY)
           );
 
-          if (!piece) {
-            continue;
-          }
-
-          const worldPosition = this.getWorldPosition(piece.localPosition);
-
-          if (this.intersectsPieceBounds(worldPosition, worldBounds)) {
-            result.push(piece);
-          }
+          if (piece) result.push(piece);
         }
       }
     }
@@ -942,16 +995,10 @@ export class VoxelModel {
 
   private intersectsPieceBounds(worldPosition: Vector3, worldBounds: VoxelWorldBounds): boolean {
     const half = this.voxelSize * 0.5;
-    const pieceMin = worldPosition.subtract(new Vector3(half, half, half));
-    const pieceMax = worldPosition.add(new Vector3(half, half, half));
-
     return (
-      pieceMax.x >= worldBounds.min.x &&
-      pieceMin.x <= worldBounds.max.x &&
-      pieceMax.y >= worldBounds.min.y &&
-      pieceMin.y <= worldBounds.max.y &&
-      pieceMax.z >= worldBounds.min.z &&
-      pieceMin.z <= worldBounds.max.z
+      worldPosition.x + half >= worldBounds.min.x && worldPosition.x - half <= worldBounds.max.x &&
+      worldPosition.y + half >= worldBounds.min.y && worldPosition.y - half <= worldBounds.max.y &&
+      worldPosition.z + half >= worldBounds.min.z && worldPosition.z - half <= worldBounds.max.z
     );
   }
 

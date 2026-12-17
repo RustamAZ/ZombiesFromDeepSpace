@@ -91,10 +91,10 @@ export class Zombie extends ZombieActor {
         this.ai.applyKnockback(normal.negate(), impact.knockbackSpeed);
       this.ai.applyHitSlow(this.config.hitSlowSeconds);
       this.takeDamage(impact.damage);
-    }, () => this.destructionEnabled);
+    }, () => this.destructionEnabled && this.state!=='dead');
     this.target.setAfterDamage(() => this.refreshShell());
     this.target.setBeforeDamage(() => this.syncImportedHitPose());
-    if (this.world.profiler) this.target.setHitTiming(elapsed => this.world.profiler!.addZombie('damage', elapsed));
+    this.target.setHitProfiler(world.profiler);
     this.importedModel?.enableExplicitCoreSupport(color => importedCfg.coreColorIndices.includes(color));
     this.damageMeshes = [
       ...model.getIntactMeshes(), ...(this.importedModel?.getIntactMeshes() ?? []),
@@ -117,11 +117,12 @@ export class Zombie extends ZombieActor {
   }
 
   setVisualMode(mode: ZombieVisualMode): void {
+    if(this.state==='dead')return;
     this.visualMode = mode !== 'procedural' && !this.imported ? 'procedural' : mode;
     this.syncVisualSelection();
     this.target.model.setPose(this.ai.position, this.modelYaw(this.ai.yaw),
       this.visualMode === 'procedural'
-        ? (this.state === 'dead' ? this.deathLean : this.wallAttack.lean) + this.ai.attackLean * this.config.attackLean : 0);
+        ? this.wallAttack.lean + this.ai.attackLean * this.config.attackLean : 0);
   }
 
   setDestructionEnabled(enabled: boolean): void {
@@ -260,6 +261,13 @@ export class Zombie extends ZombieActor {
 
   private updateDeath(dt: number, animate: boolean): void {
     if (this.deathCollapsed) return;
+    const deadModel = this.target.model;
+    if(this.walkerV2 && deadModel===this.importedModel){
+      if(this.deathTime===this.config.deathFallSeconds)
+        collapseWalker(deadModel,this.position,this.modelYaw(this.ai.yaw),this.importedCell,
+          this.visualMode==='imported-animated',this.options.asset?.version,true);
+      deadModel.prepareCollapse();
+    }
     this.deathTime -= dt;
     this.deathLean = this.config.deathFallLean * (1 - Math.max(0, this.deathTime) / this.config.deathFallSeconds);
     // Detached chunks must originate from the final fallen pose, even behind a wall.
@@ -276,10 +284,8 @@ export class Zombie extends ZombieActor {
       this.imported?.dispose();
       this.importedDisposed = true;
     }
-    const deadModel = this.target.model;
     if (this.visualMode === 'procedural') deadModel.collapseRigidBands(this.config.headStartRow, this.appliedHeadYaw);
-    else if(this.walkerV2)collapseWalker(deadModel,this.position,this.modelYaw(this.ai.yaw),this.importedCell,
-      this.visualMode==='imported-animated',this.options.asset?.version);
+    else if(this.walkerV2)deadModel.finishCollapse();
     else collapseImportedBody(deadModel);
     if (this.proceduralModel !== deadModel) this.proceduralModel.disposeAll();
     if (this.importedModel && this.importedModel !== deadModel) this.importedModel.disposeAll();
