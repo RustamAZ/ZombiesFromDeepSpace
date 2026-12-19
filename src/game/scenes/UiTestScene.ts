@@ -1,4 +1,5 @@
 import { gameDialogs } from '../ui/components/GameDialogs';
+import { coreConfig } from '../entities/core/config';
 import { languages, type Language } from '../data/settings/LanguageSettings';
 import { hudTexts } from '../data/localization/hudTexts';
 import { healthBar } from '../ui/components/GameControls';
@@ -54,7 +55,7 @@ export class UiTestScene {
     let hp=80;
     const player=healthBar('heart','player',hp,100);
     root.querySelector('.ut-player')!.prepend(player.element);
-    root.querySelector('.ut-wave')!.prepend(healthBar('core','core',160,200).element);
+    root.querySelector('.ut-wave')!.prepend(healthBar('core','core',coreConfig.maxHealth*.8,coreConfig.maxHealth).element);
     let message=0;
     const nextMessage=()=>{
       if(root.querySelector('dialog[open]') || document.hidden)return;

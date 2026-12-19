@@ -5,6 +5,7 @@ import { languages,languageSettings } from '../data/settings/LanguageSettings';
 import { gameDialogs } from './components/GameDialogs';
 import { bindHudStyle,translateHud } from './components/HudLayout';
 import { hudStyle } from '../data/settings/HudStyle';
+import { hudTexts } from '../data/localization/hudTexts';
 
 export class SettingsScreen {
   private readonly settings:HTMLDialogElement;
@@ -13,7 +14,7 @@ export class SettingsScreen {
   private readonly unsubscribeLanguage:()=>void;
 
   constructor(root:HTMLElement,audio:GameAudio,sensitivity:LookSensitivity,
-    pause:(exit:boolean)=>void,onContinue:()=>void,onMenu:()=>void) {
+    pause:(exit:boolean)=>void,onContinue:()=>void,onMenu:()=>void,unstuck:()=>boolean) {
     const touch=root.classList.contains('touch');
     const mode=touch?'mobile':'desktop';
     const {settings,exit}=gameDialogs(touch,Math.round(audio.volume*100),sensitivity.percent(mode));
@@ -42,6 +43,12 @@ export class SettingsScreen {
     root.querySelector<HTMLButtonElement>('[data-icon=gear]')!.onclick=()=>pause(false);
     root.querySelector<HTMLButtonElement>('[data-icon=exit]')!.onclick=()=>pause(true);
     const resume=()=>{this.close();onContinue();};
+    const recover=settings.querySelector<HTMLButtonElement>('[data-unstuck]')!;
+    recover.onclick=()=>{
+      if(unstuck())resume();
+      else recover.textContent=hudTexts[languageSettings.language].unstuckFailed;
+    };
+    settings.onclose=()=>{recover.textContent=hudTexts[languageSettings.language].unstuck;};
     settings.querySelector<HTMLButtonElement>('[data-continue]')!.onclick=resume;
     settings.querySelector<HTMLButtonElement>('[data-icon=close]')!.onclick=resume;
     settings.oncancel=event=>{event.preventDefault();resume();};

@@ -24,6 +24,8 @@ import { ProjectileSpawner } from '../../systems/projectiles/ProjectileSpawner';
 import { Workshop } from './Workshop';
 import { PlayerProfile } from '../../data/profile/PlayerProfile';
 import { graphicsSettings } from '../../data/settings/GraphicsSettings';
+import { SandboxController } from '../../levels/sandbox/SandboxController';
+import { SandboxPanel } from '../../ui/sandbox/SandboxPanel';
 import { RunHud } from '../../ui/RunHud';
 import { LevelResultScreen } from '../../ui/LevelResultScreen';
 import type { LevelDefinition } from '../../levels/LevelDefinition';
@@ -71,7 +73,7 @@ export class FirstPersonGame {
     sun.onDisposeObservable.addOnce(graphicsSettings.subscribe(simplified => sun.setEnabled(!simplified)));
     let game: FirstPersonGame | undefined;
     try {
-      const experimentEnabled = import.meta.env.DEV || new URLSearchParams(location.search).has('zombieExperiment');
+      const experimentEnabled = (import.meta.env.DEV && !level.sandbox) || new URLSearchParams(location.search).has('zombieExperiment');
       const assets = await WorkshopAssets.load(scene, level);
       game = new FirstPersonGame(canvas, engine, scene, audio, level, profile, onResult, onMenu, saveProgress,
         assets, experimentEnabled);
@@ -97,6 +99,8 @@ export class FirstPersonGame {
   private readonly campaign?:CampaignSession;
   private readonly galaxyMap?:GalaxyMap;
   private readonly settings: SettingsScreen;
+  private readonly sandbox?: SandboxController;
+  private readonly sandboxPanel?: SandboxPanel;
   private repairPending=false;
   private readonly input: InputController;
   private readonly zombieExperimentHud?: ZombieExperimentHud;
@@ -130,7 +134,7 @@ export class FirstPersonGame {
     this.workshop = new Workshop(scene, this.projectiles, damage, this.profile, level, () => this.lose(), sound => this.audio.play(sound),
       { asset: assets.zombie, flyAsset: assets.flyZombie, chefAsset:assets.chefZombie, tankAsset:assets.tankZombie,
         mode: initialZombieMode, destructionEnabled: true },
-      assets, this.heldItemMotion.anchor, fraction=>this.player.heal(fraction),
+      assets, this.heldItemMotion.anchor, this.player,
       {camera:this.player.camera,health:()=>this.player.health/this.player.maxHealth,saveProgress},this.frameProfiler);
     this.hud = new RunHud(level,this.workshop.cleanup);
     this.frameProfiler?.attach(this.workshop.statistics,scene,this.hud.root,this.hud.fps);
@@ -164,7 +168,7 @@ export class FirstPersonGame {
     this.player.setEquipment(new PlayerEquipment(slots, 'primary'));
     this.workshop.registerVacuum(vacuum);
     this.equipmentHud = new EquipmentHud(this.hud.root,this.player.equipment,id=>{
-      if(this.playing && !this.workshop.rooms.activeControl && (id!=='cleanup'||this.workshop.canMaintain))
+      if(this.playing && !this.workshop.rooms.activeControl && this.canSelect(id))
         this.player.selectEquipment(id,this.input.primaryAction);
     });
     this.turretStatusHud = new TurretStatusHud(this.hud.root,this.workshop.placedTurrets,this.workshop.layout);
@@ -173,7 +177,13 @@ export class FirstPersonGame {
       void this.play(this.pausedFromTouch).catch(()=>{
         document.querySelector<HTMLElement>('#status')!.textContent=texts.pointerLockError;
       });
-    },onMenu);
+    },onMenu,()=>{
+      const point=this.workshop.recoveryPoint(this.player.feet);
+      const control=this.workshop.rooms.activeControl;
+      if(!point || (control && !control.tryLeave()))return false;
+      this.player.teleport(point);
+      return true;
+    });
     if(this.workshop.navigation) {
       const resume=()=>{void this.play(this.pausedFromTouch).catch(()=>this.settings.open());};
       if(level.campaign){
@@ -187,11 +197,11 @@ export class FirstPersonGame {
       }
       this.galaxyMap=new GalaxyMap(this.workshop.navigation.travel,resume,this.campaign);
     }
-    if (import.meta.env.DEV || new URLSearchParams(location.search).has('turretDebug'))
+    if ((import.meta.env.DEV && !level.sandbox) || new URLSearchParams(location.search).has('turretDebug'))
       this.turretVisibilityHud = new TurretVisibilityHud(this.workshop.defenses);
     if (experimentEnabled)
       this.zombieExperimentHud = new ZombieExperimentHud(engine, scene, this.workshop.zombies, this.workshop.statistics, initialZombieMode, true);
-    if (import.meta.env.DEV) {
+    if (import.meta.env.DEV && level.id!=='tutorial' && !level.sandbox) {
       const tuning = this.tuning = new PoseTuningController({
         playing: () => this.playing,
         canOpen: () => !this.defeat && !this.settings.isOpen && !(this.galaxyMap?.isOpen || this.campaign?.isOpen),
@@ -226,8 +236,16 @@ export class FirstPersonGame {
           preview: enabled => vacuumHand.setPreview(enabled)
         });
     }
+    if(level.sandbox){
+      this.sandbox=new SandboxController(level.sandbox,this.workshop,this.player,()=>this.onResult(false));
+      this.sandboxPanel=new SandboxPanel(this.sandbox,()=>{
+        this.touchPlaying=false;
+        if(document.pointerLockElement===canvas)document.exitPointerLock();
+        this.syncInput();
+      },touch=>this.play(touch),this.onMenu,()=>!this.settings.isOpen && !this.galaxyMap?.isOpen);
+    }
     this.hud.update(this.player,this.workshop.core,this.profile,this.workshop.runProfile,this.workshop.waves,this.workshop.scenario);
-    this.equipmentHud.update(this.player.equipment, this.workshop.canMaintain);
+    this.equipmentHud.update(this.player.equipment, this.workshop.canMaintain,this.workshop.tutorial?.lockedSlot);
     this.turretStatusHud.update();
     const opts = { signal: this.events.signal };
     document.addEventListener('pointerlockchange', () => {
@@ -252,11 +270,11 @@ export class FirstPersonGame {
   }
 
   private get playing(): boolean {
-    return !this.defeat && !(this.galaxyMap?.isOpen || this.campaign?.isOpen) && (this.touchPlaying || document.pointerLockElement === this.canvas);
+    return !this.defeat && !this.sandboxPanel?.isOpen && !(this.galaxyMap?.isOpen || this.campaign?.isOpen) && (this.touchPlaying || document.pointerLockElement === this.canvas);
   }
 
   async play(touch: boolean): Promise<void> {
-    if (this.defeat || (this.galaxyMap?.isOpen || this.campaign?.isOpen)) return;
+    if (this.defeat || this.sandboxPanel?.isOpen || (this.galaxyMap?.isOpen || this.campaign?.isOpen)) return;
     this.audio.unlock();
     this.pausedFromTouch = touch;
     this.touchPlaying = touch;
@@ -280,7 +298,7 @@ export class FirstPersonGame {
   }
 
   private openSettings(exit=false): void {
-    if (this.defeat || this.settings.isOpen || (this.galaxyMap?.isOpen || this.campaign?.isOpen)) return;
+    if (this.defeat || this.sandboxPanel?.isOpen || this.settings.isOpen || (this.galaxyMap?.isOpen || this.campaign?.isOpen)) return;
     this.tuning?.hide();
     this.pausedFromTouch = this.touchPlaying;
     this.touchPlaying = false;
@@ -376,7 +394,7 @@ export class FirstPersonGame {
         if (profiler) profiler.add('projectiles', profiler.stamp() - started);
         started = profiler?.stamp() ?? 0;
         const used = this.player.updatePrimaryAction(this.input.primaryAction,
-          !busy && !this.workshop.carry.item && !this.handView?.isShowing, this.time, dt,
+          !busy && !this.workshop.carry.item && !this.handView?.isShowing && (this.workshop.tutorial?.canUseItem ?? true), this.time, dt,
           presses, this.input.allowAutoFire && this.damage.hasActors);
         if (used && this.player.equipment.selectedId === 'primary') this.audio.play('shot');
         if (profiler) profiler.add('heldItem', profiler.stamp() - started);
@@ -390,11 +408,14 @@ export class FirstPersonGame {
         if (this.player.health < playerHealth) this.audio.play('hurt');
         this.player.setHealthMultiplier(this.workshop.buffs.healthMultiplier);
         this.enforceEquipmentAvailability();
-        this.equipmentHud.update(this.player.equipment, this.workshop.canMaintain);
+        this.equipmentHud.update(this.player.equipment, this.workshop.canMaintain,this.workshop.tutorial?.lockedSlot);
         this.turretStatusHud.update();
         this.hud.update(this.player,this.workshop.core,this.profile,this.workshop.runProfile,this.workshop.waves,
-          this.workshop.scenario,this.turretStatusHud.ammoNotice);
-        if (this.player.isDead) this.lose();
+          this.workshop.scenario,this.turretStatusHud.ammoNotice,dt,this.workshop.tutorialTarget);
+        if(this.sandbox){
+          if(this.sandbox.update(dt))this.sandboxPanel!.open();
+        }
+        else if (this.player.isDead) this.lose();
         else this.campaign?.update();
         if (profiler) profiler.add('ui', profiler.stamp() - started);
       } else {
@@ -422,7 +443,7 @@ export class FirstPersonGame {
       const effect=this.workshop.rooms.playerEffect;
       this.hud.showBuff(this.workshop.buffs,!mobile && this.workshop.canMaintain ?
         this.workshop.rooms.repairPrice(this.getAimRay()) : undefined,(effect?.speedMultiplier ?? 1)<1,action.shopBlock);
-      this.worldLabels.update(this.player.feet,action,mobile);
+      this.worldLabels.update(this.player.feet,action,mobile,this.sandboxPanel?.editingRoom);
       this.turretVisibilityHud?.update();
       this.zombieExperimentHud?.update(dt);
       if (profiler) profiler.add('ui', profiler.stamp() - started);
@@ -433,6 +454,7 @@ export class FirstPersonGame {
   }
 
   dispose(): void {
+    this.sandboxPanel?.dispose();
     this.campaign?.dispose();
     this.events.abort();
     this.input.dispose();
@@ -455,17 +477,18 @@ export class FirstPersonGame {
   }
 
   private lose(): void {
+    if(this.sandbox)return;
     if (this.defeat) return;
     this.settings.close();
     this.tuning?.hide();
-    this.level.campaign?.end();
+    if(!this.workshop.tutorial)this.level.campaign?.end();
     this.audio.play('lose');
     const completed = this.workshop.scenario.defeatCompletesLevel;
     if (completed) {
       this.level.recordCompletion?.(this.profile);
       this.saveProgress();
     }
-    this.defeat = new LevelResultScreen(completed, () => this.onResult(completed), this.onMenu);
+    this.defeat = new LevelResultScreen(completed, () => this.onResult(completed || (this.level.id==='tutorial' && !this.workshop.tutorial)), this.onMenu);
     this.touchPlaying = false; this.syncInput();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
   }
@@ -476,10 +499,16 @@ export class FirstPersonGame {
   }
 
   private repairPrice(){
+    if(this.workshop.tutorial && this.workshop.tutorial.step!=='repair')return;
     if(!this.workshop.canMaintain || this.workshop.carry.item)return;
     const ray=this.getAimRay();
     if(this.workshop.hammer.canRepairFixture(ray,hammerConfig.meleeRange,this.player.feet))return 0;
     return this.workshop.rooms.repairPrice(ray,hammerConfig.meleeRange);
+  }
+
+  private canSelect(id:EquipmentSlotId){
+    const lock=this.workshop.tutorial?.lockedSlot;
+    return (!lock || id===lock) && (id!=='cleanup' || this.workshop.canMaintain);
   }
 
   private consumeEquipmentSelection(blocked:boolean): void {
@@ -488,7 +517,7 @@ export class FirstPersonGame {
       ['selectThrowable','throwable'], ['selectConsumable','consumable']
     ];
     for (const [command, id] of commands) {
-      if (!this.input.consume(command) || blocked || id === 'cleanup' && !this.workshop.canMaintain) continue;
+      if (!this.input.consume(command) || blocked || !this.canSelect(id)) continue;
       this.player.selectEquipment(id, this.input.primaryAction);
     }
   }

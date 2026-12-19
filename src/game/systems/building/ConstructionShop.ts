@@ -44,6 +44,8 @@ export class ConstructionShop {
   private get price(): number { return this.catalog.get(shopItemType)!.price; }
 
   get installPosition(): Vector3 | undefined { return this.candidate?.valid ? this.candidate.position : undefined; }
+  get buttonPosition(){return this.station.button;}
+  get kitPosition(){return this.kit.inWorld ? this.kit.position : undefined;}
 
   interaction(position: Vector3, aim: Ray, canPurchase: boolean): InteractionActions | undefined {
     const kit = this.kit;
@@ -87,7 +89,8 @@ export class ConstructionShop {
   show(dt: number, position: Vector3, action: InteractionActions, coins: number): void {
     if (this.station.update(dt)) this.kit.eject(this.station.outlet, this.station.forward);
     this.station.priceDisplay.update(this.price, coins);
-    this.buildingView.update(this.station.button, position, this.carry.item === this.kit, this.candidate, action, coins);
+    const yaw=this.candidate && this.layout.level.rooms[this.candidate.roomId].turretPads?.yawRadians;
+    this.buildingView.update(this.station.button, position, this.carry.item === this.kit, this.candidate, action, coins, yaw);
   }
 
   dispose(): void {
@@ -135,7 +138,7 @@ export class ConstructionShop {
     const point = aim.origin.add(aim.direction.scale(distance));
     const roomId = this.layout.nearestRoomId(point.x, point.z);
     const cell = this.placement.candidate(point, roomId, this.layout.center(roomId)), p = cell.position;
-    if (this.layout.level.rooms[roomId].module && Vector3.DistanceSquared(point,p)>1.25**2) return;
+    if (this.placement.hasFixedSlots(roomId) && Vector3.DistanceSquared(point,p)>buildingConfig.slotSnapRadiusMeters**2) return;
     const delta = p.add(new Vector3(0, 0.06, 0)).subtract(aim.origin), reach = delta.length();
     const visible = reach <= buildingConfig.reach && !this.scene.pickWithRay(new Ray(aim.origin, delta.scale(1 / reach), reach),
       mesh => mesh.isEnabled() && (mesh.metadata?.placementBlocker ||

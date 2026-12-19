@@ -90,7 +90,7 @@ export class Zombie extends ZombieActor {
       if (impact.knockbackSpeed && impact.knockbackSpeed > 0)
         this.ai.applyKnockback(normal.negate(), impact.knockbackSpeed);
       this.ai.applyHitSlow(this.config.hitSlowSeconds);
-      this.takeDamage(impact.damage);
+      this.applyDamage(impact.damage,impact.source);
     }, () => this.destructionEnabled && this.state!=='dead');
     this.target.setAfterDamage(() => this.refreshShell());
     this.target.setBeforeDamage(() => this.syncImportedHitPose());

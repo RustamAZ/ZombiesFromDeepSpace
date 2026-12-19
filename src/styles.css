@@ -93,6 +93,13 @@ body {
   #game-frame:not(.testing-ui):has(#workshop[hidden]) { height:100%; aspect-ratio:auto }
 }
 .menu-content { text-align: center; padding: 18px; }
+.run-menu { display:grid; gap:14px; }
+#new-run {
+  padding:11px 16px; border:1px solid #9cded0; border-radius:4px;
+  background:#193541; color:#d5fff7; font:inherit; font-weight:700; cursor:pointer;
+}
+#new-run:enabled:hover { background:#27515c; }
+#new-run:disabled { opacity:.5; cursor:wait; }
 .level-menu { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-top:22px; }
 .level-menu button { padding:12px 16px; border:1px solid #9cded0; border-radius:4px; background:#278784; color:#fff; font:inherit; cursor:pointer; }
 .level-menu button:disabled { opacity:.5; cursor:not-allowed; }
@@ -103,6 +110,8 @@ body {
   .menu-content .menu-mark { display:none; }
   #main-menu .menu-content h1 { font-size:28px; margin:0 0 10px; }
   #main-menu #start-game { padding:8px 18px; }
+  .run-menu { gap:11px; }
+  #new-run { padding:8px 12px; }
   .level-menu { margin-top:10px; gap:8px; }
   .level-menu button { padding:8px 10px; font-size:12px; }
   #workshop .defeat-screen { gap:8px; padding:12px; }
@@ -119,7 +128,7 @@ body {
   padding: 14px 32px; border: 0; border-radius: 4px; background: #ffcb46;
   color: #223d4b; box-shadow: 0 4px #ad752a; font: inherit; font-weight: 800; cursor: pointer;
 }
-#start-game:focus-visible { outline: 3px solid #9cded0; outline-offset: 5px; }
+.run-menu button:focus-visible { outline: 3px solid #9cded0; outline-offset: 5px; }
 #start-game:disabled { opacity: .8; cursor: wait; }
 #menu-status:empty { display: none; }
 

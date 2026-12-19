@@ -30,41 +30,71 @@ export type NavigationPath = {
   searchArea?: NavigationArea;
 };
 
-// One-unit columns can contain several walkable heights (e.g. below and above a balcony).
-export class NavigationGrid {
-  private readonly columns = new Map<string, Set<Solid>>();
-  private readonly graph = createGraph<Vector3, NavigationEdge>();
-  private readonly nodes = new Map<string, string[]>();
+// One geometry index and one graph for all movement profiles on this map.
+class NavigationGeometry {
+  readonly columns = new Map<string, Set<Solid>>();
+  readonly graph = createGraph<Vector3, NavigationEdge>();
+  readonly nodes = new Map<string, string[]>();
   readonly changes = new NavigationChanges();
-  private readonly graphChanges = new NavigationChanges();
-  private readonly doorsWithGeometryEdits = new Set<Bounds>();
-  private readonly breaches = new Map<string, Set<Breach>>();
+  readonly graphChanges = new NavigationChanges();
+  readonly flightChanges = new NavigationChanges();
+  readonly doorsWithGeometryEdits = new Set<Bounds>();
+  readonly flightOpenings = new Set<Bounds>();
+  readonly breaches = new Map<string, Set<Breach>>();
+  readonly flights: NavigationGrid[] = [];
   // Geometry is updated immediately. Several hits may dirty the same graph column before the next search.
-  private readonly dirtyColumns = new Map<string, boolean>();
-  private readonly routes = new NavigationRoutes(this.graph, this.graphChanges, (from, to, canBreak) =>
-    this.segmentPassable(from, to, canBreak));
+  readonly dirtyColumns = new Map<string, boolean>();
+}
+
+export class NavigationGrid {
+  private readonly routes: NavigationRoutes;
+  private get graph() { return this.geometry.graph; }
+  get changes() { return this.geometry.changes; }
   get revision(): number { return this.changes.revision; }
 
-  constructor(readonly radius: number, readonly height: number) {}
+  constructor(readonly radius: number, readonly height: number,
+    private readonly geometry = new NavigationGeometry(), private readonly clearance = 0) {
+    const flightIndex = clearance > 0 ? geometry.flights.length : undefined;
+    this.routes = new NavigationRoutes(geometry.graph, clearance ? geometry.flightChanges : geometry.graphChanges,
+      (from, to, canBreak) => this.segmentPassable(from, to, canBreak), flightIndex);
+    if (clearance) geometry.flights.push(this);
+  }
+
+  /** Both bounds are metres above the local deck. Positions stay in floor coordinates. */
+  forFlight(bottom: number, top: number): NavigationGrid {
+    if (!(bottom > 0 && top > bottom)) throw new RangeError('Invalid flight envelope');
+    return this.geometry.flights.find(grid => grid.clearance === bottom && grid.height === top)
+      ?? new NavigationGrid(this.radius, top, this.geometry, bottom);
+  }
+
+  private clearPaths(): void {
+    this.routes.clearPaths();
+    for (const grid of this.geometry.flights) grid.routes.clearPaths();
+  }
 
   add(s: Solid): void { this.index(s, true); }
   remove(s: Solid): void { this.index(s, false); }
 
-  doorGeometryChanged(area: Bounds): void { this.doorsWithGeometryEdits.add(area); }
+  doorGeometryChanged(area: Bounds): void { this.geometry.doorsWithGeometryEdits.add(area); }
+
+  // A hole at head height may open before the floor-level stack is empty.
+  flightOpeningChanged(area: Bounds): void {
+    if (this.geometry.flights.length) this.geometry.flightOpenings.add(area);
+  }
 
   trackBreach(door: Breach, enabled: boolean): void {
     this.eachColumn(door.bounds, this.radius * 4, column => {
-      let local = this.breaches.get(column);
+      let local = this.geometry.breaches.get(column);
       if (enabled) {
-        if (!local) this.breaches.set(column, local = new Set());
+        if (!local) this.geometry.breaches.set(column, local = new Set());
         local.add(door);
-      } else if (local?.delete(door) && !local.size) this.breaches.delete(column);
+      } else if (local?.delete(door) && !local.size) this.geometry.breaches.delete(column);
     });
   }
 
   breachAhead(position: Vector3, goal: Vector3, scope: NavigationScope): Breach | undefined {
-    if (!this.breaches.size) return undefined;
-    const local = this.breaches.get(key(Math.floor(position.x), Math.floor(position.z)));
+    if (!this.geometry.breaches.size) return undefined;
+    const local = this.geometry.breaches.get(key(Math.floor(position.x), Math.floor(position.z)));
     if (!local) return undefined;
     let nearest: Breach | undefined, best = Infinity;
     for (const door of local) {
@@ -98,30 +128,47 @@ export class NavigationGrid {
 
   private dirtyGraphArea(area: Bounds, changesStaticGeometry: boolean): void {
     const padding = this.radius + 2;
-    this.graphChanges.record(area.min, area.max, padding);
+    this.geometry.graphChanges.record(area.min, area.max, padding);
+    if (this.geometry.flights.length) this.geometry.flightChanges.record(area.min, area.max, padding);
     this.eachColumn(area, padding, key => {
-      if (changesStaticGeometry || !this.dirtyColumns.has(key)) this.dirtyColumns.set(key, changesStaticGeometry);
+      if (changesStaticGeometry || !this.geometry.dirtyColumns.has(key)) this.geometry.dirtyColumns.set(key, changesStaticGeometry);
     });
   }
 
   pathUnchanged(revision:number, area?:NavigationArea, blocker?:NavigationCell): boolean {
+    if (this.clearance && blocker?.door && !this.containsCell(blocker)) return false;
     if (revision === this.revision) return true;
     if (blocker?.door) return blocker.door.revision <= revision;
     return this.changes.unchanged(revision, blocker ? NavigationArea.segment(blocker.min,blocker.max) : area);
   }
 
   private refreshChangedEdges(): void {
-    for (const area of this.doorsWithGeometryEdits) this.dirtyGraphArea(area, false);
-    this.doorsWithGeometryEdits.clear();
-    for (const [column, changesStaticGeometry] of this.dirtyColumns) {
-      for (const id of this.nodes.get(column) ?? []) {
+    for (const area of this.geometry.doorsWithGeometryEdits) {
+      this.geometry.flightOpenings.delete(area);
+      this.dirtyGraphArea(area, false);
+    }
+    this.geometry.doorsWithGeometryEdits.clear();
+    if (this.clearance && this.geometry.flightOpenings.size) {
+      const padding = this.radius + 2;
+      for (const area of this.geometry.flightOpenings) {
+        this.geometry.flightChanges.record(area.min, area.max, padding);
+        this.eachColumn(area, padding, column => {
+          for (const id of this.geometry.nodes.get(column) ?? [])
+            this.graph.forEachLinkedNode(id, (_, link) => { link.data.flights = undefined; });
+        });
+      }
+      this.geometry.flightOpenings.clear();
+    }
+    for (const [column, changesStaticGeometry] of this.geometry.dirtyColumns) {
+      for (const id of this.geometry.nodes.get(column) ?? []) {
         this.graph.forEachLinkedNode(id, (_, link) => {
           link.data.blocked = undefined;
+          link.data.flights = undefined;
           if (changesStaticGeometry) link.data.blockedIgnoringDoors = undefined;
         });
       }
     }
-    this.dirtyColumns.clear();
+    this.geometry.dirtyColumns.clear();
   }
 
   private eachColumn(b: Bounds, pad: number, visit: (k: string) => void): void {
@@ -131,8 +178,8 @@ export class NavigationGrid {
 
   private index(s: Solid, add: boolean): void {
     this.eachColumn(s, this.radius + 0.01, k => {
-      let bucket = this.columns.get(k);
-      if (!bucket && add) this.columns.set(k, bucket = new Set());
+      let bucket = this.geometry.columns.get(k);
+      if (!bucket && add) this.geometry.columns.set(k, bucket = new Set());
       if (add) bucket!.add(s); else bucket?.delete(s);
     });
   }
@@ -150,7 +197,7 @@ export class NavigationGrid {
   }
 
   groundHeight(x:number,z:number):number|undefined {
-    const column=this.columns.get(key(Math.floor(x),Math.floor(z)));
+    const column=this.geometry.columns.get(key(Math.floor(x),Math.floor(z)));
     let height:number|undefined;
     if (column) for (const s of column)
       if (s.floor && this.over(x,z,s,.01)) height=Math.max(height ?? -Infinity,this.top(s,z));
@@ -158,8 +205,8 @@ export class NavigationGrid {
   }
 
   build(): void {
-    this.routes.clearPaths();
-    for (const [k, solids] of this.columns) {
+    this.clearPaths();
+    for (const [k, solids] of this.geometry.columns) {
       const [x,z] = k.split(':').map(Number);
       const ids: string[] = [];
       for (const s of solids) {
@@ -167,11 +214,11 @@ export class NavigationGrid {
         const y = this.top(s,z), id = k + ':' + y.toFixed(2);
         if (!ids.includes(id)) { ids.push(id); this.graph.addNode(id,new Vector3(x,y,z)); }
       }
-      if (ids.length) this.nodes.set(k,ids);
+      if (ids.length) this.geometry.nodes.set(k,ids);
     }
     this.graph.forEachNode(n => {
       for (const [dx,dz] of [[1,0],[0,1],[1,1],[-1,1]]) {
-        for (const id of this.nodes.get(key(n.data.x+dx,n.data.z+dz)) ?? []) {
+        for (const id of this.geometry.nodes.get(key(n.data.x+dx,n.data.z+dz)) ?? []) {
           if (Math.abs(this.graph.getNode(id)!.data.y-n.data.y) <= 0.55) this.routes.connect(n.id, id);
         }
       }
@@ -196,7 +243,7 @@ export class NavigationGrid {
     const extent = Math.ceil(Math.hypot(depth, halfWidth));
     for (let x = Math.floor(center.x) - extent; x <= Math.ceil(center.x) + extent; ++x) {
       for (let z = Math.floor(center.z) - extent; z <= Math.ceil(center.z) + extent; ++z) {
-        for (const id of this.nodes.get(key(x, z)) ?? []) {
+        for (const id of this.geometry.nodes.get(key(x, z)) ?? []) {
           const p = this.graph.getNode(id)!.data;
           if (along(p) > -face || !inside(p) || !this.isPointPassable(p)) continue;
           visited.add(id);
@@ -218,17 +265,21 @@ export class NavigationGrid {
   }
 
   breakableAt(p:Vector3): NavigationCell | undefined {
-    for (const cell of this.columns.get(key(Math.floor(p.x),Math.floor(p.z))) ?? []) {
-      if (!cell.breakable || cell.max.y<=p.y || cell.min.y>=p.y+this.height) continue;
+    for (const cell of this.geometry.columns.get(key(Math.floor(p.x),Math.floor(p.z))) ?? []) {
+      if (!cell.breakable || cell.max.y<=p.y+this.clearance || cell.min.y>=p.y+this.height) continue;
       if (footprintDistanceSquared(p,cell)<=this.radius*this.radius) return cell;
     }
     return undefined;
   }
 
-  canStrikeCell(from:Vector3,cell:NavigationCell,reach:number):boolean {
+  private containsCell(cell:NavigationCell):boolean {
     const x=Math.floor((cell.min.x+cell.max.x)*0.5), z=Math.floor((cell.min.z+cell.max.z)*0.5);
-    return cell.max.y>from.y && cell.min.y<from.y+this.height &&
-      footprintDistanceSquared(from,cell)<=reach*reach && this.columns.get(key(x,z))?.has(cell)===true;
+    return this.geometry.columns.get(key(x,z))?.has(cell)===true;
+  }
+
+  canStrikeCell(from:Vector3,cell:NavigationCell,reach:number):boolean {
+    return cell.max.y>from.y+this.clearance && cell.min.y<from.y+this.height &&
+      footprintDistanceSquared(from,cell)<=reach*reach && this.containsCell(cell);
   }
 
   breakableAhead(from:Vector3,toward:Vector3,distance:number): NavigationCell | undefined {
@@ -253,17 +304,17 @@ export class NavigationGrid {
     let best=Infinity;
     for (let x=Math.floor(from.x-reach);x<=Math.floor(from.x+reach);++x) {
       for (let z=Math.floor(from.z-reach);z<=Math.floor(from.z+reach);++z) {
-        for (const cell of this.columns.get(key(x,z)) ?? []) {
+        for (const cell of this.geometry.columns.get(key(x,z)) ?? []) {
           if (seen.has(cell)) continue;
           seen.add(cell);
-          if (!cell.breakable || (door && cell.door!==door) || cell.max.y<=from.y || cell.min.y>=from.y+this.height) continue;
+          if (!cell.breakable || (door && cell.door!==door) || cell.max.y<=from.y+this.clearance || cell.min.y>=from.y+this.height) continue;
           const dist2=footprintDistanceSquared(from,cell);
           if (dist2>reach*reach) continue;
           const center=cell.min.add(cell.max).scaleInPlace(0.5);
           const forward=(center.x-from.x)*direction.x+(center.z-from.z)*direction.z;
           if (forward < -0.15) continue;
           const lateral=(center.x-from.x)*direction.z-(center.z-from.z)*direction.x;
-          const score=dist2+0.15*lateral*lateral+0.06*(center.y-from.y-this.height*0.5)**2;
+          const score=dist2+0.15*lateral*lateral+0.06*(center.y-from.y-(this.height+this.clearance)*0.5)**2;
           if (score<best) { best=score; nearest=cell; }
         }
       }
@@ -319,7 +370,7 @@ export class NavigationGrid {
 
   // A usable gap in a voxel doorway may lie entirely between two metre-grid lanes.
   addDoorLanes(x: number, z: number, yaw: number, width: number, cellSize: number, y=0): void {
-    this.routes.clearPaths();
+    this.clearPaths();
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     const lanes=Math.round(width/cellSize)*2;
     for (let i=1;i<lanes;++i) {
@@ -333,14 +384,14 @@ export class NavigationGrid {
           for(let gz=Math.floor(p.z-0.5);gz<=Math.ceil(p.z+0.5);gz++) {
             if (((gx-x)*sin+(gz-z)*cos)*side<0.5 || (gx-p.x)**2+(gz-p.z)**2>2.25) continue;
             const k=key(gx,gz);
-            for (const n of this.nodes.get(k) ?? []) {
+            for (const n of this.geometry.nodes.get(k) ?? []) {
               if (!n.startsWith('door:') && this.graph.getNode(n)!.data.y===y) this.routes.connect(n, id);
             }
           }
         }
         const k=key(Math.floor(p.x),Math.floor(p.z));
-        const bucket=this.nodes.get(k);
-        if (bucket) bucket.push(id); else this.nodes.set(k,[id]);
+        const bucket=this.geometry.nodes.get(k);
+        if (bucket) bucket.push(id); else this.geometry.nodes.set(k,[id]);
         return id;
       });
       this.routes.connect(ends[0], ends[1]);
@@ -388,7 +439,7 @@ export class NavigationGrid {
 
   // null = clear, undefined = no supporting floor, otherwise the actual blocking cell.
   private blockerAt(p: Vector3, allowBreakable: boolean): Solid | null | undefined {
-    const solids=this.columns.get(key(Math.floor(p.x),Math.floor(p.z)));
+    const solids=this.geometry.columns.get(key(Math.floor(p.x),Math.floor(p.z)));
     if (!solids) return undefined;
     let support=false;
     for (const s of solids) {
@@ -402,7 +453,8 @@ export class NavigationGrid {
       // On a ramp the leading edge of the actor overlaps the landing before its centre reaches it.
       if (s.floor && !s.slope && z!==p.z && this.meetsLanding(p,solids,z,s.max.y)) continue;
       const bottom=s.min.y+(s.slope ?? 0)*(z-s.min.z);
-      if (this.top(s,z)>p.y+(s.floor?0.14:0.025) && bottom<p.y+this.height-0.01) return s;
+      const lower = this.clearance || (s.floor ? 0.14 : 0.025);
+      if (this.top(s,z)>p.y+lower && bottom<p.y+this.height-0.01) return s;
     }
     return support ? null : undefined;
   }
@@ -422,7 +474,7 @@ export class NavigationGrid {
     const searchRadius=Math.max(4,Math.ceil(this.radius*2)+2);
     for (let x=Math.round(p.x)-searchRadius; x<=Math.round(p.x)+searchRadius; ++x)
       for (let z=Math.round(p.z)-searchRadius; z<=Math.round(p.z)+searchRadius; ++z)
-        for (const id of this.nodes.get(key(x,z)) ?? []) {
+        for (const id of this.geometry.nodes.get(key(x,z)) ?? []) {
           const pos = this.graph.getNode(id)!.data, d = Vector3.DistanceSquared(pos,p);
           if (d < distance && (!scope || scope.contains(pos)) && (this.passable(p,pos) ||
             (approach && Math.abs(pos.y-p.y)<0.3 && this.passable(pos,pos)))) { best=id; distance=d; }

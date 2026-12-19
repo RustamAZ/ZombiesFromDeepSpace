@@ -11,6 +11,49 @@ try {
     load('systems/waves/BoardingCycle'), load('systems/waves/EnemyWaveController'), load('levels/thirdLevel/config'),
     load('entities/boardingShip/config'), load('levels/layout/workshopLayout')
   ]);
+  const {compileWave}=await load('systems/contracts/ContractWaves');
+  const {pack}=await load('systems/contracts/config');
+  const {boardingClearance}=await load('systems/waves/boardingClearance');
+  {
+    const port={along:p=>p.z}, door={z:0};
+    let open=false,clock=0,completed=0;
+    const actors=[],landed=[];
+    const wave=compileWave([pack({Zombie:3},4),pack({ChefZombie:2,bosses:1},2),pack({Zombie:1})],9,0);
+    const controller=new EnemyWaveController([wave],(kind,elite,nextPack)=>{
+      if(!boardingClearance(port,door,open,actors,nextPack))return;
+      const enemy={state:'alive',position:{z:3}};
+      actors.push(enemy);
+      landed.push({kind,elite,clock});
+      return enemy;
+    },{ready:()=>true,started(){},completed(){completed++;}},undefined,true);
+    const tick=n=>{for(let i=0;i<n;i++){clock++;controller.update(.1);}};
+    tick(250);
+    assert.equal(actors.length,3,'No second pack through a sealed doorway');
+    assert.equal(controller.enemiesRemaining,6);
+    open=true;
+    tick(20);
+    assert.equal(actors.length,3,'Crowded passage');
+    actors[0].position.z=-1;
+    tick(3);
+    assert.equal(actors.length,4,'Only one ticket after a stall');
+    tick(12);
+    assert.equal(actors.length,5);
+    assert.ok(landed[4].clock-landed[3].clock>=8);
+    assert.equal(landed.filter(a=>a.elite && a.kind==='ChefZombie').length,1);
+    for(const a of actors){a.state='dead';a.deathComplete=true;}
+    open=false;
+    tick(10);
+    assert.equal(actors.length,5);
+    assert.equal(completed,0);
+    tick(10);
+    assert.equal(actors.length,6,'Replace annihilated pack even if the door is shut');
+    assert.ok(landed[5].clock-landed[4].clock>=20);
+    actors[5].state='dead';
+    actors[5].deathComplete=true;
+    tick(10);
+    assert.equal(completed,1);
+    assert.equal(controller.status.phase,'complete');
+  }
   const bytes = await readFile(new URL('../public/assets/models/boarding-ship.glb', import.meta.url));
   const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
   const pieces = new Map(gltf.nodes.map(node => [node.name, gltf.meshes[node.mesh]]));
@@ -118,8 +161,12 @@ try {
   });
   const {defenseWaves} = await load('levels/waves/defenseWaves');
   const selected = defenseWaves([2,4]);
-  assert.deepEqual(selected.map(wave=>wave.elite),[false,true,false,true,false]);
+  assert.deepEqual(selected.map(wave=>wave.eliteIndices.length),[0,1,0,1,0]);
   checkWaves({...firstLevel,waves:selected},[8,11,14,22,18]);
+  const {eliteSlots}=await load('systems/waves/eliteSlots');
+  const slots=eliteSlots(8,3,()=>0);
+  assert.deepEqual(slots,[0,2,5]);
+  checkWaves({...firstLevel,waves:[{...selected[0],eliteIndices:slots}]},[8]);
 
   function checkWaves(level, expected) {
     assert.equal(level.waveBoarding, true);
@@ -136,13 +183,13 @@ try {
       setOpen(t) { assert.ok(docked); leaves = t; },
       hide() { events.push('away'); docked = false; }
     }, {setOpen(t) { gate = t; }}, () => { events.push('sealed'); assert.equal(gate, 0); });
-    let elites = 0, plannedElite = -1;
+    let elites = 0;
     const waves = new EnemyWaveController(level.waves, (kind = level.waveEnemy, elite) => {
       assert.ok(wave && docked && gate === 1 && leaves === 1);
       const sequence=level.waves[wave-1].enemyPattern;
       const expectedKind=sequence[spawned[wave-1]%sequence.length];
       assert.equal(kind, expectedKind);
-      assert.equal(elite, spawned[wave-1] === plannedElite);
+      assert.equal(elite, level.waves[wave-1].eliteIndices.includes(spawned[wave-1]));
       if (retry) { retry = false; return undefined; }
       if (elite) elites++;
       if (!spawned[wave-1]) events.push('landing');
@@ -157,11 +204,10 @@ try {
       started(n) {
         wave = n; retry = true; elites = 0;
         const tickets = Array.from({length:expected[n-1]}, (_,i)=>waves.eliteAt(i));
-        plannedElite = tickets.indexOf(true);
-        assert.equal(tickets.filter(Boolean).length,level.waves[n-1].elite ? 1 : 0);
+        assert.deepEqual(tickets.flatMap((elite,i)=>elite?[i]:[]),level.waves[n-1].eliteIndices);
       },
       completed(n) {
-        assert.equal(elites,level.waves[n-1].elite ? 1 : 0);
+        assert.equal(elites,level.waves[n-1].eliteIndices.length);
         assert.equal(spawned[n-1], expected[n-1]);
         nextCountdown = clock + 4;
       }

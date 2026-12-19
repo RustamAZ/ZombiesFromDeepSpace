@@ -9,6 +9,7 @@ export interface Impact {
   readonly debrisVelocityScale?: number;
   readonly knockbackSpeed?: number;
   readonly source?: EnemyTarget;
+  readonly areaDamage?: boolean;
 }
 
 export interface ProjectileConfig extends Impact {

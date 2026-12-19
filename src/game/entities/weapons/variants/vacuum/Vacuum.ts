@@ -18,7 +18,6 @@ export class Vacuum extends HandItem<typeof vacuumConfig> {
   constructor(readonly view: VacuumView,private readonly collector:VacuumCollector,
     readonly config = vacuumConfig) { super(); }
   get fill(): number { return this.storedDebris; }
-  get capacity():number { return this.config.capacity; }
   get isEmpty():boolean { return this.storedDebris===0; }
   startPrimaryAction(context: HandItemActionContext): boolean {
     if(!this.collector.canCollect())return false;
@@ -39,17 +38,14 @@ export class Vacuum extends HandItem<typeof vacuumConfig> {
     if(!this.collector.canCollect()) { this.view.stopSuction(); return false; }
     const destination=this.view.suctionPosition;
     this.collector.updateDestination(destination,this);
-    if(this.storedDebris+this.reservedDebris>=this.config.capacity ||
-      context.timeSeconds<this.nextCollectionTime) return false;
+    if(context.timeSeconds<this.nextCollectionTime) return false;
 
-    const availableCapacity=this.config.capacity-this.storedDebris-this.reservedDebris;
-    const concurrentLimit=Math.max(1,this.config.maxConcurrentPulls ?? 1);
-    const availablePulls=Math.min(availableCapacity,concurrentLimit-this.reservedDebris);
+    const availablePulls=this.config.maxConcurrentPulls-this.reservedDebris;
     const startedCount=availablePulls>0 ? this.collector.collectMany(context,destination,this.config,this,
       availablePulls,()=>{
         this.reservedDebris=Math.max(0,this.reservedDebris-1);
-        this.storedDebris=Math.min(this.config.capacity,this.storedDebris+1);
-        this.updateGauge();
+        this.storedDebris++;
+        if(this.storedDebris<=this.config.gaugeRangeFragments)this.updateGauge();
       },()=>{ this.reservedDebris=Math.max(0,this.reservedDebris-1); }) : 0;
     if(startedCount===0) return false;
     this.reservedDebris+=startedCount;
@@ -62,6 +58,6 @@ export class Vacuum extends HandItem<typeof vacuumConfig> {
     // an owning object removed a reserved fragment before it could report its result.
     this.reservedDebris=0;
   }
-  private updateGauge():void { this.view.setFill(this.storedDebris/this.config.capacity); }
+  private updateGauge():void { this.view.setFill(Math.min(1,this.storedDebris/this.config.gaugeRangeFragments)); }
   restoreFill(value:number){this.storedDebris=value;this.updateGauge();}
 }

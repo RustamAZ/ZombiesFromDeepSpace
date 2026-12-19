@@ -3,10 +3,14 @@ import type { Graph, Link, NodeId } from 'ngraph.graph';
 import { nba, type PathFinder } from 'ngraph.path';
 import { NavigationArea, type NavigationChanges } from './NavigationChanges';
 
-export interface NavigationEdge {
-  length: number;
+interface EdgeClearance {
   blocked?: boolean;
   blockedIgnoringDoors?: boolean;
+}
+
+export interface NavigationEdge extends EdgeClearance {
+  length: number;
+  flights?: EdgeClearance[];
 }
 
 /** A convex portion of the walkable map, shared by agents navigating the same room or tunnel. */
@@ -31,7 +35,8 @@ export class NavigationRoutes {
   private scope?: NavigationScope;
 
   constructor(private readonly graph: Graph<Vector3, NavigationEdge>, private readonly changes: NavigationChanges,
-    private readonly segmentPassable: (from: Vector3, to: Vector3, allowBreakable: boolean) => boolean) {
+    private readonly segmentPassable: (from: Vector3, to: Vector3, allowBreakable: boolean) => boolean,
+    private readonly flightIndex?: number) {
     this.walk = this.createFinder(false);
     this.breach = this.createFinder(true);
   }
@@ -81,7 +86,8 @@ export class NavigationRoutes {
   }
 
   private isBlocked(from: Vector3, to: Vector3, link: Link<NavigationEdge>, allowBreakable: boolean): boolean {
-    const edge = link.data;
+    const edge = this.flightIndex===undefined ? link.data :
+      ((link.data.flights ??= [])[this.flightIndex] ??= {});
     if (allowBreakable) return edge.blockedIgnoringDoors ??= !this.segmentPassable(from, to, true);
     return edge.blocked ??= !this.segmentPassable(from, to, false);
   }

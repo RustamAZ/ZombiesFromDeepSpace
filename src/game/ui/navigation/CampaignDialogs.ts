@@ -19,14 +19,16 @@ export class CampaignDialogs {
     this.dialog.showModal();
   }
   dispose(){this.dialog.remove();}
-  choose(unlocked:readonly string[],start:(kind?:RoomKind)=>void){
+  choose(unlocked:readonly string[],start:(kind?:RoomKind)=>void,replace:boolean){
     const lang=languageSettings.language,ru=lang==='ru';
     const options=roomKinds.map(k=>`<button data-room="${k}" aria-pressed="false" ${unlocked.includes(k)?'':'disabled'}>
       ${icon('core')}${roomNames[lang][k]}</button>`).join('');
     this.show(`<h2>${ru?'Новый забег':'New run'}</h2>
       <p>${ru?'Реакторная на борту. Можно добавить один открытый модуль.':'Reactor online. Choose up to one unlocked module.'}</p>
       <div class="run-modules"><button data-room="" aria-pressed="true">${icon('core')}${ru?'Только ядро':'Core only'}</button>${options}</div>
-      <p>${ru?'Зачищай планеты со значком куба, чтобы открывать модули.':'Clear planets marked with a cube to unlock modules.'}</p>
+      ${replace
+        ? `<p class="run-warning">${ru?'Новый забег заменит текущий. Опыт и открытые модули сохранятся.':'This will replace your current run. You keep your XP and unlocked modules.'}</p>`
+        : `<p>${ru?'Зачищай планеты со значком куба, чтобы открывать модули.':'Clear planets marked with a cube to unlock modules.'}</p>`}
       <footer><button class="back">${ru?'Назад':'Back'}</button><button class="go">${ru?'В полёт':'Launch'}</button></footer>`);
     let choice:RoomKind|undefined;
     this.dialog.querySelectorAll<HTMLButtonElement>('[data-room]').forEach(button=>button.onclick=()=>{
@@ -36,6 +38,14 @@ export class CampaignDialogs {
     });
     this.dialog.querySelector<HTMLButtonElement>('.back')!.onclick=()=>this.dialog.close();
     this.dialog.querySelector<HTMLButtonElement>('.go')!.onclick=()=>{this.dialog.close();start(choice);};
+  }
+  confirmTutorial(start:()=>void){
+    const ru=languageSettings.language==='ru';
+    this.show(`<h2>${ru?'Повторить обучение?':'Replay tutorial?'}</h2>
+      <p class="run-warning">${ru?'Первый перелёт в обучении заменит сохранённый забег. До перелёта можно выйти без потери прогресса.':'Your first tutorial flight will replace your saved run. Until then you can leave without losing progress.'}</p>
+      <footer><button class="back">${ru?'Назад':'Back'}</button><button class="go">${ru?'Обучение':'Tutorial'}</button></footer>`);
+    this.dialog.querySelector<HTMLButtonElement>('.back')!.onclick=()=>this.dialog.close();
+    this.dialog.querySelector<HTMLButtonElement>('.go')!.onclick=()=>{this.dialog.close();start();};
   }
   reward(result:NonNullable<ReturnType<Campaign['complete']>>,next:()=>void){
     const lang=languageSettings.language,ru=lang==='ru';

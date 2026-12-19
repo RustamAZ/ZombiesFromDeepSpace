@@ -85,8 +85,8 @@ export class CubeTurret extends Turret {
     if (this.destroyed || this.assemblyElapsed !== undefined || (!this.infiniteAmmo && this.currentAmmo===0) || timeSeconds<this.nextShotAt) return false;
     const muzzle=this.visual.getMuzzlePosition();
     const target=this.targeting.target;
-    const direction=target && Math.abs(target.position.y-this.position.y)>.1
-      ? target.aimPoint.subtract(muzzle).normalize() : this.visual.getFireDirection();
+    // Recoil and idle motion are cosmetic, including when both actors share a deck.
+    const direction=target ? target.aimPoint.subtract(muzzle).normalize() : this.visual.getFireDirection();
     const level=this.config.levels[this.levelIndex];
     this.projectiles.launch(muzzle,level.createProjectile(direction,this.damageSource));
     if (!this.infiniteAmmo) --this.currentAmmo;
@@ -169,7 +169,10 @@ export class CubeTurret extends Turret {
     const level=this.config.levels[this.levelIndex];
     this.visual.setHeadSize(level.headScale,level.headHeight);
   }
-  dispose():void { this.visual.dispose(); }
+  dispose():void {
+    this.onAliveChanged?.(false);
+    this.visual.dispose();
+  }
   private turnWhileIdle(dt:number,timeSeconds:number):void {
     if(timeSeconds>=this.nextIdleTurnAt) {
       const [minimum,maximum]=this.config.idleTurnDelaySeconds;

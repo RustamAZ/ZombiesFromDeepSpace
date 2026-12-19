@@ -22,6 +22,7 @@ export class WorldLabelsOverlay {
   private t=hudTexts.ru;
   private readonly unsubscribe=languageSettings.subscribe(code=>{this.t=hudTexts[code];});
   private readonly ammoLabels:HTMLDivElement[];
+  private readonly slotLabels:HTMLDivElement[]=[];
   private readonly coreLabel:HTMLDivElement;
   private readonly doorPanels:WorldInteractionPanel[];
   private readonly turretPanels:WorldInteractionPanel[];
@@ -52,10 +53,15 @@ export class WorldLabelsOverlay {
     }
   }
 
-  update(playerPosition:Vector3,interaction:InteractionActions,touch=false):void {
+  update(playerPosition:Vector3,interaction:InteractionActions,touch=false,editingRoom?:string):void {
     if(touch){
       const {ePosition,eLabel,notice}=interaction;
       interaction={notice:notice ?? (ePosition && eLabel?{position:ePosition,label:eLabel}:undefined)};
+    }
+    while(this.ammoLabels.length>this.workshop.placedTurrets.length){
+      this.ammoLabels.pop()!.remove();
+      this.turretPanels.pop()!.dispose();
+      this.turretNotices.pop()!.dispose();
     }
     while(this.ammoLabels.length<this.workshop.placedTurrets.length) {
       this.ammoLabels.push(this.createLabel('turret-ammo'));
@@ -73,8 +79,18 @@ export class WorldLabelsOverlay {
     const projection:Projection={rect,width,height,
       eye,viewport:camera.viewport.toGlobal(width,height),forward:camera.getForwardRay().direction,
       roomId:this.workshop.layout.nearestRoomId(eye.x,eye.z)};
+    let slots=0;
+    if(editingRoom===projection.roomId){
+      for(const cell of this.workshop.defenses.slots){
+        if(cell.roomId!==editingRoom)continue;
+        const label=this.slotLabels[slots]??=this.createLabel('turret-ammo sb-slot');
+        this.place(label,'#'+(++slots),cell.position.add(new Vector3(0,.35,0)),projection);
+      }
+    }
+    for(let i=slots;i<this.slotLabels.length;i++)this.slotLabels[i].hidden=true;
     const canPurchase=this.workshop.waves.canPurchase;
-    const canRepair=this.workshop.canMaintain;
+    const training=this.workshop.tutorial;
+    const canRepair=this.workshop.canMaintain && (!training || training.step==='repair');
     this.noticeTime+=Math.min(0.05,this.scene.getEngine().getDeltaTime()/1000);
     const isSelected=(position:Vector3|undefined,anchor:Vector3)=>
       !!position && Vector3.DistanceSquared(position,anchor)<0.01;
@@ -108,7 +124,7 @@ export class WorldLabelsOverlay {
             : undefined
         : undefined;
       this.turretNotices[i].showNotice(turret.position,2.1,
-        this.noticeVisible(turret.position,projection) ? action : undefined,this.noticeTime,
+        (!training || training.step==='deliver') && this.noticeVisible(turret.position,projection) ? action : undefined,this.noticeTime,
         action===texts.worldPrompts.ammo || action===texts.worldPrompts.ammoCrate);
     });
     this.workshop.placedDoors.forEach((door,i)=>{
@@ -166,6 +182,7 @@ export class WorldLabelsOverlay {
   dispose():void {
     this.unsubscribe();
     for (const label of this.ammoLabels) label.remove();
+    for (const label of this.slotLabels) label.remove();
     this.coreLabel.remove();
     for (const panel of [...this.doorPanels,...this.turretPanels,...this.cleanupPanels,
       ...this.doorNotices,...this.turretNotices,...this.cleanupNotices]) panel.dispose();

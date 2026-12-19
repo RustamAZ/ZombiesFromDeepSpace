@@ -47,12 +47,12 @@ export class EquipmentHud {
     parent.append(this.root);
   }
 
-  update(equipment:PlayerEquipment,vacuumAvailable:boolean){
+  update(equipment:PlayerEquipment,vacuumAvailable:boolean,lockedSlot?:EquipmentSlotId){
     for(const {id,item} of equipment.slots){
       const button=this.slots.get(id)!;
       const selected=String(id===equipment.selectedId);
       if(button.getAttribute('aria-pressed')!==selected)button.setAttribute('aria-pressed',selected);
-      const disabled=!item.selectable || id==='cleanup' && !vacuumAvailable;
+      const disabled=!!lockedSlot && id!==lockedSlot || !item.selectable || id==='cleanup' && !vacuumAvailable;
       if(button.disabled!==disabled)button.disabled=disabled;
       if(item.count!==undefined && button.dataset.status!==item.slotLabel){
         button.dataset.status=item.slotLabel;

@@ -15,7 +15,7 @@ import type { FlyZombieSpawnModels } from './view/FlyZombieVisual';
 export class FlyZombie extends ZombieActor {
   readonly config:FlyZombieConfig;
   readonly target:VoxelDamageTarget;
-  get visualHeight(){return this.config.hoverHeight+this.config.cell*32;}
+  get visualHeight(){return this.config.hoverHeight+this.config.cell*this.config.flightTopCells;}
   protected readonly body:ZombieCollisionBody;
   private readonly visual;
   private readonly attack:RangedZombieAttack;
@@ -29,11 +29,12 @@ export class FlyZombie extends ZombieActor {
   constructor(scene:Scene,spawn:Vector3,world:ZombieWorld,private readonly options:ZombieOptions,
     prepared:FlyZombieSpawnModels,shots:EnemyShots) {
     const cfg=prepared.config;
-    super(spawn,world,cfg);
+    const grid=world.grid.forFlight(cfg.hoverHeight-cfg.collisionPadding,cfg.hoverHeight+cfg.cell*cfg.flightTopCells);
+    super(spawn,{...world,grid},cfg);
     this.config=cfg;
     const {model,visual}=prepared.finish();
     this.visual=visual;
-    this.attack=new RangedZombieAttack(world,shots,cfg);
+    this.attack=new RangedZombieAttack(this.world,shots,cfg);
     this.body=new ZombieCollisionBody(scene,spawn,cfg.width*cfg.cell,cfg.depth*cfg.cell,cfg);
     // Babylon ray picks use the bind pose of a skinned mesh. The hit box follows the animated head.
     this.body.enableProjectileHits();
@@ -42,7 +43,7 @@ export class FlyZombie extends ZombieActor {
     this.target=new VoxelDamageTarget(model,cfg.material,undefined,(_,normal,impact)=>{
       if(impact.knockbackSpeed)this.ai.applyKnockback(normal.negate(),impact.knockbackSpeed);
       this.ai.applyHitSlow(cfg.hitSlowSeconds);
-      super.takeDamage(impact.damage);
+      this.applyDamage(impact.damage,impact.source,impact.areaDamage);
     },()=>options.destructionEnabled && this.state!=='dead',undefined,false,{
       confirmedHitSearchRadius:Math.max(cfg.depth*cfg.cell*.5,cfg.lethalHitRadius),
       select:(cells,contact)=>{
@@ -74,7 +75,7 @@ export class FlyZombie extends ZombieActor {
     if(outward.lengthSquared()<1e-6)outward.set(Math.sin(this.ai.yaw),0,Math.cos(this.ai.yaw));
     outward.normalize();
     const point=this.center.add(outward.scale(cfg.depth*cfg.cell*.5));
-    this.target.hitConfirmed(point,outward,{damage:amount,penetration:1,impactRadius:cfg.hitRadius});
+    this.target.hitConfirmed(point,outward,{damage:amount,penetration:1,impactRadius:cfg.hitRadius,areaDamage:!!origin});
   }
 
   getDamageMeshes(){return this.meshes;}

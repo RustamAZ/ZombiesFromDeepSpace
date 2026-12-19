@@ -143,6 +143,36 @@ try {
   assert(!passage.canCross(verify) && checks===1,'Disconnected openings must fail the local connectivity check');
   for (const {voxel,stack} of backLayer) { rotated.remove(voxel); passage.remove(stack); }
   assert(passage.canCross(verify),'An aligned opening in a rotated door must be usable');
+  // Force a graph search for both profiles: the post blocks the direct shortcut.
+  const deck=new NavigationGrid(.3,2);
+  const at=(x,z=0)=>new Vector3(x,-2,z);
+  const low={min:at(-4,-.8),max:new Vector3(4,-1.48,.8)};
+  const post={min:at(-.5,2),max:new Vector3(.5,1,3)};
+  deck.add({floor:true,min:new Vector3(-7,-2.2,-7),max:at(7,7)});
+  deck.add(low); deck.add(post); deck.build();
+  const air=deck.forFlight(.92,2.24), large=deck.forFlight(.92,2.496);
+  assert.equal(air,deck.forFlight(.92,2.24),'Reuse the same flight profile');
+  const detours=g=>g.path(at(0,5),at(0,-5),false).points.some(p=>Math.abs(p.x)>4);
+  assert(detours(deck) && !detours(air) && detours(deck),'Independent graph and route caches');
+  const overhead={min:new Vector3(-7,.35,-.8),max:new Vector3(7,1,.8)};
+  deck.replace([], [overhead], overhead);
+  assert(air.passable(at(0,1),at(0,-1)) && !large.passable(at(0,1),at(0,-1)),'Headroom depends on size');
+  const gate={min:at(-7,-.3),max:new Vector3(7,1,.3),breakable:true};
+  deck.replace([], [gate], gate);
+  assert.equal(air.path(at(0,5),at(0,-5)).breakTarget,gate,'Closed gate blocks cached air route');
+  deck.replace([gate], [], gate);
+  assert(air.path(at(0,5),at(0,-5)).points.at(-1)?.equals(at(0,-5)),'Flight resumes after breach');
+  const topHalf={...gate,min:new Vector3(-7,-1.2,-.3),door:{revision:0}};
+  deck.replace([], [topHalf], gate);
+  const blocked=air.path(at(0,5),at(0,-5));
+  assert.equal(blocked.breakTarget,topHalf);
+  const groundRevision=deck.revision;
+  deck.remove(topHalf);
+  deck.flightOpeningChanged(gate);
+  assert(!air.pathUnchanged(groundRevision,blocked.searchArea,blocked.breakTarget));
+  assert(air.path(at(0,5),at(0,-5),false).points.at(-1)?.equals(at(0,-5)),'Partial breach over intact base');
+  assert.equal(deck.revision,groundRevision);
+  assert(detours(deck),'Low base still blocks pedestrians');
   console.log('Navigation checks passed');
 } finally {
   await server.close();

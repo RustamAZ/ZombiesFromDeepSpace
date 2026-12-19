@@ -20,6 +20,10 @@ export type Room = {
   readonly module?: ModuleDefinition;
   readonly centerOffset?: Point;
   readonly reactorCeiling?: number;
+  readonly turretPads?: {
+    readonly positions: readonly (readonly [number,number,number])[]; // World coordinates, metres.
+    readonly yawRadians: number;
+  };
 };
 
 export const halfRoom = 8;

@@ -1,0 +1,49 @@
+.gc-arm { display:none }
+.run-hud.game-hud>.gc-assistant[data-quest] { width:36%; gap:1.55em }
+.run-hud.game-hud.touch>.gc-assistant[data-quest] { width:42%; gap:1.3em }
+.run-hud [data-quest] .gc-speech { --rim:#ffb138; font-size:1.2em }
+.run-hud [data-quest] .game-icon { position:relative; z-index:2; overflow:visible; transform-origin:center }
+.run-hud [data-quest] .gc-arm { display:inline; transform-origin:50px 54px; scale:.8 }
+.run-hud [data-quest]::before {
+  content:attr(data-quest); position:absolute; bottom:100%; right:1em; z-index:1;
+  background:#ffb138; color:#152b3b; padding:.1em .7em; font-size:.78em; font-weight:900;
+  border-radius:.4em .4em 0 0;
+}
+.quest-progress:not([hidden]) {
+  margin-top:.45em; background:#172d39; width:95%; position:relative; border:2px solid #162937;
+  text-align:center; font-size:1em; border-radius:.3em; overflow:hidden;
+}
+.quest-progress i { position:absolute; inset:0 auto 0 0; width:var(--clean); background:linear-gradient(#ffeb78,#ffb623) }
+.quest-progress strong { position:relative; color:white; text-shadow:1px 1px 2px #142130,-1px -1px 2px #142130 }
+.quest-arrow,.run-hud:is([data-prompt=cleanup],[data-prompt=maintenance]) .ut-inventory::after {
+  position:absolute; z-index:4; pointer-events:none; width:3.1em; height:3.7em;
+  transform-origin:50% 100%; filter:drop-shadow(0 2px 3px #320410aa);
+}
+.quest-arrow::after,.run-hud:is([data-prompt=cleanup],[data-prompt=maintenance]) .ut-inventory::after,
+.nav-node.guided[aria-pressed=false]::after,.nav-jump.guided::before {
+  content:""; display:block;
+  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 54'%3E%3Cpath d='M13 3H31V25H41L22 51L3 25H13Z' fill='%23ff263c' stroke='%23fff7df' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath fill='%23ff7980' d='M16 7H28V12H16Z'/%3E%3C/svg%3E");
+}
+.quest-arrow::after { height:100%; position:relative; top:-.9em }
+.run-hud:is([data-prompt=cleanup],[data-prompt=maintenance]) .ut-inventory::after { bottom:112%; left:calc(50% - 1.55em) }
+.run-hud[data-prompt=cleanup] .ut-inventory::after { margin-left:calc(var(--item-size) + var(--item-gap)) }
+.run-hud[data-prompt] .ut-inventory button:disabled { filter:grayscale(1); opacity:.45; transform:none }
+.nav-frame .nav-node:disabled { filter:grayscale(.85); opacity:.38; cursor:default }
+.nav-node.guided[aria-pressed=false]::after,.nav-jump.guided::before {
+  position:absolute; width:4cqw; height:4.8cqw; left:-50%; top:20%; rotate:-90deg; pointer-events:none;
+}
+.nav-jump.guided { position:relative }
+.nav-jump.guided::before { left:3%; top:3% }
+@media(prefers-reduced-motion:no-preference){
+  .run-hud [data-quest] .game-icon { animation:gc-hover 4s ease-in-out infinite,quest-pulse-bot 2s ease-in-out infinite }
+  .run-hud [data-quest] .gc-arm { animation:quest-wave 5s ease-in-out infinite }
+  .quest-arrow::after,.run-hud[data-prompt] .ut-inventory::after,
+  .nav-node.guided[aria-pressed=false]::after,.nav-jump.guided::before { animation:quest-pulse .62s ease-in-out infinite alternate }
+}
+@keyframes quest-pulse-bot { 0%,100% { scale:1 } 50% { scale:1.045 } }
+@keyframes quest-wave {
+  0%,32%,100% { transform:rotate(78deg) }
+  7%,17%,27% { transform:rotate(-24deg) }
+  12%,22% { transform:rotate(4deg) }
+}
+@keyframes quest-pulse { to { transform:translateY(.45em); opacity:.72 } }

@@ -22,7 +22,7 @@ import { TurretDeployment } from './TurretDeployment';
 import type { ZombieActor, ZombieWorld, ZombieObstacleBreaker } from '../../entities/enemies/ZombieActor';
 import { EnemyShots } from '../../systems/projectiles/EnemyShots';
 import { eliteVariant } from '../../entities/enemies/config';
-import { maxEnemiesBeforeBreach, maxEnemiesInBoardingPassage } from '../../systems/waves/config';
+import { boardingClearance } from '../../systems/waves/boardingClearance';
 import type { SlidingDoor } from '../../entities/doors/SlidingDoor';
 import { FlyZombie } from '../../entities/enemies/FlyZombie/FlyZombie';
 import { flyZombieConfig } from '../../entities/enemies/FlyZombie/config';
@@ -42,6 +42,7 @@ export interface ZombieAppearance {
 export class ZombiePopulation {
   readonly mannequins: Zombie[] = [];
   private readonly world: ZombieWorld;
+  set onDamage(callback:ZombieWorld['onDamage']){this.world.onDamage=callback;}
   private readonly spawnRooms: readonly string[];
   private spawnCursor = 0;
   private zombieVisualMode: ZombieVisualMode;
@@ -92,23 +93,16 @@ export class ZombiePopulation {
       if (!enemy.deathComplete) enemy.setDestructionEnabled(enabled);
   }
 
-  private variant<T extends {maxHealth:number;damage:number;wallBreakDamage:number;cell:number} & import('../../entities/enemies/Enemy').EnemyConfig>(cfg:T,elite:boolean) {
-    const rank=this.layout.level.campaign?.rank;
-    const base=rank ? {...cfg,maxHealth:Math.round(cfg.maxHealth*rank.hp),
-      damage:Math.round(cfg.damage*rank.damage),wallBreakDamage:Math.round(cfg.wallBreakDamage*rank.damage)} : cfg;
-    return elite ? eliteVariant(base) : base;
-  }
-
   private prepare(kind = this.layout.level.waveEnemy, elite=false) {
     if (kind === 'FlyZombie') {
       if (!this.appearance.flyAsset) throw new Error('Missing FlyZombie asset');
       return new FlyZombieSpawnModels(this.scene,this.debris,this.appearance.flyAsset,
-        this.variant(flyZombieConfig,elite));
+        elite ? eliteVariant(flyZombieConfig) : flyZombieConfig);
     }
     const [config,asset] = kind==='ChefZombie' ? [chefConfig,this.appearance.chefAsset]
       : kind==='TankZombie' ? [tankConfig,this.appearance.tankAsset]
       : [zombieConfig,this.appearance.asset];
-    return new ZombieSpawnModels(this.scene,this.variant(config,elite),this.debris,asset,kind);
+    return new ZombieSpawnModels(this.scene,elite ? eliteVariant(config) : config,this.debris,asset,kind);
   }
 
   prepareSpawnModels(count: number, kindAt?: (offset: number) => EnemyKind | undefined,
@@ -125,19 +119,10 @@ export class ZombiePopulation {
     if (this.profiler) this.profiler.addZombie('prepare', this.profiler.stamp() - started);
   }
 
-  spawn(kind?: EnemyKind, elite=false, door?:SlidingDoor): Enemy | undefined {
+  spawn(kind?: EnemyKind, elite=false, door?:SlidingDoor, nextPack=false): Enemy | undefined {
     const started = this.profiler?.stamp() ?? 0;
     const port=this.layout.boarding;
-    if(port && door) {
-      // Keep space for the front ranks to move through a breach, even during endless landings.
-      const limit=door.passage.passable ? maxEnemiesInBoardingPassage : maxEnemiesBeforeBreach;
-      const threshold=door.passage.passable ? 0 : port.along(door.position);
-      let waiting=0;
-      for(const enemy of this.enemies) {
-        if(enemy.state==='dead' || port.along(enemy.position)<threshold) continue;
-        if(++waiting>=limit) return undefined;
-      }
-    }
+    if(port && door && !boardingClearance(port,door.position,door.passage.passable,this.enemies,nextPack))return;
     const position = this.zombieSpawnPosition();
     if (!position) return undefined;
     const zombie = this.create(position, false, this.prepared.shift() ?? this.prepare(kind,elite));

@@ -11,16 +11,6 @@ export const shipIcons={
     <path d="M6 17L32 32V61L6 47Z" fill="#38dbed"/>
     <path d="M6 17L32 32L58 17M32 32V61" stroke="#1b3847" stroke-width="4" fill="none"/>
     <path d="M39 35L52 28V41L39 48ZM12 28L25 35V48L12 41Z" fill="#eeffff"/>`,
-  assistant:`
-    <path d="M41 18L48 5H52L46 18Z" fill="#becdd1"/>
-    <path d="M46 4L49 1H54L57 4V9L54 12H49L46 9Z" fill="#ffad38"/>
-    <path d="M0 29H64V45H0Z" fill="#ff8d25"/>
-    <path d="M5 23L13 15H51L59 23V48L51 56H13L5 48Z" fill="#aaa49b"/>
-    <path d="M5 23L13 15H51L59 23V42L51 50H13L5 42Z" fill="#ffead2"/>
-    <path d="M13 25L17 21H47L51 25V41L47 45H17L13 41Z" fill="#133849"/>
-    <path d="M13 25L17 21H40L16 44L13 41Z" fill="#24576a"/>
-    <path d="M20 28H26V37H20ZM38 28H44V37H38ZM29 38H35V40H29Z" fill="#70ffff"/>
-    <path d="M24 50H40L37 54H27Z" fill="#2c7678"/>`,
   blaster:`<g transform="rotate(-32 32 32)">
     <path fill="#f5892a" d="M13 30H29L22 56H7Z"/>
     <path fill="#3c545e" d="M15 35H25L21 50H11Z"/>

@@ -12,6 +12,7 @@
 .run-panel::backdrop {background:#061322e8}
 .run-panel h2 {margin:0;color:#6bffff;text-transform:uppercase;font-size:1.42em}
 .run-panel p {font-size:.87em;line-height:1.4;color:#cae9ec}
+.run-panel .run-warning {color:#ffd47c;font-weight:700}
 .run-panel button {cursor:pointer;background:#102537;color:inherit;border:.13em solid #5997a4;padding:.75em;font:inherit;font-weight:800;border-radius:.42em}
 .run-panel button:disabled {opacity:.48;cursor:default}
 .run-panel button[aria-pressed=true] {border-color:#ffbd36;background:#62402e}

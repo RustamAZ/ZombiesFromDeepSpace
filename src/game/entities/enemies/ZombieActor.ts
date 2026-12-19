@@ -19,6 +19,7 @@ export interface ZombieObstacleBreaker {
 }
 
 export interface ZombieWorld {
+  onDamage?:(lost:number,source?:EnemyTarget,area?:boolean)=>void;
   grid: NavigationGrid;
   debris: VoxelDebrisController;
   obstacleBreaker: ZombieObstacleBreaker;
@@ -82,9 +83,14 @@ export abstract class ZombieActor extends Enemy {
 
   protected motionSpeedChanged(_speed:number) {}
 
-  takeDamage(amount: number): void {
+  takeDamage(amount:number,origin?:Vector3):void {
+    this.applyDamage(amount,undefined,!!origin);
+  }
+  protected applyDamage(amount:number,source?:EnemyTarget,area=false):void {
     if(this.state==='dead')return;
+    const before=this.health;
     this.health=this.chill===3 && amount>0 ? 0 : Math.max(0,this.health-amount);
+    this.world.onDamage?.(before-this.health,source,area);
     if(this.health>0)return;
     this.ai.state='dead';
     this.body.dispose();

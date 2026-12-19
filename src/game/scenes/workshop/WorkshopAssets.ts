@@ -1,4 +1,4 @@
-import { enemyKinds } from '../../systems/contracts/ContractWaves';
+import { enemyKinds } from '../../systems/contracts/config';
 import { FlyZombieAsset } from '../../entities/enemies/FlyZombie/view/FlyZombieVisual';
 import { LoadAssetContainerAsync, type AssetContainer, type Scene } from '@babylonjs/core';
 import type { LevelDefinition } from '../../levels/LevelDefinition';
@@ -33,7 +33,7 @@ export class WorkshopAssets {
 
   static async load(scene: Scene, level: LevelDefinition): Promise<WorkshopAssets> {
     const roomModels = new Map<string,AssetContainer>();
-    const enemies = new Set(level.campaign ? enemyKinds : level.waves.flatMap(wave => wave.enemyPattern?.length
+    const enemies = new Set(level.campaign || level.sandbox ? enemyKinds : level.waves.flatMap(wave => wave.enemyPattern?.length
       ? wave.enemyPattern : [level.waveEnemy ?? 'Zombie']));
     const models = new Set(Object.values(level.rooms).flatMap(room=>room.module ? [room.module.model] : []));
     const assets = await Promise.all([

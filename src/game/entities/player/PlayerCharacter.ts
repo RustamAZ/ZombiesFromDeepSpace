@@ -47,15 +47,19 @@ export class PlayerCharacter {
     this.health=Math.min(this.health,this.healthLimit);
   }
   heal(fraction:number):boolean {
-    if (this.isDead || this.health>=this.maxHealth || fraction<=0) return false;
-    this.health=Math.min(this.maxHealth,this.health+Math.round(this.maxHealth*fraction));
+    return this.healPoints(Math.round(this.maxHealth*fraction));
+  }
+  healPoints(amount:number):boolean {
+    if (this.isDead || this.health>=this.maxHealth || amount<=0) return false;
+    this.health=Math.min(this.maxHealth,this.health+amount);
     return true;
   }
   get isDead(): boolean { return this.health<=0; }
   get isAlive(): boolean { return !this.isDead; }
   get eyes(): Vector3 { return this.feet.add(new Vector3(0,config.eyeHeight,0)); }
   get movementSpeedRatio(): number { return this.movementSpeedRatioValue; }
-  takeDamage(amount: number): void { this.health=Math.max(0,this.health-amount); }
+  invulnerable=false;
+  takeDamage(amount: number): void { if(!this.invulnerable)this.health=Math.max(0,this.health-amount); }
 
   get equipment(): PlayerEquipment {
     if (!this.equipmentValue) throw new Error('Player equipment has not been configured');
@@ -75,6 +79,16 @@ export class PlayerCharacter {
     this.horizontalVelocity.setAll(0);
     this.movementSpeed=0;
     this.movementSpeedRatioValue=0;
+  }
+
+  teleport(feet:Vector3):void {
+    this.stopMovement();
+    this.controller.setVelocity(Vector3.Zero());
+    this.body.position.copyFrom(feet);
+    this.body.position.y+=config.bodyHeight/2;
+    this.controller.setPosition(this.body.position);
+    this.body.computeWorldMatrix(true);
+    this.camera.getViewMatrix(true);
   }
 
   move(strafe: number, forward: number, dt: number,

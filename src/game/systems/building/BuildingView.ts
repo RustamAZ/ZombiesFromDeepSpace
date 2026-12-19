@@ -19,9 +19,12 @@ export class BuildingView {
   }
 
   update(button: Vector3, player: Vector3, carrying: boolean, candidate: { position: Vector3; valid: boolean } | undefined,
-    action: InteractionActions, coins: number): void {
+    action: InteractionActions, coins: number, yawRadians=0): void {
     this.preview.setEnabled(carrying && !!candidate);
-    if (candidate) this.preview.position.copyFrom(candidate.position).y += 0.04;
+    if (candidate) {
+      this.preview.position.copyFrom(candidate.position).y += 0.04;
+      this.preview.rotation.y=yawRadians;
+    }
     this.paint.diffuseColor = candidate?.valid ? Color3.Green() : Color3.Red();
     if (action.shopBlock) {
       this.panel.showFacingNotice(button, player, 0.34, 0.7, texts.shopBlock[action.shopBlock]);

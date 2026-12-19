@@ -1,6 +1,9 @@
 import { RunRepository } from '../data/profile/RunCheckpoint';
 import { Campaign } from '../systems/run/Campaign';
 import { campaignLevel } from '../levels/campaign/config';
+import { sandboxLevel } from '../levels/sandbox/config';
+import type { SandboxRun } from '../levels/sandbox/SandboxRun';
+import { PlayerProfile } from '../data/profile/PlayerProfile';
 import { CampaignDialogs } from '../ui/navigation/CampaignDialogs';
 import { languageSettings } from '../data/settings/LanguageSettings';
 import { LevelSession } from '../levels/LevelSession';
@@ -21,6 +24,7 @@ export class SceneController {
   private readonly workshop = document.querySelector<HTMLElement>('#workshop')!;
   private readonly canvas = document.querySelector<HTMLCanvasElement>('#game-canvas')!;
   private readonly startButton = document.querySelector<HTMLButtonElement>('#start-game')!;
+  private readonly newRunButton = document.querySelector<HTMLButtonElement>('#new-run')!;
   private readonly menuStatus = document.querySelector<HTMLElement>('#menu-status')!;
   private readonly status = document.querySelector<HTMLElement>('#status')!;
   private readonly events = new AbortController();
@@ -34,6 +38,7 @@ export class SceneController {
   private readonly store = new ProfileStore();
   private readonly levelButtons = new Map<LevelId, HTMLButtonElement>([
     ['tutorial', document.querySelector<HTMLButtonElement>('#start-tutorial')!],
+    ['sandbox', document.querySelector<HTMLButtonElement>('#start-sandbox')!],
     ['stressTest', document.querySelector<HTMLButtonElement>('#start-stress-test')!]
   ]);
 
@@ -52,6 +57,7 @@ export class SceneController {
     const preview=location.hash.slice(1);
     if (preview==='ui-test' || preview==='audio-test') void this.openPreview(preview);
     this.bindButton(this.startButton, touch => this.start(touch));
+    this.bindButton(this.newRunButton, touch => this.chooseNewRun(touch,true));
     for (const [id, button] of this.levelButtons) this.bindButton(button, touch => this.start(touch, id));
     window.addEventListener('pagehide',()=>this.store.save(),{signal:this.events.signal});
     this.frame.addEventListener('contextmenu',event=>event.preventDefault(),{signal:this.events.signal});
@@ -82,7 +88,7 @@ export class SceneController {
     });
   }
 
-  private bindButton(button: HTMLButtonElement, action: (touch: boolean) => Promise<void>): void {
+  private bindButton(button: HTMLButtonElement, action: (touch: boolean) => void | Promise<void>): void {
     let touch = false;
     const opts = { signal: this.events.signal };
     button.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; }, opts);
@@ -98,9 +104,12 @@ export class SceneController {
     let resume=false;
     try{resume=!!this.runs.load();}catch { /* Report load errors when the player starts. */ }
     this.startButton.textContent=resume?(ru?'Продолжить забег':'Continue run'):(ru?'Начать игру':'Start game');
+    this.newRunButton.hidden=!resume;
+    this.newRunButton.disabled=false;
+    this.newRunButton.textContent=ru?'Начать новый забег':'Start new run';
     for (const [id, button] of this.levelButtons) {
       button.disabled = levels[id].requiresTutorial && !this.store.player.tutorialCompleted;
-      button.textContent = !ru && id==='tutorial' ? 'Tutorial' : !ru && id==='stressTest' ? 'Stress test' : levelTexts[id];
+      button.textContent = !ru && id==='sandbox' ? 'Dev Sandbox' : !ru && id==='tutorial' ? 'Tutorial' : !ru && id==='stressTest' ? 'Stress test' : levelTexts[id];
     }
     this.menuStatus.textContent = this.status.textContent = '';
   }
@@ -128,47 +137,60 @@ export class SceneController {
     }
   }
 
-  private async start(touch: boolean, requested?:LevelId, campaign?:Campaign): Promise<void> {
+  private chooseNewRun(touch:boolean,replace:boolean):void {
+    if(this.state!=='menu' || this.dialogs.isOpen)return;
+    // Keep the previous checkpoint until the new session saves its starting ship.
+    this.dialogs.choose(this.store.player.unlockedModules,kind=>
+      void this.start(touch,undefined,new Campaign(this.store.player,this.runs,undefined,kind)),replace);
+  }
+
+  private async start(touch: boolean, requested?:LevelId, campaign?:Campaign, sandbox?:SandboxRun): Promise<void> {
     if (this.state !== 'menu') return;
-    if(!requested && !campaign){
+    if((!requested || requested==='tutorial') && !campaign){
       try{
         const saved=this.runs.load();
-        if(!saved){
-          this.dialogs.choose(this.store.player.unlockedModules,kind=>
-            void this.start(touch,undefined,new Campaign(this.store.player,this.runs,undefined,kind)));
-          return;
-        }
-        campaign=new Campaign(this.store.player,this.runs,saved);
+        if(requested==='tutorial' || (!saved && !this.store.player.tutorialCompleted)){
+          requested='tutorial';
+          const training=new Campaign(this.store.player,this.runs);
+          if(saved)return this.dialogs.confirmTutorial(()=>void this.start(touch,'tutorial',training));
+          campaign=training;
+        }else if(saved)campaign=new Campaign(this.store.player,this.runs,saved);
+        else return this.chooseNewRun(touch,false);
       }catch(error){
         console.error(error);
         this.menuStatus.textContent=languageSettings.language==='ru'?'Не удалось прочитать забег. Сохранение оставлено без изменений.':'Cannot read run. The save is unchanged.';
         return;
       }
     }
-    const level=campaign ? campaignLevel(campaign) : levels[requested!];
+    const level=requested==='sandbox' ? sandboxLevel(sandbox) :
+      requested==='tutorial' ? {...levels.tutorial,campaign} : campaign ? campaignLevel(campaign) : levels[requested!];
     if (level.requiresTutorial && !this.store.player.tutorialCompleted) return;
     this.audio.unlock();
     this.state = 'loading';
     this.startButton.disabled = true;
+    this.newRunButton.disabled = true;
     for (const button of this.levelButtons.values()) button.disabled = true;
     this.startButton.textContent = texts.loading;
     this.workshop.hidden = false;
     try {
-      const lock = !touch && typeof this.canvas.requestPointerLock==='function'
+      const autoPlay = !level.sandbox || level.sandbox.replay;
+      const lock = autoPlay && !touch && typeof this.canvas.requestPointerLock==='function'
         ? requestMouseLock(this.canvas).catch(() => {}) : Promise.resolve();
       this.fullscreen.request();
       if (this.events.signal.aborted) return;
-      const game = await LevelSession.create(this.canvas,this.audio,level,this.store.player,completed=>{
-        this.backToMenu();
-        void this.start(touch,campaign || (requested==='tutorial' && completed) ? undefined : requested);
-      },()=>this.backToMenu(),()=>this.store.save());
+      const profile=level.sandbox ? new PlayerProfile() : this.store.player;
+      const game = await LevelSession.create(this.canvas,this.audio,level,profile,completed=>{
+        this.backToMenu(!level.sandbox);
+        if(level.sandbox)return void this.start(touch,'sandbox',undefined,level.sandbox);
+        void this.start(touch,requested==='tutorial' && !completed ? 'tutorial' : campaign ? undefined : requested);
+      },()=>this.backToMenu(!level.sandbox),()=>{if(!level.sandbox)this.store.save();});
       if (this.events.signal.aborted) { game.dispose(); return; }
       this.game = game;
       await lock;
       if (this.events.signal.aborted) return;
       this.menu.hidden = true;
       this.state = 'workshop';
-      if (touch || document.pointerLockElement === this.canvas) await game.play(touch);
+      if (autoPlay && (touch || document.pointerLockElement === this.canvas)) await game.play(touch);
       game.start();
     } catch (error) {
       console.error('Failed to load game scene',error);
@@ -181,11 +203,11 @@ export class SceneController {
     }
   }
 
-  private backToMenu():void {
+  private backToMenu(save=true):void {
     this.game?.dispose(); this.game=undefined;
     if (document.pointerLockElement===this.canvas) document.exitPointerLock();
     document.body.classList.remove('playing','touch-playing');
-    this.store.save();
+    if(save)this.store.save();
     this.showMenu();
   }
 

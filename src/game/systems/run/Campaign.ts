@@ -3,6 +3,9 @@ import { RunRepository, type RunCheckpoint, type ShipState } from '../../data/pr
 import { GalaxyTravel, type Destination } from '../galaxy/GalaxyTravel';
 import { contractConfig, roomKinds, type RoomKind } from '../contracts/config';
 import { contractWaves } from '../contracts/ContractWaves';
+import { galaxyConfig } from '../galaxy/config';
+import { coreConfig } from '../../entities/core/config';
+import { playerConfig } from '../../entities/player/config';
 
 export class Campaign {
   readonly travel:GalaxyTravel;
@@ -26,10 +29,10 @@ export class Campaign {
   constructor(private readonly profile:PlayerProfile,private readonly repo:RunRepository,
     saved?:RunCheckpoint, initial?:RoomKind) {
     this.initialShip=saved?.ship;
-    this.travel=new GalaxyTravel(Math.random,saved?.galaxy);
     this.modules=saved?[...saved.modules]:initial?[initial]:[];
     if (new Set(this.modules).size!==this.modules.length || this.modules.some(k=>!roomKinds.includes(k)) ||
         (initial && !profile.unlockedModules.includes(initial))) throw new Error('Invalid ship modules');
+    this.travel=new GalaxyTravel(Math.random,saved?.galaxy,this.modules.length+1);
     this.cleared=new Set(saved?.cleared ?? [this.travel.current.name]);
     if(saved){
       if(Object.values(saved.rewards).some(k=>!roomKinds.includes(k)))throw new Error('Invalid rewards');
@@ -50,7 +53,6 @@ export class Campaign {
   get active(){return !!this.origin;}
   get safe(){return !this.active && !this.ended;}
   get canEscape(){return this.active && this.escapes<contractConfig.freeEscapes;}
-  get rank(){return contractConfig.ranks[this.travel.current.danger-1];}
   checkpoint(ship:ShipState) {
     if(!this.safe || ship.hp<=0 || ship.core<=0)return;
     if(this.pendingTrophies){
@@ -61,13 +63,16 @@ export class Campaign {
     this.repo.save({version:1,galaxy:this.travel.snapshot(),modules:this.modules,ship,
       cleared:[...this.cleared],rewards:this.rewards,escapes:this.escapes});
   }
-  jump(to:Destination,ship:ShipState) {
+  jump(to:Destination,ship:ShipState,maxHp:number=playerConfig.maxHealth) {
     if(!this.safe || !this.travel.canJump(to))return;
     this.checkpoint(ship);
     const from=this.travel.current;
-    if(!this.travel.jump(to))return;
+    if(!this.travel.jump(to,this.modules.length+1))return;
     const planet=this.travel.current;
     if(to.kind==='exit'){
+      const restore=(hp:number,max:number)=>Math.min(max,hp+Math.round(max*galaxyConfig.recoveryFraction));
+      if(to.bonus==='player')ship.hp=restore(ship.hp,maxHp);
+      if(to.bonus==='core')ship.core=restore(ship.core,coreConfig.maxHealth);
       this.cleared.clear();
       this.cleared.add(planet.name);
       this.assignModules();

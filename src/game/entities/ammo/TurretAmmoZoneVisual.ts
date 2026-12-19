@@ -21,4 +21,5 @@ export class TurretAmmoZoneVisual {
     this.root.setEnabled(false);
   }
   setVisible(value:boolean):void { this.root.setEnabled(value); }
+  dispose():void { this.root.dispose(false,true); }
 }

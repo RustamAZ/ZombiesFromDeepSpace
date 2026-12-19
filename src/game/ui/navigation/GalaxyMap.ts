@@ -7,7 +7,18 @@ import { planetArt } from '../../shared/rendering/planetArt';
 import type { Destination, GalaxyTravel, Planet } from '../../systems/galaxy/GalaxyTravel';
 import { icon } from '../components/gameIcons';
 import { labels } from './labels';
+import { leagueLabel } from './leagueLabels';
 import './galaxy.css';
+
+function skulls(danger:number){
+  const {league,skulls}=contractConfig.ranks[danger-1];
+  return `<i class="nav-rank ${league}">${icon('skull').repeat(skulls)}</i>`;
+}
+
+function recovery(bonus:'player'|'core',ru:boolean){
+  const target=bonus==='player'?(ru?'Игрок':'Player'):(ru?'Ядро':'Core');
+  return target+' +'+Math.round(galaxyConfig.recoveryFraction*100)+'% HP';
+}
 
 const gate=`<svg viewBox="0 0 64 64" aria-hidden="true">
   <circle cx="32" cy="32" r="28" fill="#192943" stroke="#fdad39" stroke-width="4" stroke-dasharray="36 8"/>
@@ -19,6 +30,7 @@ const chest=`<svg viewBox="0 0 32 32" aria-hidden="true">
 </svg>`;
 const signal='<b class="nav-signal">?</b>';
 export interface CampaignActions {
+  readonly tutorialDestination?:Destination;
   campaign:Campaign;
   fly(to:Destination):void;
   evacuate():void;
@@ -31,6 +43,7 @@ export class GalaxyMap {
   private t=labels.ru;
   private selected:Destination;
   private flight?:Animation;
+  private iris?:HTMLDialogElement;
   private readonly sprites=new Map<PlanetType,HTMLCanvasElement>();
   private readonly entries=new Map<Destination,{button:HTMLButtonElement;card:HTMLElement}>();
   private idle?:number;
@@ -91,6 +104,7 @@ export class GalaxyMap {
 
   dispose() {
     this.flight?.cancel();
+    this.iris?.remove();
     if(this.idle!==undefined)window.cancelIdleCallback(this.idle);
     this.entries.clear();
     this.sprites.clear();
@@ -122,7 +136,8 @@ export class GalaxyMap {
       <footer><span><i></i>${t.you}</span><span><em></em>${t.route}</span><span>${gate}${t.gateway}</span></footer>
     </div>`;
     this.dialog.querySelector<HTMLButtonElement>('.nav-close')!.onclick=()=>this.close();
-    if(this.actions){
+    const guided=this.actions?.tutorialDestination;
+    if(this.actions && !guided){
       const {campaign,evacuate,restart}=this.actions;
       const ru=t===labels.ru;
       const action=document.createElement('button');
@@ -150,6 +165,8 @@ export class GalaxyMap {
       const card=this.createCard(node);
       const btn=document.createElement('button');
       btn.className='nav-node '+node.kind;
+      btn.disabled=!!guided && node!==guided;
+      if(node===guided)btn.classList.add('guided');
       btn.style.left=node.x+'%'; btn.style.top=node.y+'%';
       btn.dataset.node=node.name;
       btn.setAttribute('aria-pressed','false');
@@ -164,8 +181,11 @@ export class GalaxyMap {
         const run=this.actions?.campaign;
         const reward=run ? run.reward(node.name) : node.module;
         btn.insertAdjacentHTML('beforeend',run?.cleared.has(node.name) ? '<small class="nav-done">✓</small>' :
-          `<small>${icon('skull').repeat(node.danger)}${chest}${reward?icon('core'):''}</small>`);
-      }else btn.insertAdjacentHTML('afterbegin',gate);
+          `<small>${skulls(node.danger)}${chest}${reward?icon('core'):''}</small>`);
+      }else{
+        btn.insertAdjacentHTML('afterbegin',gate);
+        if(node.bonus)btn.insertAdjacentHTML('beforeend',`<small>${recovery(node.bonus,t===labels.ru)}</small>`);
+      }
       btn.onclick=()=>{
         if(!this.flight && node!==this.selected)this.select(node);
       };
@@ -215,7 +235,9 @@ export class GalaxyMap {
       jump.textContent=t===labels.ru?'Идёт контракт':'Contract active';
       return;
     }
-    jump.disabled=!this.travel.canJump(node);
+    const guided=this.actions?.tutorialDestination;
+    jump.disabled=!this.travel.canJump(node) || (!!guided && node!==guided);
+    jump.classList.toggle('guided',node===guided);
     jump.textContent=node===current?t.select:jump.disabled?t.blocked:(node.kind==='exit'?t.exit:t.jump)+' \u00a0»';
   }
 
@@ -227,19 +249,19 @@ export class GalaxyMap {
     const body=p.kind==='planet' && run?.cleared.has(p.name)
       ? `<div class="nav-contract">✓ ${ru?'Безопасная орбита':'Safe orbit'}</div>`
       : p.kind==='planet'?`
-      <div class="nav-row">${t.danger}<strong>${icon('skull').repeat(p.danger)}</strong></div>
+      <div class="nav-row">${t.danger}<strong class="nav-league">${leagueLabel(contractConfig.ranks[p.danger-1].league,ru)} ${skulls(p.danger)}</strong></div>
       <div class="nav-row">${t.reward}<strong>${icon('coin')} ${p.reward}</strong></div>
-      <div class="nav-contract"><small>${ru?'Волн':'Waves'} · ${contractConfig.ranks[p.danger-1].counts.length}</small>${t[p.contract]}</div>
+      <div class="nav-contract"><small>${ru?'Волн':'Waves'} · ${contractConfig.ranks[p.danger-1].waves.length}</small>${t[p.contract]}</div>
       ${p.signal?`<div class="nav-extra">${signal}${t.signal}</div>`:''}
       ${module?`<div class="nav-extra">${icon('core')}${roomNames[languageSettings.language][module]}</div>`:''}`:
-      `<div class="nav-warning">${t.warning}</div>`;
+      `<div class="nav-warning">${t.warning}</div>${p.bonus?`<div class="nav-contract">${recovery(p.bonus,ru)}</div>`:''}`;
     card.innerHTML=`<div class="nav-profile">
       ${p.kind==='exit'?gate:''}<div><h3>${p.name}</h3>${p.kind==='planet'?t[p.type]:t.gateway}</div>
       </div>${body}
       <button class="nav-jump"></button>`;
     const jump=card.querySelector('button')!;
     jump.onclick=()=>{
-      if(this.flight || !this.travel.canJump(p))return;
+      if(this.flight || jump.disabled || !this.travel.canJump(p))return;
       if(p.kind==='exit' && !this.confirming){
         this.confirming=true;
         jump.textContent=t.confirm+' \u00a0»';
@@ -259,22 +281,48 @@ export class GalaxyMap {
     const position=(p:Destination)=>({transform:`translate(-50%,-50%) translate(${p.x*width/100}px,${p.y*height/100}px)`});
     chart.append(marker);
     this.dialog.querySelector('.nav-jump')!.textContent=this.t.travel;
-    this.flight=marker.animate([position(from),position(to)],{duration:570,easing:'ease-in-out',fill:'forwards'});
+    this.flight=marker.animate([position(from),position(to)],{duration:260,easing:'ease-in-out',fill:'forwards'});
     this.flight.onfinish=()=>{
       marker.remove();
-      this.flight=undefined;
+      this.transitionTo(to);
+    };
+  }
+
+  private transitionTo(to:Destination){
+    // The map clips its corners. Use a separate top layer to cover the entire viewport.
+    const iris=this.iris=document.createElement('dialog');
+    iris.className='nav-iris';
+    iris.setAttribute('aria-label',this.t.travel);
+    iris.oncancel=e=>e.preventDefault();
+    iris.onkeydown=e=>e.stopPropagation();
+    document.body.append(iris);
+    iris.showModal();
+    const fade=matchMedia('(prefers-reduced-motion: reduce)').matches || !('registerProperty' in CSS);
+    const frames=fade ? [{opacity:0},{opacity:1}] : [{'--nav-radius':'101%'},{'--nav-radius':'0%'}];
+    if(fade)iris.style.background='#000';
+    const timing={duration:fade?120:320,easing:'ease-in-out',fill:'both'} as const;
+    this.flight=iris.animate(frames,timing);
+    this.flight.onfinish=()=>{
       if(this.actions){
         this.actions.fly(to);
-        this.close();
-        return;
-      }
-      this.travel.jump(to);
-      if(this.entries.has(this.travel.current)){
-        this.updateOrbit();
+        // Release modal focus before restoring mouse lock and touch input.
+        iris.close();
+        this.dialog.close();
+        iris.onkeydown=null;
+        iris.show();
+        this.resume();
       }else{
+        this.travel.jump(to);
         this.selected=this.travel.current;
-        this.render();
+        if(this.entries.has(this.selected))this.updateOrbit();
+        else this.render();
       }
+      this.flight=iris.animate(frames,{...timing,direction:'reverse',delay:90});
+      this.flight.onfinish=()=>{
+        iris.remove();
+        this.iris=undefined;
+        this.flight=undefined;
+      };
     };
   }
 }

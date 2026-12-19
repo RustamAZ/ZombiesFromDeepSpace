@@ -4,7 +4,8 @@ import { cellSpacing, halfRoom, type Room, type ModuleDefinition } from '../../l
 export function connectRooms(core: Room, order: readonly {id:string; module:ModuleDefinition}[]) {
   const rooms:Record<string,Room> = {core};
   const tunnels:[string,string][] = [];
-  const turretLimits:Record<string,number> = {core:6};
+  const turretLimits:Record<string,number> = {};
+  if(core.turretPads)turretLimits.core=core.turretPads.positions.length;
   let previous='core', height=0;
   let end=core.cell[1]*cellSpacing+(core.centerOffset?.[1] ?? 0)+(core.halfSize ?? halfRoom);
   const gap=cellSpacing-2*halfRoom;

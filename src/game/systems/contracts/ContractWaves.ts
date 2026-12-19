@@ -1,22 +1,34 @@
 import type { EnemyKind } from '../../entities/enemies/Enemy';
-import type { WaveDefinition } from '../waves/config';
-import { contractConfig } from './config';
+import { maxAliveEnemiesOnMap, type WaveDefinition, type LandingPack } from '../waves/config';
+import { eliteSlots } from '../waves/eliteSlots';
+import { contractConfig, enemyKinds, type Pack } from './config';
 
-export const enemyKinds: readonly EnemyKind[] = ['Zombie','ChefZombie','FlyZombie','TankZombie'];
+export function compileWave(packs:readonly Pack[],seed:number,index:number):WaveDefinition {
+  seed=(seed+Math.imul(index,2654435761))>>>0;
+  const random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  const enemyPattern:EnemyKind[]=[], eliteIndices:number[]=[], landings:LandingPack[]=[];
+  for(const {roster,bossKind,intervalSeconds,pauseAfterSeconds} of packs){
+    const start=enemyPattern.length;
+    for(const kind of enemyKinds)for(let i=0;i<roster[kind];i++)enemyPattern.push(kind);
+    if(start===enemyPattern.length)throw new Error('Empty landing pack');
+    // Keep the authored order between packs. Only mixed packs shuffle internally.
+    for(let i=enemyPattern.length-1;i>start;i--){
+      const other=start+Math.floor(random()*(i-start+1));
+      [enemyPattern[i],enemyPattern[other]]=[enemyPattern[other],enemyPattern[i]];
+    }
+    const candidates=enemyPattern.slice(start).flatMap((kind,i)=>!bossKind || kind===bossKind?[start+i]:[]);
+    for(const slot of eliteSlots(candidates.length,roster.bosses,random))eliteIndices.push(candidates[slot]);
+    landings.push({start,end:enemyPattern.length,intervalSeconds,pauseAfterSeconds});
+  }
+  return {
+    enemyCount:enemyPattern.length,enemyPattern,eliteIndices,landings,
+    spawnIntervalSeconds:landings[0].intervalSeconds,
+    maxAlive:Math.min(enemyPattern.length,maxAliveEnemiesOnMap),
+    preparationSeconds:index===0?contractConfig.firstCountdownSeconds:0,
+    intermissionSeconds:contractConfig.nextCountdownSeconds
+  };
+}
 
-// A retry at the same planet keeps the composition, even after reloading the game.
-export function contractWaves(danger: number, seed: number): WaveDefinition[] {
-  const rank = contractConfig.ranks[danger-1];
-  const random = () => (seed = (Math.imul(seed,1664525)+1013904223)>>>0) / 4294967296;
-  return rank.counts.map((enemyCount,i) => {
-    const choices = Math.min(enemyKinds.length, danger+1+i);
-    const enemyPattern = Array.from({length:enemyCount}, (_,j) =>
-      j===0 || random()<.35 ? 'Zombie' : enemyKinds[1+Math.floor(random()*(choices-1))]);
-    return {
-      enemyCount, enemyPattern, elite: rank.eliteWaves.some(n=>n===i+1),
-      spawnBatchSize: 1, maxSpawnsPerFrame: 1, spawnIntervalSeconds: .6, maxAlive: enemyCount,
-      preparationSeconds: i===0 ? contractConfig.firstCountdownSeconds : 0,
-      intermissionSeconds: contractConfig.nextCountdownSeconds
-    };
-  });
+export function contractWaves(danger:number,seed:number):WaveDefinition[] {
+  return contractConfig.ranks[danger-1].waves.map((packs,i)=>compileWave(packs,seed,i));
 }

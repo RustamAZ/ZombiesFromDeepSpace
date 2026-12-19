@@ -23,6 +23,7 @@ import { AmmoSupply } from '../../../entities/ammo/services/AmmoSupply';
 import type { RoomManager } from '../../../systems/rooms/RoomManager';
 
 interface InteractionRules {
+  filter?(action:InteractionActions):InteractionActions;
   launched():void;
   canPurchase(): boolean;
   availableCoins(): number;
@@ -93,6 +94,11 @@ export class WorldInteractions {
 
 
   getInteractions(position: Vector3, aim: Ray, heldItem?: HandItem): InteractionActions {
+    const action=this.findActions(position,aim,heldItem);
+    return this.rules.filter?.(action) ?? action;
+  }
+
+  private findActions(position: Vector3, aim: Ray, heldItem?: HandItem): InteractionActions {
     if(this.navigation?.inRange(aim,this.aiming)) return {e:'navigate',ePosition:this.navigation.target};
     const moduleAction=this.rooms.action(aim,this.rules.canPurchase());
     if (moduleAction) return moduleAction;
@@ -150,6 +156,7 @@ export class WorldInteractions {
   }
 
   tryPurchase(position: Vector3, aim: Ray): boolean {
+    if(this.rules.filter && !this.rules.filter({q:'install'}).q)return false;
     if (this.carry.item) return this.rooms.install(aim) || this.shop.install(position, aim);
     if (!this.rules.canPurchase()) return false;
     const action = this.getInteractions(position, aim);
@@ -162,6 +169,7 @@ export class WorldInteractions {
   }
 
   tryAlternate(position: Vector3, aim: Ray): boolean {
+    if(this.rules.filter && !this.rules.filter({r:'drop'}).r)return false;
     if (this.carry.item && this.trashAirlock?.blocksPlacement(position)) return false;
     if (this.rooms.drop(position)) return true;
     const item = this.carry.item;

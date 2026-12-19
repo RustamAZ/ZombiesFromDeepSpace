@@ -26,12 +26,31 @@ export class CampaignSession implements CampaignActions {
     this.campaign.releaseSavedShip();
   }
   save(){
-    if(this.initialized && this.campaign.safe)
+    if(this.initialized && this.campaign.safe && !this.world.tutorial)
       this.campaign.checkpoint(this.world.snapshot(this.player.health));
   }
+  get tutorialDestination(){
+    if(this.world.tutorial?.step!=='navigate')return;
+    const {travel}=this.campaign;
+    const distance=(n:Destination)=>Math.hypot((n.x-travel.current.x)*1.5,n.y-travel.current.y);
+    return travel.system.nodes.filter(n=>n.kind==='planet' && n.danger===1 && travel.canJump(n))
+      .sort((a,b)=>distance(a)-distance(b))[0];
+  }
   fly=(to:Destination)=>{
-    const waves=this.campaign.jump(to,this.world.snapshot(this.player.health));
-    if(waves)this.world.waves.startContract(waves);
+    const tutorial=this.world.tutorial;
+    if(tutorial && to!==this.tutorialDestination)return;
+    const ship=this.world.snapshot(this.player.health);
+    const waves=this.campaign.jump(to,ship,this.player.maxHealth);
+    if(to.kind==='exit'){
+      this.player.healPoints(ship.hp-this.player.health);
+      this.world.core.healPoints(ship.core-this.world.core.health);
+    }
+    if(!waves)return;
+    if(tutorial){
+      tutorial.finish();
+      this.saveProfile();
+    }
+    this.world.waves.startContract(waves);
   };
   evacuate=()=>{
     if(this.campaign.escape(this.world.snapshot(this.player.health)))this.reload();

@@ -1,4 +1,4 @@
-import '@babylonjs/loaders/glTF';
+import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF';
 import {
   type AnimationGroup, AssetContainer, LoadAssetContainerAsync, type Node, type Scene, type Skeleton
 } from '@babylonjs/core';
@@ -15,7 +15,10 @@ export class ImportedTurretAsset {
   private constructor(private readonly container:AssetContainer) {}
 
   static async load(scene:Scene):Promise<ImportedTurretAsset> {
-    const container=await LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/Automatic_Turret_Mk1.glb`,scene);
+    // Keep the template at rest. Only placed turrets should play the assembly clip.
+    const container=await LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/Automatic_Turret_Mk1.glb`,scene,{
+      pluginOptions:{gltf:{animationStartMode:GLTFLoaderAnimationStartMode.NONE}}
+    });
     return new ImportedTurretAsset(container);
   }
 

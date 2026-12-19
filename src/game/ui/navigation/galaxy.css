@@ -9,6 +9,18 @@
   color:#fff9eb; user-select:none; touch-action:manipulation;
 }
 .galaxy-map::backdrop {background:#061322ed}
+@property --nav-radius {
+  syntax:"<percentage>";
+  inherits:false;
+  initial-value:101%;
+}
+.nav-iris {
+  position:fixed; inset:0; z-index:100;
+  width:100%; height:100%; max-width:none; max-height:none;
+  margin:0; padding:0; border:0; overflow:hidden; pointer-events:none;
+  background:radial-gradient(circle farthest-corner,transparent calc(var(--nav-radius) - 1px),#000 var(--nav-radius));
+}
+.nav-iris::backdrop {background:transparent}
 .nav-frame {
   position:absolute; inset:.47cqw; clip-path:var(--nav-cut);
   display:grid; grid-template-columns:68% 32%; grid-template-rows:6.7cqw 1fr 4.7cqw;
@@ -46,7 +58,7 @@
 .nav-lines line {stroke:#7191a9;stroke-width:4;stroke-dasharray:10 9}
 .nav-lines .direct {stroke:var(--nav-cyan);stroke-width:5}
 .nav-lines .chosen {stroke:#ffcf56;stroke-width:6}
-.nav-node {position:absolute; width:8.6cqw; height:8.6cqw; transform:translate(-50%,-50%);border-radius:50%}
+.nav-node {position:absolute; width:7.8cqw; height:7.8cqw; transform:translate(-50%,-50%);border-radius:50%}
 .nav-node canvas,.nav-node.exit>svg {width:100%;height:100%}
 .nav-node:hover canvas,.nav-node.exit:hover>svg {transform:scale(1.08)}
 .nav-node span,.nav-node small {position:absolute;left:50%;transform:translateX(-50%);background:#09192cef;white-space:nowrap}
@@ -55,6 +67,15 @@
 .nav-node small svg,.nav-node small b {width:1.38cqw;height:1.38cqw}
 .nav-node.exit {width:5.7cqw;height:5.7cqw}
 .nav-node.exit span {top:104%;color:#ffd170;font-size:1.22cqw}
+.nav-node.exit small {top:138%;color:#74ffe2;font-size:1.05cqw}
+.nav-row strong.nav-league {font-size:1.42cqw;gap:.45cqw}
+.nav-rank {display:inline-flex}
+.nav-rank.wood {--face:#e39a60;--edge:#ae6139}
+.nav-rank.silver {--face:#e4efff;--edge:#889db9}
+.nav-rank.gold {--face:#ffe046;--edge:#ef9424}
+.nav-rank.diamond {--face:#60fff9;--edge:#368bff;transform:scale(1.23);margin:0 .2cqw}
+.nav-rank path[fill="#fff5e3"] {fill:var(--face)}
+.nav-rank path[fill="#c3b9dd"] {fill:var(--edge)}
 .nav-node[aria-pressed=true]::before,.nav-node[aria-current]::before {
   content:'';position:absolute;inset:7%;border:.25cqw solid #ffca43;box-shadow:0 0 1cqw #ffb21785;border-radius:50%;pointer-events:none;
 }

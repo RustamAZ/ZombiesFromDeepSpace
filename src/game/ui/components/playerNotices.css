@@ -1,27 +1,48 @@
 .gc-assistant {
   display:grid;
-  grid-template-columns:3.1em 1fr;
+  grid-template-columns:4.6em minmax(0,1fr);
   align-items:center;
-  gap:.25em .72em;
-  padding:.78em .88em;
-  border:.17em solid transparent;
-  border-radius:1.13em;
+  gap:.92em;
+  padding:0;
+  border:0;
+  background:none;
   color:#fff9fc;
-  background:linear-gradient(112deg,#123049,#201537) padding-box,
-    linear-gradient(130deg,#47ffff 8%,#a177ff 40%,#5aefff 55%,#ff58ef 93%) border-box;
-  box-shadow:0 0 .66em #36e9ff30,0 .17em .88em #0d0e37aa,inset 0 0 .9em #ad6bfa22;
   font:inherit;
   text-align:left;
   cursor:pointer;
   touch-action:manipulation;
 }
+.gc-speech {
+  --rim:#61e5ff;
+  --bubble:#1b1937;
+  position:relative;
+  display:grid;
+  gap:.23em;
+  padding:.64em .84em;
+  border:2px solid var(--rim);
+  border-radius:1em;
+  background:var(--bubble);
+  box-shadow:0 .2em .5em #0d0e3655;
+}
+.gc-speech::before {
+  content:"";
+  position:absolute;
+  top:50%; left:-2px;
+  width:.78em; height:.78em;
+  transform:translate(-50%,-50%) rotate(-45deg);
+  background:var(--bubble);
+  border:solid var(--rim);
+  border-width:2px 0 0 2px;
+}
 .gc-assistant strong { color:#6bfff1; font-weight:900; text-shadow:0 0 .6em #00e9ff30 }
-.gc-assistant span { font-weight:700; line-height:1.3; text-shadow:0 2px #111228 }
-.gc-assistant .game-icon { grid-row:span 2; height:auto; filter:drop-shadow(0 0 .44em #42e7ff42) }
+.gc-speech [aria-live] { font-weight:700; line-height:1.3; text-shadow:0 2px #111228; overflow-wrap:anywhere }
+.gc-assistant .game-icon { height:auto; animation:gc-hover 4s ease-in-out infinite }
 .gc-assistant:active { filter:brightness(1.18) }
-.gc-eyes { transform-origin:32px 29px; animation:gc-blink 4.7s infinite }
+.gc-smile { transform-box:fill-box; transform-origin:center top; transform:scaleY(.45) }
+.gc-eyes { transform-box:fill-box; transform-origin:center; animation:gc-blink 4.7s infinite }
+@keyframes gc-hover { 50% { transform:translateY(-4%) rotate(-3deg) } }
 @keyframes gc-blink { 0%,45%,49%,100% {transform:scaleY(1)} 47% {transform:scaleY(.08)} }
-@media(prefers-reduced-motion:reduce) { .gc-eyes { animation:none } }
+@media(prefers-reduced-motion:reduce) { .gc-assistant .game-icon,.gc-eyes { animation:none } }
 .gc-effects {
   --effect-size:48px;
   display:flex;

@@ -34,14 +34,14 @@ if (!gameChunk) throw new Error('Cannot locate FirstPersonGame in the production
 const destruction = process.argv[3] === 'destruction';
 const frameDrops = process.argv[3] === 'frame-drops';
 const mobileFire = process.argv[3] === 'mobile-autofire';
-const roomTest = ['campaign','storage','greenhouse','cryo','canteen','arcade','stress','visibility','box-drop','reactor-clearance'].includes(process.argv[3]);
+const roomTest = ['sandbox','tutorial','campaign','storage','greenhouse','cryo','canteen','flight','arcade','stress','visibility','box-drop','reactor-clearance','unstuck'].includes(process.argv[3]);
 const scenarioName = roomTest || frameDrops || destruction || mobileFire ? process.argv[3] : 'scenario';
 const scenario = readFileSync(new URL(`./${scenarioName}.mjs`, import.meta.url), 'utf8');
 const seed = 427;
 const cases = ['normal', 'no-glow', 'no-profiler', 'no-profiler', 'normal', 'no-glow', 'no-glow', 'no-profiler', 'normal'];
 const steps = frameDrops ? cases.length : mobileFire || roomTest ? 1 : 3;
 const init = `<script>
-localStorage.setItem('kubotseh-profile-v1', JSON.stringify({version:1,tutorialCompleted:true}));
+localStorage.setItem('kubotseh-profile-v1', JSON.stringify({version:1,tutorialCompleted:${scenarioName!=='tutorial'}}));
 let perfSeed=${seed};Math.random=()=>{perfSeed=(Math.imul(perfSeed,1664525)+1013904223)>>>0;return perfSeed/4294967296};
 </script>`;
 let activeRun;

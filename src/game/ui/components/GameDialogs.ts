@@ -9,6 +9,7 @@ export function gameDialogs(touch:boolean,volume:number,sensitivity:number,demo=
     <label class="ut-setting"><span data-text="hudStyle"></span><select data-hud-style>
       <option value="classic" data-text="classicHud"></option><option value="ship" data-text="shipHud"></option>
     </select></label>
+    ${demo?'':'<button class="gc-button" data-unstuck data-text="unstuck" data-title="unstuckHint"></button>'}
     <footer><button class="gc-button" data-menu data-text="menu"></button><button class="gc-button primary" data-continue data-text="resume"></button></footer>`);
   const range=inputConfig.lookSensitivity.ranges[touch?'mobile':'desktop'];
   settings.querySelector('.gc-body')!.prepend(percentControl('volume',volume,0,100,1),

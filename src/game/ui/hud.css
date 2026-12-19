@@ -208,7 +208,11 @@
   font-size:14px;
   .ut-player,.ut-wave { width:30% }
   .ut-inventory button { border-width:2px }
-  &>.gc-assistant { font-size:12px; width:30%; top:calc(var(--pad) + 96px); padding:.55em .68em }
+  &>.gc-assistant {
+    font-size:12px; width:31%; top:calc(var(--pad) + 96px);
+    grid-template-columns:3.8em minmax(0,1fr); gap:.8em;
+  }
+  .gc-speech { padding:.48em .66em }
   .ut-actions { gap:8px }
   .ut-wallet { font-size:12px; gap:.44em }
   .ut-move-zone,.ut-fire-zone { display:block }
@@ -256,8 +260,7 @@
 .run-hud .ut-context span { max-width:76px; line-height:1.04 }
 .run-hud .ut-wave>span { white-space:normal; text-align:center }
 .run-hud .ut-wave-row strong { text-align:center }
-.run-hud .gc-assistant span { overflow-wrap:anywhere }
-.run-hud.touch .gc-assistant { max-height:96px; overflow:auto }
+.run-hud.touch .gc-speech [aria-live] { max-height:5.2em; overflow:auto }
 .run-hud .held-kit-action {
   position:absolute; left:50%; transform:translateX(-50%);
   bottom:calc(var(--pad) + var(--item-size) + 26px);

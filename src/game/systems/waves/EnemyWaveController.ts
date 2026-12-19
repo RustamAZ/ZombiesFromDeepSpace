@@ -25,12 +25,11 @@ export class EnemyWaveController {
   private waveIndex=0;
   private queued=0;
   private landed=0;
-  private eliteIndex=-1;
   private spawnIn=0;
-  private batchRemaining=0;
+  private packIndex=0;
   private phaseIn=0;
   private readonly tracked=new Set<Enemy>();
-  constructor(private waves:readonly WaveDefinition[],private readonly spawn:(kind:EnemyKind|undefined,elite:boolean)=>Enemy | undefined,
+  constructor(private waves:readonly WaveDefinition[],private readonly spawn:(kind:EnemyKind|undefined,elite:boolean,nextPack:boolean)=>Enemy | undefined,
     private readonly progression:WaveProgression,private readonly onEnemyDefeated?:()=>void,
     private readonly finishAfterLastWave=false, private readonly transport?: WaveTransport) {
     if (!waves.length) {
@@ -39,22 +38,15 @@ export class EnemyWaveController {
       return;
     }
     this.phaseIn=this.current.preparationSeconds;
-    this.chooseElite();
   }
   startContract(waves:readonly WaveDefinition[]) {
     if(!waves.length || (this.waves.length && this.phaseValue!=='complete'))throw new Error('Invalid contract start');
     this.waves=waves;
-    this.waveIndex=this.queued=this.landed=this.batchRemaining=this.spawnIn=0;
+    this.waveIndex=this.queued=this.landed=this.packIndex=this.spawnIn=0;
     this.phaseValue='preparation';
     this.phaseIn=this.current.preparationSeconds;
-    this.chooseElite();
   }
-  // Decide before prewarming the first model. A failed landing keeps the same ticket.
-  private chooseElite() {
-    const wave=this.current;
-    this.eliteIndex=wave.elite && wave.enemyCount>0 ? Math.floor(Math.random()*wave.enemyCount) : -1;
-  }
-  readonly eliteAt = (offset=0) => this.landed+offset===this.eliteIndex;
+  readonly eliteAt = (offset=0) => this.current?.eliteIndices?.includes(this.landed+offset) ?? false;
   get canPurchase():boolean { return ['preparation','objectives','intermission','complete'].includes(this.phaseValue); }
   get endlessLimit():number|undefined {
     return this.current?.endless ? Math.min(this.current.maxAlive,maxAliveEnemiesOnMap) : undefined;
@@ -67,11 +59,15 @@ export class EnemyWaveController {
     if (!this.waves.length || this.phaseValue === 'clearing' || this.phaseValue === 'complete') return 0;
     const wave = this.current;
     const remaining = this.phaseValue === 'spawning' ? this.queued : wave.enemyCount;
-    const limit = this.phaseValue === 'spawning' ? wave.spawnBatchSize : wave.maxAlive;
+    const pack=wave.landings?.[this.packIndex];
+    const limit=pack ? pack.end-this.landed : this.phaseValue==='spawning'?1:wave.maxAlive;
     return Math.min(limit, maxAliveEnemiesOnMap, wave.endless ? limit : remaining);
   }
   get totalWaves():number|undefined {
     return this.waves.length ? (this.finishAfterLastWave ? this.waves.length : undefined) : 0;
+  }
+  get landingNumber():number {
+    return Math.min(this.packIndex+1,this.current?.landings?.length ?? 0);
   }
   get enemiesRemaining():number {
     if (!this.waves.length || this.phaseValue==='complete') return 0;
@@ -117,26 +113,23 @@ export class EnemyWaveController {
       }
       this.spawnIn-=dt;
       const wave=this.current;
-      const batch=Math.min(wave.spawnBatchSize,wave.endless ? wave.spawnBatchSize : this.queued,wave.maxAlive);
-      const freeSlots=Math.max(0,maxAliveEnemiesOnMap-livingCount);
-      if (!this.batchRemaining && this.spawnIn<=0 && freeSlots>0 && batch>0 && this.tracked.size+batch<=wave.maxAlive) {
-        this.batchRemaining=batch;
-        this.spawnIn=wave.spawnIntervalSeconds;
+      if(this.spawnIn>0 || livingCount>=Math.min(wave.maxAlive,maxAliveEnemiesOnMap))return;
+      const pack=wave.landings?.[this.packIndex];
+      const nextPack=this.packIndex>0 && pack?.start===this.landed;
+      const enemy=this.spawn(this.enemyKindAt(),this.eliteAt(),nextPack);
+      if(!enemy){
+        // Retry the same ticket without accumulating a burst while the door is blocked.
+        this.spawnIn=Math.min(pack?.intervalSeconds ?? wave.spawnIntervalSeconds,.2);
+        return;
       }
-      const count=Math.min(this.batchRemaining,wave.maxSpawnsPerFrame ?? this.batchRemaining,freeSlots);
-      for (let i=0;i<count;++i) {
-        const enemy = this.spawn(this.enemyKindAt(),this.eliteAt());
-        if (!enemy) {
-          this.batchRemaining=0;
-          this.spawnIn=Math.min(wave.spawnIntervalSeconds,.2);
-          break; // Leave the ticket in the queue until a landing spot is clear.
-        }
-        this.tracked.add(enemy);
-        ++this.landed;
-        ++livingCount;
-        --this.batchRemaining;
-        if (!wave.endless) --this.queued;
-      }
+      this.tracked.add(enemy);
+      ++this.landed;
+      ++livingCount;
+      if(!wave.endless)--this.queued;
+      if(pack && this.landed===pack.end){
+        ++this.packIndex;
+        this.spawnIn=pack.pauseAfterSeconds;
+      }else this.spawnIn=pack?.intervalSeconds ?? wave.spawnIntervalSeconds;
       if (!wave.endless && !this.queued) this.phaseValue='clearing';
     }
     if (this.phaseValue==='clearing' && !livingCount) this.transport?.seal();
@@ -147,8 +140,7 @@ export class EnemyWaveController {
         return;
       }
       ++this.waveIndex;
-      this.landed=0;
-      this.chooseElite();
+      this.landed=this.packIndex=0;
       this.phaseValue='objectives'; this.phaseIn=0;
     }
   }

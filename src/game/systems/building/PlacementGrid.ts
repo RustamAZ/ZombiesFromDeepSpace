@@ -9,6 +9,7 @@ export interface PlacementCell {
 
 export class PlacementGrid {
   private readonly slots=new Map<string,PlacementCell[]>();
+  hasFixedSlots(roomId:string):boolean { return this.slots.has(roomId); }
   setSlots(roomId:string,points:readonly Vector3[]) {
     this.slots.set(roomId,points.map((position,i)=>({roomId,id:roomId+':socket:'+i,position})));
   }
@@ -39,6 +40,10 @@ export class PlacementGrid {
   }
 
   isFree(cell:PlacementCell):boolean { return this.hasRoomCapacity(cell.roomId) && !this.occupied.has(cell.id); }
+
+  release(cell:PlacementCell):void {
+    if(this.occupied.delete(cell.id))this.roomCounts.set(cell.roomId,this.roomCounts.get(cell.roomId)!-1);
+  }
 
   occupy(cell:PlacementCell):boolean {
     if (!this.isFree(cell)) return false;

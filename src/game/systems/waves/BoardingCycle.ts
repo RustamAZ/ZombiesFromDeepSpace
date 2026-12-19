@@ -69,6 +69,8 @@ export class BoardingCycle {
         this.ship.pose('departure', this.advance(dt, config.departureSeconds));
         if (this.fraction === 1) {
           this.ship.hide();
+          // A new contract can start with the same wave number as the previous one.
+          this.wave = 0;
           this.phase = 'away';
         }
         break;

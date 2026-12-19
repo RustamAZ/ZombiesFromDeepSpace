@@ -11,6 +11,7 @@ import { Aiming } from '../../../systems/interaction/Aiming';
 export class AmmoSupply {
   readonly depot?: AmmoDepot;
   private readonly ammoCrates: AmmoCrate[] = [];
+  get cratePosition(){return this.ammoCrates.find(crate=>crate.isPlaced)?.position;}
 
   constructor(private readonly scene: Scene, depotPosition: Vector3 | undefined,
     private readonly carry: CarrySlot, private readonly aiming: Aiming, private readonly runProfile: RunProfile,

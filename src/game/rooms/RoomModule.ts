@@ -16,6 +16,7 @@ import type { GameSound } from '../systems/audio/config';
 import type { RoomVisibility } from '../systems/rooms/RoomVisibility';
 
 export interface RoomControl {
+  tryLeave():boolean;
   control(dt:number,input:{dx:number;dy:number;x:number;z:number;primary:boolean;confirm:boolean;exit:boolean}):void;
 }
 

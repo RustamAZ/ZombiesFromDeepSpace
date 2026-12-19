@@ -78,11 +78,12 @@ export class CubeTurretVisual {
   private attackActive=false;
 
   constructor(private readonly scene:Scene,position:Vector3,yaw:number,
-    glow:SceneGlow,private readonly instance:ImportedTurretInstance) {
+    glow:SceneGlow,private readonly instance:ImportedTurretInstance,baseYawRadians=0) {
     this.root=new TransformNode('automatic-turret',scene);
     this.root.position.copyFrom(position);
     const content=new TransformNode('automatic-turret-content',scene);
     content.parent=this.root;
+    content.rotation.y=baseYawRadians;
     for(const node of instance.roots) node.parent=content;
     const nodes=[...new Set(instance.roots.flatMap(node=>[node,...node.getDescendants(false)]))];
     const find=(name:string):TransformNode=>{
@@ -95,7 +96,11 @@ export class CubeTurretVisual {
     this.muzzle=find('Muzzle_Origin');
     this.beacon=find('Antenna_Beacon');
     // The assembled pose is the rest pose, regardless of the frame used to export the GLB.
-    for(const name of respawnControlNames)find(name).position.setAll(0);
+    for(const name of respawnControlNames) {
+      const pivot=find(name);
+      pivot.position.setAll(0);
+      pivot.rotationQuaternion=Quaternion.Identity();
+    }
     this.beaconScale=this.beacon.scaling.clone();
     this.headRestPosition=this.head.position.clone();
     for(const name of controlNames)this.controls.set(name,this.snapshot(find(name)));
@@ -174,6 +179,8 @@ export class CubeTurretVisual {
       this.clip('Turret_Idle').stop();
       this.clip('Turret_Antenna_Blink').stop();
       this.clip('Turret_Attack').stop();
+      this.resetControls(['Turret_Head_Idle_Pivot']);
+      this.beacon.scaling.copyFrom(this.beaconScale);
       if(this.attackActive) {
         this.resetControls(attackControlNames);
         this.attackActive=false;

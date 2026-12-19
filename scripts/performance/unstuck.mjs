@@ -1,0 +1,66 @@
+export async function runScenario(gameModule) {
+  const {FirstPersonGame}=await import(gameModule);
+  const create=FirstPersonGame.create;
+  let game;
+  FirstPersonGame.create=async function(...args){return game=await create.apply(this,args);};
+  const start=document.querySelector('#start-stress-test');
+  start.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));
+  start.click();
+  while(!game?.engine.activeRenderLoops.length)await new Promise(requestAnimationFrame);
+  const {engine,workshop:w,player,scene}=game;
+  engine.stopRenderLoop();
+  scene.render();
+  const check=(ok,message)=>{if(!ok)throw Error(message);};
+  const grid=w.doors.grid;
+  const checks={};
+  const hud=game.hud.root;
+  const recover=()=>{
+    hud.querySelector('[data-icon=gear]').click();
+    const button=hud.querySelector('dialog[open] [data-unstuck]');
+    check(button?.textContent && button.title,'Recovery action missing');
+    check(button.closest('dialog').scrollHeight<=button.closest('dialog').clientHeight+1,'Settings overflow');
+    button.click();
+    check(!game.settings.isOpen && game.playing,'Resume after teleport');
+    check(player.controller.getVelocity().length()===0 && player.movementSpeedRatio===0,'Residual motion');
+    check(player.controller.getPosition().equals(player.body.position),'Body and controller disagree');
+  };
+  player.health=40;
+  const coins=w.runProfile.coins;
+  for(const [id,room] of w.layout.entries){
+    const center=w.layout.center(id);
+    hud.classList.toggle('touch',id!=='core');
+    player.teleport(center.clone().addInPlaceFromFloats(0,0,w.layout.radius(id)-.3));
+    player.controller.setVelocity(center.clone().set(3,-7,4));
+    if(room.module?.kind==='arcade')w.rooms.modules.get(id).enter('pilot');
+    recover();
+    check(!w.rooms.activeControl && player.camera.parent===player.body,'Restore camera');
+    const p=player.feet;
+    check(w.layout.containingRoom(p)===id && grid.passable(p,p),'Blocked '+id+' '+p);
+    const distance=Math.hypot(p.x-center.x,p.z-center.z);
+    check(distance<5,'Too far from center '+id+' '+distance);
+    if(room.module?.kind==='greenhouse')check(distance<.01,'Unused center');
+    for(let i=0;i<30;i++)player.move(0,0,1/60);
+    check(player.feet.subtract(p).length()<.15,'Unstable landing '+id);
+    check(player.health===40 && w.runProfile.coins===coins,'Lost progress');
+    checks[id]={distance,floor:player.feet.y};
+  }
+  const [a,b]=w.layout.entries;
+  const corridor=w.layout.center(a[0]).addInPlaceFromFloats(0,0,w.layout.radius(a[0])+1);
+  player.teleport(corridor);
+  recover();
+  check(w.layout.containingRoom(player.feet)===a[0],'Corridor between '+a[0]+' and '+b[0]);
+  const spot=player.feet;
+  spot.y=grid.groundHeight(spot.x,spot.z);
+  w.defenses.install(spot.clone());
+  player.teleport(corridor);
+  scene.render();
+  recover();
+  check(player.feet.subtract(spot).length()>1,'Teleported into installed turret');
+  const enemy=w.zombies.create(player.feet,false);
+  player.teleport(corridor);
+  scene.render();
+  recover();
+  check(player.feet.subtract(enemy.position).length()>1,'Teleported into enemy');
+  check(player.feet.subtract(spot).length()>1,'Occupied point reused');
+  return {checks};
+}

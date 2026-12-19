@@ -1,3 +1,8 @@
+import { TutorialHud } from './TutorialHud';
+import { leagueLabel } from './navigation/leagueLabels';
+import { contractConfig } from '../systems/contracts/config';
+import { TutorialScenario } from '../levels/tutorial/TutorialScenario';
+import type { Vector3 } from '@babylonjs/core';
 import type { Core } from '../entities/core/Core';
 import type { PlayerCharacter } from '../entities/player/PlayerCharacter';
 import type { PlayerProfile } from '../data/profile/PlayerProfile';
@@ -7,6 +12,7 @@ import type { LevelScenario } from '../levels/scenarios/LevelScenario';
 import type { BuffSystem } from '../systems/buffs/BuffSystem';
 import type { ShopBlock } from '../systems/interaction/InteractionActions';
 import { levelTexts } from './levelTexts';
+import { assistantConfig } from './config';
 import { languageSettings } from '../data/settings/LanguageSettings';
 import { hudTexts } from '../data/localization/hudTexts';
 import { effectBar,shipAssistant,type Effect } from './components/PlayerNotices';
@@ -43,10 +49,13 @@ export class RunHud {
   private readonly remaining=this.enemies.querySelector('span:last-child')!;
   private readonly timer=this.root.querySelector('.ut-wave b')!;
   private readonly phase=this.root.querySelector('.ut-wave>span span')!;
-  private readonly assistant=shipAssistant(()=>this.nextMessage());
+  private readonly assistant=shipAssistant(()=>this.training ? this.training.skipIntro() : this.nextMessage());
+  private training?:TutorialScenario;
+  private guide?:TutorialHud;
   private messages:string[]=[];
   private messageIndex=0;
-  private nextAt=0;
+  private messageSeconds=0;
+  private repeatFrom=0;
   private hint='';
   private readonly frost=document.createElement('div');
   private frostOpacity=0;
@@ -58,7 +67,7 @@ export class RunHud {
   private fpsElapsedMs=0;
   private t=hudTexts.ru;
 
-  constructor(private readonly level:Pick<import('../levels/LevelDefinition').LevelDefinition,'id'|'campaign'>,
+  constructor(private readonly level:Pick<import('../levels/LevelDefinition').LevelDefinition,'id'|'campaign'|'sandbox'>,
     private readonly cleanup:import('../systems/cleanup/WaveCleanup').WaveCleanup){
     this.root.classList.add('run-hud');
     this.fps.className='ut-fps';
@@ -90,14 +99,15 @@ export class RunHud {
   }
 
   update(player:PlayerCharacter,core:Core,profile:PlayerProfile,wallet:RunProfile,
-    waves:EnemyWaveController,scenario:LevelScenario,ammoNotice=''){
+    waves:EnemyWaveController,scenario:LevelScenario,ammoNotice='',dt=0,target?:Vector3){
     this.player.set(Math.ceil(player.health),player.maxHealth);
     this.core.set(Math.ceil(core.health),core.maxHealth);
-    setText(this.coins,String(wallet.coins));
+    setText(this.coins,wallet.unlimited?'∞':String(wallet.coins));
     setText(this.xp,String(profile.experience));
     const s=waves.status,t=this.t,range=waves.totalWaves===0;
     const run=this.level.campaign;
-    const safe=run?.safe;
+    this.training=scenario instanceof TutorialScenario && scenario.step ? scenario : undefined;
+    const safe=run?.safe && !this.training?.combat;
     const ru=t===hudTexts.ru;
     const counting=!range && (s.phase==='preparation'||s.phase==='intermission');
     const seconds=Math.ceil(s.secondsRemaining);
@@ -106,21 +116,39 @@ export class RunHud {
       this.wave.parentElement!.hidden=range||!!safe;
       this.enemies.hidden=range||!!safe;
     }
-    setText(this.wave,waves.endlessLimit?'∞':s.wave+(waves.totalWaves?' / '+waves.totalWaves:''));
+    const test=this.level.sandbox;
+    setText(this.wave,test?test.number+' / '+test.presets.length:waves.endlessLimit?'∞':s.wave+(waves.totalWaves?' / '+waves.totalWaves:''));
     setText(this.remaining,String(waves.enemiesRemaining));
-    setText(this.phase,safe?(ru?'На орбите · ':'Orbit · ')+run.travel.current.name:range?t.training:counting?t.attackIn:s.phase==='complete'?t.win:s.phase==='objectives'?t.prep:t.battle);
-    setText(this.timer,counting?part(Math.floor(seconds/60))+':'+part(seconds%60):'');
+    setText(this.phase,this.training && !this.training.combat ? (ru?'Обучение':'Tutorial') : safe?(ru?'На орбите · ':'Orbit · ')+run.travel.current.name:range?t.training:counting?t.attackIn:s.phase==='complete'?t.win:s.phase==='objectives'?t.prep:t.battle);
+    setText(this.timer,counting && !safe?part(Math.floor(seconds/60))+':'+part(seconds%60):'');
+    if(this.training){
+      this.guide??=new TutorialHud(this.root,this.assistant);
+      this.guide.update(this.training,this.cleanup,ru,player.camera,target);
+      return;
+    }
+    if(this.guide){
+      this.guide.dispose();
+      this.guide=undefined;
+    }
 
     const translate=(label:string)=>t===hudTexts.en?english[label] ?? label:label;
     const messages=scenario.requirements.items.filter(task=>!task.complete).map(task=>translate(task.label));
-    if(!messages.length)messages.push(range?t.rangeHint:translate(scenario.objective));
-    if(ammoNotice && !range && !scenario.requirements.items.length)messages.unshift(ammoNotice);
-    if(safe){
-      messages.splice(0,messages.length,ru?'Выбери планету на компьютере за ядром.':'Pick a planet at the computer behind the core.');
-    }else if(run && s.phase==='preparation'){
-      const name=run.travel.current.name;
-      messages.unshift(ru?'Ух, быстро долетели! На орбите '+name+'. Готовь оборону!':'That was fast! Orbiting '+name+'. Get ready!');
-    }else if((run || this.level.id==='tutorial') && s.phase==='objectives' && !this.cleanup.ready){
+    const tips=!messages.length && (safe || counting);
+    this.repeatFrom=0;
+    if(tips){
+      if(run && !safe && s.phase==='preparation'){
+        const name=run.travel.current.name;
+        messages.push(ru?'Ух, быстро долетели! На орбите '+name+'. Готовь оборону!':'That was fast! Orbiting '+name+'. Get ready!');
+        this.repeatFrom=1;
+      }
+      if(ammoNotice)messages.push(ammoNotice);
+      if(safe)messages.push(ru?'Выбери планету на компьютере за ядром.':'Pick a planet at the computer behind the core.');
+      messages.push(t.buyTurretsTip,t.reloadTurretsTip,t.protectCoreTip,t.repairWallsTip,t.unlockRoomsTip);
+    }else{
+      if(!messages.length)messages.push(range?t.rangeHint:translate(scenario.objective));
+      if(ammoNotice && !range && !scenario.requirements.items.length)messages.unshift(ammoNotice);
+    }
+    if(run && s.phase==='objectives' && !this.cleanup.ready){
       const cleanup=this.cleanup;
       const hint=cleanup.canConfirm && !scenario.canConfirmLaunch ?
         (ru?'Убрано. Заверши ремонт и перезарядку до сброса.':'Clean. Finish repairs and reloading before ejecting.') : cleanup.canConfirm ?
@@ -129,25 +157,35 @@ export class RunHud {
       const index=messages.indexOf(translate(levelTexts.clean));
       if(index>=0)messages[index]=hint;
       else messages.unshift(hint);
-      if(this.level.id==='tutorial')messages.push(ru?'Мусорный шлюз справа от ядра. Выгрузи бак внутрь.':'Empty your vacuum into the airlock right of the core.');
     }
     if(run?.sessionOnly)messages.push(ru?'Сохранение доступно только до закрытия вкладки.':'This run is saved only until the tab closes.');
+    if(test){
+      messages.length=0;
+      const rank=contractConfig.ranks[test.danger-1];
+      const pack=waves.landingNumber;
+      const group=pack?(ru?' · Пачка ':' · Pack ')+pack+'/'+test.packs.length:'';
+      messages.push(leagueLabel(rank.league,ru)+' '+'☠'.repeat(rank.skulls)+group+' · '+test.total+(ru?' врагов · Боссы ':' enemies · Bosses ')+test.bosses+
+        (ru?' · Tab открывает стенд':' · Tab opens sandbox'));
+    }
     if(messages.length!==this.messages.length || messages.some((value,i)=>value!==this.messages[i])){
       this.messages=messages;
       this.messageIndex=-1;
       this.nextMessage();
-    }else if(messages.length>1 && performance.now()>this.nextAt)this.nextMessage();
+    }else if(messages.length>1 && !this.hint){
+      this.messageSeconds+=dt;
+      if(this.messageSeconds>=(tips?assistantConfig.tipIntervalSeconds:assistantConfig.messageIntervalSeconds))this.nextMessage();
+    }
   }
 
   private nextMessage(){
-    this.messageIndex=(this.messageIndex+1)%this.messages.length;
-    this.nextAt=performance.now()+6000;
+    if(++this.messageIndex>=this.messages.length)this.messageIndex=this.repeatFrom;
+    this.messageSeconds=0;
     this.assistant.say(this.hint || this.messages[this.messageIndex]);
   }
 
   showBuff(buffs:BuffSystem,price?:number,slowed=false,blocked?:ShopBlock){
     const hint=blocked?this.t[blocked]:price===undefined?'':this.t.fix+' · '+this.t.hammer+' · '+price+' '+(this.t===hudTexts.ru?'мон.':'coins');
-    if(hint!==this.hint){
+    if(!this.training && hint!==this.hint){
       this.hint=hint;
       this.assistant.say(hint || this.messages[this.messageIndex]);
     }

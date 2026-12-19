@@ -1,5 +1,6 @@
 import type { EnemyKind } from '../../entities/enemies/Enemy';
-import type { WaveDefinition } from '../../systems/waves/config';
+import { boardingSpawnIntervalSeconds, type WaveDefinition } from '../../systems/waves/config';
+import { eliteSlots } from '../../systems/waves/eliteSlots';
 
 const rosters: readonly Record<EnemyKind, number>[] = [
   {Zombie: 5, ChefZombie: 3, TankZombie: 0, FlyZombie: 0},
@@ -12,7 +13,7 @@ const rosters: readonly Record<EnemyKind, number>[] = [
 export function boardingWave(index: number, enemyPattern: readonly EnemyKind[], enemyCount = enemyPattern.length): WaveDefinition {
   return {
     enemyCount, enemyPattern,
-    spawnBatchSize: 1, maxSpawnsPerFrame: 1, spawnIntervalSeconds: 0.6,
+    spawnIntervalSeconds: boardingSpawnIntervalSeconds,
     maxAlive: enemyCount, preparationSeconds: index === 0 ? 30 : 0, intermissionSeconds: 20
   };
 }
@@ -26,6 +27,6 @@ export function defenseWaves(eliteWaves: readonly number[]): readonly WaveDefini
     for (let i = 0; i < passes; i++) {
       for (const kind of kinds) if (counts[kind] > i) pattern.push(kind);
     }
-    return {...boardingWave(index, pattern),elite:eliteWaves.includes(index+1)};
+    return {...boardingWave(index, pattern),eliteIndices:eliteSlots(pattern.length,eliteWaves.includes(index+1) ? 1 : 0)};
   });
 }

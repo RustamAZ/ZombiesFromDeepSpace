@@ -2,12 +2,8 @@ import type { RequirementGroup } from '../requirements/Requirement';
 
 export interface ScenarioContext {
   isClean():boolean;
-  doorsRepaired():boolean;
-  turretReady(id:string):boolean;
-  emptyTurret(id:string):void;
   addCoins(amount:number):void;
-  ensureCoins(amount:number):void;
-  serviceCost(turretId: string):number;
+  recordCompletion():void;
 }
 
 export abstract class LevelScenario {

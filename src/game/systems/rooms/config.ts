@@ -1,3 +1,9 @@
+export const recoveryConfig = {
+  searchStepMeters: .5,
+  sideClearanceMeters: .25,
+  floorGapMeters: .05
+} as const;
+
 // Conservative margins in metres. Leave the frames of both doors visible from a corridor.
 export const roomVisibilityConfig = {
   shellOverlap: 1,

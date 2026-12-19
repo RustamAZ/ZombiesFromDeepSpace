@@ -7,10 +7,27 @@ export function shipAssistant(next:()=>void){
   element.type='button';
   element.className='gc-assistant';
   element.dataset.title='next';
-  element.innerHTML=`${icon('assistant')}<strong data-text="assistant"></strong><span aria-live="polite"></span>`;
+  element.innerHTML=`${icon('assistant')}<span class="gc-speech">
+    <strong data-text="assistant"></strong><span aria-live="polite"></span>
+  </span>`;
   element.onclick=next;
-  const text=element.querySelector('span')!;
-  return {element,say(message:string){text.textContent=message;}};
+  const text=element.querySelector('[aria-live]')!;
+  const smile=element.querySelector('.gc-smile')!;
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  let speech:Animation|undefined;
+  return {element,say(message:string){
+    const previous=text.textContent;
+    if(!message || message===previous)return;
+    text.textContent=message;
+    // Keep counters such as cleanup progress from restarting each syllable.
+    if(previous?.replace(/\d+/g,'')===message.replace(/\d+/g,''))return;
+    speech?.cancel();
+    if(reducedMotion.matches)return;
+    speech=smile.animate(
+      [.45,1,.5,.88,.45,.45,1.08,.7,.95,.45,.45].map(y=>({transform:`scaleY(${y})`})),
+      {duration:890,iterations:message.length>40?3:2,easing:'linear'}
+    );
+  }};
 }
 
 export type Effect={

@@ -22,6 +22,20 @@ export async function runScenario(gameModule) {
   const turrets=Object.fromEntries(w.layout.entries.map(([id])=>[id,w.defenses.inRoom(id).size]));
   check(w.placedTurrets.length===20 && turrets.core===4 && turrets['arcade-1']===2,'Starting defenses '+JSON.stringify(turrets));
   check(w.placedTurrets.every(t=>t.ammo===t.maxAmmo && !t.isDestroyed),'Turret readiness');
+  for(const [x,y,z] of w.layout.level.rooms.core.turretPads.positions){
+    const turret=w.placedTurrets.find(t=>t.position.equalsToFloats(x,y,z));
+    check(turret,'Missing reactor turret');
+    const base=turret.visual.root.getChildMeshes().filter(mesh=>mesh.name.includes('Turret_Base') && mesh.getTotalVertices());
+    check(base.length>0,'Missing reactor turret base');
+    for(const mesh of base){
+      mesh.computeWorldMatrix(true);
+      for(const point of mesh.getBoundingInfo().boundingBox.vectorsWorld){
+        const dx=point.x-x,dz=point.z-z;
+        // The chamfered deck marker contains a 1.6 m square rotated 45 degrees.
+        check(Math.abs(dx)+Math.abs(dz)<=.8*Math.SQRT2,'Base outside marker '+dx+' '+dz);
+      }
+    }
+  }
   for (const room of w.rooms.modules.values()) for (const slot of room.turretSlots)
     check(w.placedTurrets.filter(t=>t.position.equals(slot)).length===1,'Missing or duplicate turret '+slot);
   const storage=w.rooms.modules.get('storage-1'), bench=storage.bench;
@@ -37,16 +51,16 @@ export async function runScenario(gameModule) {
   for (let frame=0;frame<3600;frame++) {
     game.projectiles.update(1/30);
     w.update(1/30,game.player,frame/30);
-    const active=w.zombies.enemies.filter(e=>!e.deathComplete);
+    const active=w.zombies.enemies.filter(e=>e.state!=='dead');
     for (const e of active) spawned.add(e);
-    check(active.length<=50,'Spawn cap exceeded');
+    check(active.length<=30,'Spawn cap exceeded');
     peak=Math.max(peak,active.length);
-    if (peak===50 && active.length===50 && !replaced) {
+    if (peak===30 && active.length===30 && !replaced) {
       game.scene.render();
       active.find(e=>e.state!=='dead').takeDamage(10000);
       replaced=spawned.size;
     }
-    if (replaced && spawned.size>replaced && active.length===50) break;
+    if (replaced && spawned.size>replaced && active.length===30) break;
   }
   check(replaced && spawned.size>replaced && w.waves.status.phase==='spawning',
     'Endless refill failed '+JSON.stringify({peak,spawned:spawned.size,replaced,phase:w.waves.status.phase}));

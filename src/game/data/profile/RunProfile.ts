@@ -18,9 +18,11 @@ export class RunProfile {
   serialize(): RunProfileData {
     return { version: runProfileVersion, coins: this.coinsValue };
   }
-  get coins(): number { return this.coinsValue; }
+  unlimited=false;
+  get coins(): number { return this.unlimited ? 999999 : this.coinsValue; }
   addCoins(amount:number): void { this.coinsValue+=Math.max(0,Math.floor(amount)); }
   spendCoins(amount:number): boolean {
+    if(this.unlimited)return amount>=0;
     if (amount<0 || this.coinsValue<amount) return false;
     this.coinsValue-=amount;
     return true;

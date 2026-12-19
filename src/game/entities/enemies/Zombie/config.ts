@@ -31,7 +31,7 @@ export type VoxelZombieConfig = Readonly<EnemyConfig & {width:number; depth:numb
 }>;
 
 export const zombieConfig: VoxelZombieConfig = {
-  material:'hard', maxHealth:120, damage:10,
+  material:'hard', maxHealth:180, damage:10,
   hitSlowSeconds:0.15, hitSlowFactor:0.25,
   attackLean:Math.PI/7,
   deathFallSeconds:0.34, deathFallLean:-Math.PI*0.42,

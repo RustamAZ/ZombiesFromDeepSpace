@@ -9,6 +9,7 @@ import { roomVisibilityConfig } from './config';
 
 export class RoomManager {
   private readonly modules=new Map<string,RoomModule>();
+  get(id:string){return this.modules.get(id);}
   private readonly visibility;
   constructor(layout:RoomLayout,models:Map<string,AssetContainer>,grid:PlacementGrid,context:RoomContext) {
     this.visibility=context.visibility;

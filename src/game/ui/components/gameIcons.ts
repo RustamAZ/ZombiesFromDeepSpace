@@ -52,16 +52,34 @@ const artwork={
     </g>
     <path d="M27 58V51M37 58V51"/>`,
   assistant:`
-    <path d="M5 9L11 3H53L59 9V53L53 60H11L5 53Z" fill="#28718e"/>
-    <path d="M5 10L11 4H53L59 10V47L53 53H11L5 47Z" fill="#51d7e8" stroke="#90fbff" stroke-width="2"/>
-    <path d="M6 39L23 5H43L16 53H11L6 47Z" stroke="none" fill="#bbffff" opacity=".32"/>
-    <rect x="11" y="13" width="42" height="32" rx="8" fill="#13243e" stroke="#26809d"/>
-    <path d="M16 20Q16 17 20 17H41" fill="none" stroke="#395070"/>
-    <g class="gc-eyes" fill="#52fff9" stroke="none">
-      <rect x="20" y="23" width="7" height="12" rx="3.5"/>
-      <rect x="37" y="23" width="7" height="12" rx="3.5"/>
-    </g>
-    <path stroke="#317e95" d="M27 50H37"/>`,
+    <path d="M33 17L39 6" stroke-width="6"/>
+    <path d="M33 17L39 6" stroke="#fff1d9" stroke-width="2.5"/>
+    <circle cx="40" cy="6" r="5" fill="#ff9d26" stroke-width="2"/>
+    <rect x="1.5" y="29" width="61" height="19" rx="6" fill="#ff9126" stroke-width="2.5"/>
+    <rect x="6" y="13" width="52" height="48" rx="21" fill="#97aeb6" stroke-width="3"/>
+    <g stroke="none">
+      <circle cx="39" cy="4.5" r="2" fill="#fff5ac"/>
+      <path d="M4 35V40M60 35V40" stroke="#ffda59" stroke-width="2"/>
+      <rect x="7" y="14" width="50" height="42" rx="19" fill="var(--ceramic,#78edfc)"/>
+      <path d="M14 24Q20 15 33 17" stroke="white" fill="none"/>
+      <rect x="11" y="21" width="42" height="31" rx="13" fill="#102c40" stroke="#376077" stroke-width="2"/>
+      <path d="M13 38V34Q13 23 25 23H40L17 44Z" fill="#23506a"/>
+      <g class="gc-eyes" fill="#66ffff">
+        <rect x="19" y="29" width="6" height="10" rx="3"/>
+        <rect x="39" y="29" width="6" height="10" rx="3"/>
+        <path d="M22 31V33M42 31V33" stroke="white" stroke-width="2"/>
+      </g>
+      <path d="M18 42H21M43 42H46" stroke="#ffab51" stroke-width="2.5"/>
+      <path class="gc-smile" d="M26 40Q32 47 38 40Q32 56 26 40" fill="#76ffff" stroke="#76ffff" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <path d="M26 56H38L36 59H28Z" fill="#367483"/>
+      <g class="gc-arm" display="none" stroke="#102c40" stroke-width="2.2" fill="#fff1d9">
+        <path d="M50 54L62 47L64 32" stroke-width="8" fill="none"/>
+        <path d="M50 54L62 47L64 32" stroke="#8ac4c8" stroke-width="4" fill="none"/>
+        <circle cx="62" cy="47" r="4" fill="#ffad38"/>
+        <path d="M58 31L53 24Q52 19 57 21L59 23V13Q61 9 63 13V19L65 11Q69 9 69 14L68 20L71 15Q75 14 74 19L71 28L67 33Z"/>
+        <rect x="57" y="30" width="13" height="6" rx="2" fill="#ff9d26"/>
+      </g>
+    </g>`,
   ammoSoda:can('#79ed3a','#299933','<path fill="#fffdb1" d="M34 14L19 37H30L26 52 46 27H34L39 14Z"/>'),
   orangeSoda:can('#ffae19','#f15b13','<path d="M17 33A15 15 0 0 0 47 33ZM32 33V48M32 33L21 43M32 33L43 43" stroke="#fff9b4" stroke-width="3" fill="#ffb434"/><path d="M31 30Q17 30 20 20Q30 19 31 30M33 25Q32 15 43 15Q45 24 33 25" fill="#fffbaf"/>'),
   cola:can('#ff4263','#ae123d','<path d="M31 47Q13 35 18 26Q24 18 32 27Q39 18 46 26Q51 35 31 47Z" fill="#fff5ed"/>'),

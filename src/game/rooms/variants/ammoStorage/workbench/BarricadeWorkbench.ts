@@ -99,6 +99,15 @@ export class BarricadeWorkbench {
   fillSlots() {
     for (const slot of this.slots) if (this.free(slot)) this.place(slot,new BarricadeKit(this.visual.barricade()));
   }
+  setInstalled(index:number,enabled:boolean) {
+    const slot=this.slots[index];
+    if(!slot)return;
+    if(enabled && this.free(slot))this.place(slot,new BarricadeKit(this.visual.barricade()));
+    if(!enabled)for(const wall of this.installed)if(wall.slot===slot){
+      wall.dispose();
+      this.installed.delete(wall);
+    }
+  }
   install(ray:Ray) {
     const slot=this.preview(ray);
     if (!slot || !this.kit) return false;

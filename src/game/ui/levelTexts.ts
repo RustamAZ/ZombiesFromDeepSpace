@@ -1,4 +1,5 @@
 export const levelTexts={
+  sandbox:'Дев-стенд',
   thirdLevel:'Третий уровень',
   stressTest:'Стресс-тест',
   tutorial:'Обучение', firstLevel:'Первый уровень', secondLevel:'Второй уровень', locked:'Сначала пройди обучение',

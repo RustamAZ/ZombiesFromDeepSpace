@@ -153,7 +153,10 @@ export class WorkshopDoors {
     };
     for (const id of removed) remove(id);
     for (const group of detached) for (const id of group) remove(id);
-    if (!clearedStack) return;
+    if (!clearedStack) {
+      this.grid.flightOpeningChanged(passage.bounds);
+      return;
+    }
     this.grid.doorGeometryChanged(passage.bounds);
     if (!passage.passable && this.canCross(door)) {
       passage.passable = true;
@@ -176,11 +179,21 @@ export class WorkshopDoors {
   snapshot(){
     return this.items.map(door=>door.targets.map(leaf=>leaf.model.removedIds()));
   }
+  clearPanels(door:SlidingDoor) {
+    if(door.state!=='closed')return;
+    for(const target of door.targets){
+      const ids=target.model.getSolidContactBounds().map(cell=>cell.voxelId);
+      this.removePanelCells(door,target,ids);
+    }
+  }
+  private removePanelCells(door:SlidingDoor,target:VoxelDamageTarget,ids:number[]){
+    if(ids.length && target.model.applyDamagePlan({removedVoxelIds:ids,debrisEntries:[]}))
+      this.removeDamagedCells(door,target,ids,[]);
+  }
   restoreState(doors:number[][][]){
     doors.forEach((leaves,i)=>leaves.forEach((ids,j)=>{
       const door=this.items[i],target=door.targets[j];
-      if(ids.length && target.model.applyDamagePlan({removedVoxelIds:ids,debrisEntries:[]}))
-        this.removeDamagedCells(door,target,ids,[]);
+      this.removePanelCells(door,target,ids);
     }));
   }
 }

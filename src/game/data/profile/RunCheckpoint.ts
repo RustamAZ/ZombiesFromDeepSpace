@@ -66,6 +66,14 @@ export class RunRepository {
        ![data.ship.turrets,data.ship.doors,data.ship.buffs,data.ship.debris,data.ship.coins,data.ship.crates].every(Array.isArray) ||
        !data.ship.rooms || !data.rewards ||
        !data.cleared.includes(data.galaxy.location)) throw new Error('Unsupported or invalid run');
+    // Older sectors offered several rooms. A claimed reward uses up this sector's allowance.
+    const offers=Object.keys(data.rewards);
+    if(offers.length>1){
+      const keep=offers.find(name=>data.cleared.includes(name)) ?? offers[0];
+      data.rewards={[keep]:data.rewards[keep]};
+      data.galaxy.nodes=data.galaxy.nodes.map(node=>node.kind==='planet'
+        ? {...node,module:node.name===keep} : node);
+    }
     return data;
   }
   private write(next:string|null){

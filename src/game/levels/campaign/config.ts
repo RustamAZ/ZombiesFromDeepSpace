@@ -6,15 +6,41 @@ import { storageConfig } from '../../rooms/variants/ammoStorage/config';
 import { greenhouseConfig } from '../../rooms/variants/greenhouse/config';
 import { cryoConfig } from '../../rooms/variants/cryoStorage/config';
 import type { Campaign } from '../../systems/run/Campaign';
+import type { ShipState } from '../../data/profile/RunCheckpoint';
+import { buildingConfig } from '../../systems/building/config';
+import { cubeTurretConfig } from '../../entities/turrets/variants/cubeTurret/config';
+import { RoomLayout } from '../layout/RoomLayout';
 
-const modules={arcade:arcadeConfig,canteen:canteenConfig,ammoStorage:storageConfig,
+export const shipModules={arcade:arcadeConfig,canteen:canteenConfig,ammoStorage:storageConfig,
   greenhouse:greenhouseConfig,cryoStorage:cryoConfig};
 
 export function campaignLevel(campaign:Campaign):LevelDefinition {
-  const ship=reactorShip(campaign.modules.map(kind=>({id:kind,module:modules[kind]})));
+  const ship=reactorShip(campaign.modules.map(kind=>({id:kind,module:shipModules[kind]})));
   const saved=campaign.savedShip;
-  return { ...ship, id:'campaign', campaign, waves:[],
-    startingCoins:saved?.wallet.coins ?? ship.startingCoins,
-    turrets:saved ? saved.turrets.map((t,i)=>({id:'saved-'+i,position:t.position,level:t.level})) : ship.turrets
+  const level={...ship, id:'campaign' as const, campaign, waves:[]};
+  if(saved?.turrets.length)alignReactorTurrets(saved,new RoomLayout(level));
+  return { ...level,
+    startingCoins:saved?.wallet.coins ?? 20,
+    turrets:saved?.turrets.map((t,i)=>({id:'saved-'+i,position:t.position,level:t.level})) ?? ship.turrets.slice(3,4)
   };
+}
+
+// Old runs allowed six free-grid towers. Keep upgrades first and refund any excess.
+function alignReactorTurrets(saved:ShipState,layout:RoomLayout){
+  const free=[...layout.level.rooms.core.turretPads!.positions];
+  const reactor=saved.turrets.filter(({position:[x,,z]})=>layout.contains('core',{x,z}));
+  const excess=new Set<ShipState['turrets'][number]>();
+  for(const turret of reactor.sort((a,b)=>b.level-a.level || b.hp-a.hp)){
+    if(!free.length){
+      excess.add(turret);
+      saved.wallet.coins+=buildingConfig.price+cubeTurretConfig.levels.slice(1,turret.level).reduce((sum,l)=>sum+l.cost,0);
+      continue;
+    }
+    const [x,,z]=turret.position;
+    const distance=(pad:typeof free[number])=>(pad[0]-x)**2+(pad[2]-z)**2;
+    const nearest=free.reduce((a,b)=>distance(a)<=distance(b)?a:b);
+    turret.position=[...nearest];
+    free.splice(free.indexOf(nearest),1);
+  }
+  if(excess.size)saved.turrets=saved.turrets.filter(t=>!excess.has(t));
 }

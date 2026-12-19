@@ -112,8 +112,13 @@ export class ArcadeRoom implements RoomModule,RoomControl {
     this.mode=undefined;
     this.hud.show();
   }
+  tryLeave(){
+    if(this.claw.moving)return false;
+    this.leave();
+    return true;
+  }
   control(dt:number,input:Parameters<RoomControl['control']>[1]){
-    if(input.exit && !this.claw.moving){this.leave();return;}
+    if(input.exit && this.tryLeave())return;
     if(this.mode==='pilot')this.pilot.aim(input.dx,input.dy,input.primary);
     else if(this.mode==='claw')this.claw.aim(dt,input);
   }

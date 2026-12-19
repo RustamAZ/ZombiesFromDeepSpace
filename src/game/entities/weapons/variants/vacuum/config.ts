@@ -1,7 +1,7 @@
 import type { HandItemConfig } from '../../HandItem';
 
 export interface VacuumConfig extends HandItemConfig {
-  readonly capacity: number;
+  readonly gaugeRangeFragments: number;
   readonly suctionRange: number;
   readonly suctionHalfAngleRadians: number;
   readonly pullSpeed: number;
@@ -12,12 +12,12 @@ export interface VacuumConfig extends HandItemConfig {
 
 export const vacuumConfig: VacuumConfig = {
   displayName: 'Пылесос',
-  capacity: 150,
+  gaugeRangeFragments: 150,
   suctionRange: 7,
   suctionHalfAngleRadians: 0.45,
-  pullSpeed: 8,
-  collectionIntervalSeconds: 0.12,
-  maxConcurrentPulls: 10,
+  pullSpeed: 12, // m/s
+  collectionIntervalSeconds: 0.08,
+  maxConcurrentPulls: 16,
   embeddedDebrisTolerance: 0.65
 };
 
