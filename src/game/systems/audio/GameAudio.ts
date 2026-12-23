@@ -13,7 +13,8 @@ export class GameAudio {
   private readonly loading = new AbortController();
   private readonly lastPlayed = new Map<GameSound,number>();
   private footsteps?: PlayingClip;
-  private vacuumMotor?: PlayingClip;
+  private vacuumSound?: { startup: AudioBuffer; hum: AudioBuffer };
+  private vacuumMotor?: { startup: PlayingClip; hum: PlayingClip };
   private vacuumTail?: PlayingClip;
   private pickupIndex = 0;
   private level = this.readVolume();
@@ -111,17 +112,27 @@ export class GameAudio {
       const response=await fetch(import.meta.env.BASE_URL+path,{signal:this.loading.signal});
       if (!response.ok) return;
       const clip=await context.decodeAudioData(await response.arrayBuffer());
-      if (!this.loading.signal.aborted) this.clips.set(path,clip);
+      if (this.loading.signal.aborted) return;
+      if (path===audioConfig.vacuum.start) {
+        // Keep the spin-up out of the looping source, even on browsers that loop the entire buffer.
+        const split=Math.round(audioConfig.vacuum.loopStartSeconds*clip.sampleRate);
+        const slice=(from:number,to:number)=>{
+          const part=context.createBuffer(clip.numberOfChannels,to-from,clip.sampleRate);
+          for (let i=0;i<clip.numberOfChannels;i++)
+            part.copyToChannel(clip.getChannelData(i).subarray(from,to),i);
+          return part;
+        };
+        this.vacuumSound={startup:slice(0,split),hum:slice(split,clip.length)};
+      } else this.clips.set(path,clip);
     } catch { /* Missing clips should not interrupt gameplay. */ }
   }
 
   private startClip(context: AudioContext, master: GainNode, clip: AudioBuffer, volume: number,
-    options: { loopStart?: number; rate?: number } = {}): PlayingClip {
+    options: { loop?: boolean; rate?: number; when?: number } = {}): PlayingClip {
     const source=context.createBufferSource();
     const gain=context.createGain();
     source.buffer=clip;
-    source.loop=options.loopStart!==undefined;
-    source.loopStart=options.loopStart ?? 0;
+    source.loop=options.loop ?? false;
     source.playbackRate.value=options.rate ?? 1;
     gain.gain.value=volume;
     source.connect(gain).connect(master);
@@ -130,7 +141,7 @@ export class GameAudio {
       source.disconnect();
       gain.disconnect();
     };
-    source.start(context.currentTime);
+    source.start(options.when ?? context.currentTime);
     return {source,gain};
   }
 
@@ -147,7 +158,7 @@ export class GameAudio {
     if (moving && this.level>0) {
       if (this.footsteps) return;
       const clip=this.clips.get(sample);
-      if (clip) this.footsteps=this.startClip(context,master,clip,gain,{loopStart:0});
+      if (clip) this.footsteps=this.startClip(context,master,clip,gain,{loop:true});
     } else if (this.footsteps) {
       this.fadeOut(this.footsteps,fadeOutSeconds);
       this.footsteps=undefined;
@@ -163,11 +174,16 @@ export class GameAudio {
       this.vacuumTail=undefined;
     }
     if (active && this.level>0) {
-      if (this.vacuumMotor) return;
-      const clip=this.clips.get(config.start);
-      if (clip) this.vacuumMotor=this.startClip(context,master,clip,config.gain,{loopStart:config.loopStartSeconds});
+      if (this.vacuumMotor || !this.vacuumSound) return;
+      const {startup,hum}=this.vacuumSound;
+      const when=context.currentTime;
+      this.vacuumMotor={
+        startup:this.startClip(context,master,startup,config.gain,{when}),
+        hum:this.startClip(context,master,hum,config.gain,{loop:true,when:when+startup.duration})
+      };
     } else if (this.vacuumMotor) {
-      this.fadeOut(this.vacuumMotor,config.fadeOutSeconds);
+      this.fadeOut(this.vacuumMotor.startup,config.fadeOutSeconds);
+      this.fadeOut(this.vacuumMotor.hum,config.fadeOutSeconds);
       this.vacuumMotor=undefined;
       const clip=this.clips.get(config.stop);
       if (!silent && this.level>0 && clip) this.vacuumTail=this.startClip(context,master,clip,config.stopGain);
@@ -217,6 +233,7 @@ export class GameAudio {
       this.music=undefined;
     }
     this.clips.clear();
+    this.vacuumSound=undefined;
     if (this.context) void this.context.close();
   }
 

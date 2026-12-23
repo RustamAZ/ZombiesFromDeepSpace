@@ -8,7 +8,9 @@ export class AstronautVisual extends PassengerVisual<Part> {
 
   constructor(scene:Scene,seed:number){
     const model=astronautModel(seed);
-    super(scene,model,passengerConfig.height/42,1.34,new Vector3(-16,-2,-17),new Vector3(16,44,17));
+    // Standing height in model units, including the helmet or ponytail.
+    const heightUnits=model.helmet ? 42.45 : 41.53;
+    super(scene,model,passengerConfig.height/heightUnits,1.34,new Vector3(-16,-2,-17),new Vector3(16,44,17));
     if(model.helmet)this.visor=this.createVisor(scene);
     this.start();
   }

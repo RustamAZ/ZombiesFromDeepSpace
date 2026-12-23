@@ -5,7 +5,7 @@ export const arcadeConfig={
   seat:{
     reachMeters:3.85,interactionRadiusMeters:2.05,promptOffsetMeters:1.3,visualRadiusMeters:3,
     intervalSeconds:1/12,capacity:60,chargeDelaySeconds:.33,rechargePerSecond:36,
-    cooldownSeconds:2.5,rangeMeters:34,damage:32,spreadX:.272,spreadY:.142,
+    cooldownSeconds:2.5,rangeMeters:34,damage:16,spreadX:.272,spreadY:.142,
     // Each shot fires a central ray and weaker peripheral rays.
     raysPerShot:3, energyPerShot:1, sideDamageMultiplier:.3,
     centralSpreadX:.025, sideVerticalBias:.08, penetration:.35, impactRadius:.17, knockbackSpeed:5,

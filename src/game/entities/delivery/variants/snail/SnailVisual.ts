@@ -5,7 +5,8 @@ import { footParts, snailModel, type SnailPart } from './snailModel';
 
 export class SnailVisual extends PassengerVisual<SnailPart> {
   constructor(scene:Scene,seed:number){
-    super(scene,snailModel(seed),snailConfig.height/25.4,1.05,new Vector3(-14,-1,-19),new Vector3(14,28,18));
+    // From the deck to the antenna tips in the resting pose.
+    super(scene,snailModel(seed),snailConfig.height/24.64,1.05,new Vector3(-14,-1,-19),new Vector3(14,28,18));
     this.start();
   }
 
