@@ -1,12 +1,14 @@
 export const greenhouseConfig = {
   kind:'greenhouse', model:'greenhouse.glb', width:18, length:24, exitHeight:0, turretLimit:4,
   reach:3.2,
-  soda:{price:15,waves:3,bonusPercent:100,dispenseSeconds:58/24},
+  soda:{price:15,waves:3,bonusPercent:100,dispenseSeconds:58/24,aimRadiusMeters:.6},
   planter:{
     health:20, priority:10, repairPrice:6,
     // Completed waves since planting, in PlantSlot order.
     initialAges:[2,1,0,2,1,0],
     formingAfter:1, ripeAfter:2,
+    visibilityHeight:1.6, visibilityRadius:.8, targetHeight:.96, approachMeters:1.65,
+    repairHeightMeters:.42, aimRadiusMeters:1.04,
     hitReactionSeconds:.48
   },
   fruit:{

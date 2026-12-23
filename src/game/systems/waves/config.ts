@@ -28,3 +28,10 @@ export interface WaveDefinition {
   preparationSeconds: number;
   intermissionSeconds: number;
 }
+
+// Separation and landing grid, in metres from the docking port.
+export const spawnConfig = {
+  spacingMarginMeters: .3, retrySeconds: .2,
+  boarding: { columns:3, rows:3, columnStepMeters:1.22, firstRowMeters:1.18 },
+  room: { wallInsetMeters:.5, turretClearanceMeters:1.6, randomAttempts:48 }
+} as const;

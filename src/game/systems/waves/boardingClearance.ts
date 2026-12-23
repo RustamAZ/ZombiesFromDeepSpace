@@ -12,7 +12,9 @@ export function boardingClearance(port:BoardingPort,doorPosition:Vector3,passabl
   let waiting=0;
   for(const enemy of enemies){
     if(enemy.state==='dead' || port.along(enemy.position)<threshold)continue;
-    if(++waiting>allowed)return false;
+    if(++waiting>allowed){
+      return false;
+    }
   }
   return true;
 }

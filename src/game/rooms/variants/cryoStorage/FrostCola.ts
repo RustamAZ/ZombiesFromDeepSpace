@@ -5,8 +5,8 @@ import { cryoConfig } from './config';
 
 export class FrostCola extends VendingMachine {
   constructor(buffs:BuffSystem,private readonly visual:CryoVisual) {
-    const {price,waves,bonusPercent}=cryoConfig.frostCola;
-    super(buffs,price,{id:'speed',waves,bonusPercent},57/24);
+    const {price,waves,bonusPercent,dispenseSeconds}=cryoConfig.frostCola;
+    super(buffs,price,{id:'speed',waves,bonusPercent},dispenseSeconds);
   }
   protected dispense(seconds:number) { this.visual.soda(seconds); }
 }

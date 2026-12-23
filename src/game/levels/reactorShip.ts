@@ -1,3 +1,4 @@
+import { reactorDefaults } from './layout/config';
 import type { LevelDefinition } from './LevelDefinition';
 import { halfRoom, type ModuleDefinition, type Room } from './layout/workshopLayout';
 import { createSurvivalScenario } from './scenarios/SurvivalScenario';
@@ -16,20 +17,20 @@ const core = {
   centerOffset, reactorCeiling: sockets.wallHeight,
   turretPads: {
     positions: sockets.turretPads.map(([x,y,z])=>[centerOffset[0]+x,y,centerOffset[1]+z] as const),
-    yawRadians: Math.PI/4
+    yawRadians: reactorDefaults.turretYaw
   }
 } as const satisfies Room;
 
 export function reactorShip(order: readonly {id: string; module: ModuleDefinition}[]) {
   return {
     ...connectRooms(core, order),
-    playerSpawn: [0, 0.01, 6.4], playerSpawnYaw: Math.PI,
+    playerSpawn: [...reactorDefaults.playerSpawn], playerSpawnYaw: reactorDefaults.playerSpawnYaw,
     requiresTutorial: false, createScenario: createSurvivalScenario,
-    trashAirlock: {roomId: 'core', side: 'reactor-bay'}, startingCoins: 100,
-    maxPathBuildsPerFrame: 2, finishAfterLastWave: true,
+    trashAirlock: {roomId: 'core', side: 'reactor-bay'}, startingCoins: reactorDefaults.startingCoins,
+    maxPathBuildsPerFrame: reactorDefaults.maxPathBuildsPerFrame, finishAfterLastWave: true,
     waveBoarding: true, sideWindowRoomIds: ['core'],
     turrets: core.turretPads.positions.map((position, index) => ({
-      id: `core:pad-${index + 1}`, level: 1, fullyLoaded: true, position
+      id: `core:pad-${index + 1}`, level: reactorDefaults.turretLevel, fullyLoaded: reactorDefaults.fullyLoaded, position
     }))
   } satisfies Omit<LevelDefinition, 'id' | 'waves'>;
 }

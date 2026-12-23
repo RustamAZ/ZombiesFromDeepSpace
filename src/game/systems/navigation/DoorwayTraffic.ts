@@ -1,3 +1,4 @@
+import { navigationConfig } from './config';
 import { Vector3 } from '@babylonjs/core';
 import type { CrowdIndex } from './CrowdIndex';
 import type { LocalCrowdFlow } from './LocalCrowdFlow';
@@ -54,10 +55,10 @@ export class DoorwayTraffic {
       this.crossing = crossing;
     }
 
-    if (!crossing.aligned && Vector3.DistanceSquared(position, crossing.approach) < 0.12 ** 2)
+    if (!crossing.aligned && Vector3.DistanceSquared(position, crossing.approach) < navigationConfig.doorway.alignMeters ** 2)
       crossing.aligned = true;
     const target = crossing.aligned ? crossing.exit : crossing.approach;
-    if (crossing.aligned && (Vector3.DistanceSquared(position, target) < 0.12 ** 2 ||
+    if (crossing.aligned && (Vector3.DistanceSquared(position, target) < navigationConfig.doorway.alignMeters ** 2 ||
       crossing.direction * crossing.door.signedDistance(position) >= Math.abs(crossing.door.signedDistance(target)))) {
       this.release();
       return false;
@@ -82,13 +83,13 @@ export class DoorwayTraffic {
       else this.stalledFor += dt;
     } else this.stalledFor += dt;
     // A queue at a narrow breach can pin the leading actor just short of its lane.
-    if (this.stalledFor>.35) {
+    if (this.stalledFor>navigationConfig.doorway.stallAttackSeconds) {
       this.cell=this.grid.breakableWithinReach(position,goal,this.strikeReach,crossing.door);
       if (this.cell) return true;
     }
-    if (this.stalledFor > 1) {
+    if (this.stalledFor > navigationConfig.doorway.giveUpSeconds) {
       this.release();
-      this.retryIn = 0.5;
+      this.retryIn = navigationConfig.doorway.retrySeconds;
       return false;
     }
     return true;
@@ -97,7 +98,7 @@ export class DoorwayTraffic {
   private choose(door: Breach, position: Vector3, goal: Vector3, scope: NavigationScope): Crossing | undefined {
     const direction = Math.sign(door.signedDistance(goal));
     const spacing = this.grid.radius * 2;
-    const nearby = spacing * 2.5;
+    const nearby = spacing * navigationConfig.doorway.nearbySpacing;
     const lanes = door.lanes;
     if (!lanes.length) return undefined;
     const depth = Math.abs(door.signedDistance(position));

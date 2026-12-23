@@ -1,3 +1,4 @@
+import { approachConfig as approach } from '../targetingConfig';
 import { Vector3 } from '@babylonjs/core';
 import { NavigationAgent } from '../../../systems/navigation/NavigationAgent';
 import { LocalCrowdFlow } from '../../../systems/navigation/LocalCrowdFlow';
@@ -25,7 +26,7 @@ export class EnemyController {
   private hitSlowFor=0;
   private attackTarget?: EnemyTarget;
   private stalledFor=0;
-  private readonly stallProbeInterval=0.30+Math.random()*0.12;
+  private readonly stallProbeInterval=approach.stallProbeSeconds+Math.random()*approach.stallJitterSeconds;
   private stallAnchor?: Vector3;
   private stuckDoor?: ReturnType<NavigationGrid['breakableAt']>;
   private assault?: {position:Vector3;cell:NavigationCell;goal:Vector3;revision:number};
@@ -39,7 +40,7 @@ export class EnemyController {
     this.position=home.clone();
     this.agent=new NavigationAgent(grid,builds,onPathBuild);
     this.assaultAgent=new NavigationAgent(grid,builds,onPathBuild);
-    this.flow=new LocalCrowdFlow(grid,crowd,cfg.personalSpaceRadius*2-0.02);
+    this.flow=new LocalCrowdFlow(grid,crowd,cfg.personalSpaceRadius*2-approach.spacingOverlapMeters);
     this.traffic = new DoorwayTraffic(grid, crowd, cfg.wallBreakReach, cfg.thinkInterval);
   }
 
@@ -49,7 +50,7 @@ export class EnemyController {
     if (this.state!=='chase') return undefined;
     if (this.traffic.reservation) return this.stuckDoor ?? this.traffic.cell;
     return this.stuckDoor ?? (this.assault && this.grid.pathUnchanged(this.assault.revision,undefined,this.assault.cell) &&
-      Vector3.DistanceSquared(this.position,this.assault.position)<0.25 ? this.assault.cell : undefined)
+      Vector3.DistanceSquared(this.position,this.assault.position)<approach.assaultReachMeters**2 ? this.assault.cell : undefined)
       ?? this.agent.readyToBreak;
   }
   get attackLean(): number {
@@ -108,7 +109,7 @@ export class EnemyController {
     }
     if (!destination || target?.isAlive===false) { this.assault=undefined; this.stuckDoor=undefined; return; }
     if (this.assault && (!this.grid.pathUnchanged(this.assault.revision,undefined,this.assault.cell) ||
-        Vector3.DistanceSquared(this.assault.goal,destination)>1)) {
+        Vector3.DistanceSquared(this.assault.goal,destination)>approach.assaultRetargetMeters**2)) {
       this.assault=undefined;
       this.assaultAgent.invalidate();
     }
@@ -149,13 +150,13 @@ export class EnemyController {
         !this.assault && this.assaultRetryIn===0 && this.startAssault(destination,scope)) {
       movement=this.assaultAgent.move(this.position,this.assault!.position,speed,dt,false,this.flow.steer,scope);
     }
-    if (this.assault && Vector3.DistanceSquared(this.position,this.assault.position)<0.25) {
+    if (this.assault && Vector3.DistanceSquared(this.position,this.assault.position)<approach.assaultReachMeters**2) {
       const center=this.assault.cell.min.add(this.assault.cell.max).scaleInPlace(0.5);
-      this.stuckDoor=this.grid.breakableAhead(this.position,center,1.3);
+      this.stuckDoor=this.grid.breakableAhead(this.position,center,approach.doorProbeMeters);
     }
     this.applyPlayerSpace(player);
     const delta=this.position.subtract(before);
-    if (!this.stallAnchor || Vector3.DistanceSquared(this.position,this.stallAnchor)>0.12**2) {
+    if (!this.stallAnchor || Vector3.DistanceSquared(this.position,this.stallAnchor)>approach.stallDistanceMeters**2) {
       this.stallAnchor=this.position.clone();
       this.stalledFor=0;
     } else this.stalledFor+=dt;
@@ -174,13 +175,13 @@ export class EnemyController {
     if (this.knockbackVelocity.lengthSquared()<0.0001) return;
     const next=this.position.add(this.knockbackVelocity.scale(dt));
     if (this.grid.passable(this.position,next)) this.position.copyFrom(next);
-    this.knockbackVelocity.scaleInPlace(Math.exp(-9*dt));
+    this.knockbackVelocity.scaleInPlace(Math.exp(-approach.knockbackDampingPerSecond*dt));
   }
 
   private startAssault(goal:Vector3,scope?:NavigationScope): boolean {
-    this.assaultRetryIn=0.25;
+    this.assaultRetryIn=approach.assaultRetrySeconds;
     const spots=this.grid.doorAssaultSpots(this.position,goal,this.agent.plannedBreakTarget);
-    const spacing=this.cfg.personalSpaceRadius*2+0.05;
+    const spacing=this.cfg.personalSpaceRadius*2+approach.assaultGapMeters;
     let spot:(typeof spots)[number]|undefined, best=Infinity;
     for(const candidate of spots) {
       const p=candidate.position,d=Vector3.DistanceSquared(this.position,p);
@@ -226,7 +227,7 @@ export class EnemyController {
     if (distance>=minimumDistance) return;
     if (distance<0.0001) delta.copyFrom(this.separationDirection);
     else delta.scaleInPlace(1/distance);
-    const next=this.position.add(delta.scale(minimumDistance-distance+0.01));
+    const next=this.position.add(delta.scale(minimumDistance-distance+approach.separationGapMeters));
     if (this.grid.passable(this.position,next)) this.position.copyFrom(next);
   }
 }

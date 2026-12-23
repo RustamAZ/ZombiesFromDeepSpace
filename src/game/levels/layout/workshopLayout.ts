@@ -1,4 +1,6 @@
 export interface ModuleDefinition {
+  /** Zero-based slots equipped once when the module joins the playable ship. */
+  startingTurretSlots?:readonly number[];
   inspectionWindow?:boolean;
   narrowWidth?:number;
   kind:string; model:string; width:number; length:number; exitHeight:number; turretLimit:number;

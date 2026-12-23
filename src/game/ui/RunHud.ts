@@ -183,8 +183,8 @@ export class RunHud {
     this.assistant.say(this.hint || this.messages[this.messageIndex]);
   }
 
-  showBuff(buffs:BuffSystem,price?:number,slowed=false,blocked?:ShopBlock){
-    const hint=blocked?this.t[blocked]:price===undefined?'':this.t.fix+' · '+this.t.hammer+' · '+price+' '+(this.t===hudTexts.ru?'мон.':'coins');
+  showBuff(buffs:BuffSystem,price?:number,slowed=false,blocked?:ShopBlock,roomHint=''){
+    const hint=blocked?this.t[blocked]:price===undefined?roomHint:this.t.fix+' · '+this.t.hammer+' · '+price+' '+(this.t===hudTexts.ru?'мон.':'coins');
     if(!this.training && hint!==this.hint){
       this.hint=hint;
       this.assistant.say(hint || this.messages[this.messageIndex]);

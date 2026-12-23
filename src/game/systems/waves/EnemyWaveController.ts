@@ -1,5 +1,5 @@
 import type { Enemy, EnemyKind } from '../../entities/enemies/Enemy';
-import { maxAliveEnemiesOnMap, type WaveDefinition } from './config';
+import { maxAliveEnemiesOnMap, spawnConfig, type WaveDefinition } from './config';
 
 type WavePhase='preparation'|'spawning'|'clearing'|'objectives'|'intermission'|'complete';
 interface WaveStatus {
@@ -47,6 +47,7 @@ export class EnemyWaveController {
     this.phaseIn=this.current.preparationSeconds;
   }
   readonly eliteAt = (offset=0) => this.current?.eliteIndices?.includes(this.landed+offset) ?? false;
+  get inCombat(): boolean { return this.phaseValue==='spawning' || this.phaseValue==='clearing'; }
   get canPurchase():boolean { return ['preparation','objectives','intermission','complete'].includes(this.phaseValue); }
   get endlessLimit():number|undefined {
     return this.current?.endless ? Math.min(this.current.maxAlive,maxAliveEnemiesOnMap) : undefined;
@@ -66,6 +67,7 @@ export class EnemyWaveController {
   get totalWaves():number|undefined {
     return this.waves.length ? (this.finishAfterLastWave ? this.waves.length : undefined) : 0;
   }
+  get pendingLandings(){return this.landed===0 && this.phaseValue==='preparation' ? this.current.enemyCount : this.queued;}
   get landingNumber():number {
     return Math.min(this.packIndex+1,this.current?.landings?.length ?? 0);
   }
@@ -113,13 +115,17 @@ export class EnemyWaveController {
       }
       this.spawnIn-=dt;
       const wave=this.current;
-      if(this.spawnIn>0 || livingCount>=Math.min(wave.maxAlive,maxAliveEnemiesOnMap))return;
+      if(this.spawnIn>0)return;
+      if(livingCount>=Math.min(wave.maxAlive,maxAliveEnemiesOnMap)){
+        return;
+      }
       const pack=wave.landings?.[this.packIndex];
       const nextPack=this.packIndex>0 && pack?.start===this.landed;
-      const enemy=this.spawn(this.enemyKindAt(),this.eliteAt(),nextPack);
+      const enemyKind=this.enemyKindAt();
+      const enemy=this.spawn(enemyKind,this.eliteAt(),nextPack);
       if(!enemy){
         // Retry the same ticket without accumulating a burst while the door is blocked.
-        this.spawnIn=Math.min(pack?.intervalSeconds ?? wave.spawnIntervalSeconds,.2);
+        this.spawnIn=Math.min(pack?.intervalSeconds ?? wave.spawnIntervalSeconds,spawnConfig.retrySeconds);
         return;
       }
       this.tracked.add(enemy);
@@ -130,7 +136,9 @@ export class EnemyWaveController {
         ++this.packIndex;
         this.spawnIn=pack.pauseAfterSeconds;
       }else this.spawnIn=pack?.intervalSeconds ?? wave.spawnIntervalSeconds;
-      if (!wave.endless && !this.queued) this.phaseValue='clearing';
+      if (!wave.endless && !this.queued) {
+        this.phaseValue='clearing';
+      }
     }
     if (this.phaseValue==='clearing' && !livingCount) this.transport?.seal();
     if (this.phaseValue==='clearing' && !this.tracked.size) {

@@ -1,3 +1,4 @@
+import { navigationConfig } from './config';
 import { Vector3 } from '@babylonjs/core';
 import type { Graph, Link, NodeId } from 'ngraph.graph';
 import { nba, type PathFinder } from 'ngraph.path';
@@ -73,7 +74,7 @@ export class NavigationRoutes {
 
   private createFinder(allowBreakable: boolean): PathFinder<Vector3> {
     return nba(this.graph, {
-      distance: (a, b, link) => link.data.length + (allowBreakable && this.isBlocked(a.data, b.data, link, false) ? 4 : 0),
+      distance: (a, b, link) => link.data.length + (allowBreakable && this.isBlocked(a.data, b.data, link, false) ? navigationConfig.breachPathPenalty : 0),
       heuristic: (a, b) => Vector3.Distance(a.data, b.data),
       blocked: (a, b, link) => {
         if (this.scope && !this.scope.contains(b.data)) return true;

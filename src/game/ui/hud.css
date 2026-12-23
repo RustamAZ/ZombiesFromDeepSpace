@@ -238,9 +238,9 @@
     max-height:calc(var(--extra) + round(down, var(--available) - var(--extra), var(--row)));
   }
   &>.gc-turrets:not(:has([data-state]:nth-child(5))) { --extra:0px }
-  .gc-turret-list { padding:0 4px; scrollbar-width:none; scroll-snap-type:y proximity }
+  /* Reserve the track before overflow so showing it never resizes the observed list. */
+  .gc-turret-list { padding:0 9px 0 3px; scrollbar-width:none; scroll-snap-type:y proximity }
   .gc-turret-track:not([hidden]) { display:block }
-  .gc-turret-list:has(+.gc-turret-track:not([hidden])) { padding-inline:3px 9px }
   .gc-turret-list section {
     height:var(--row); display:grid; align-content:center; padding:0; scroll-snap-align:start;
   }

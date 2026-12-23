@@ -8,6 +8,7 @@ import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugi
 import { addStaticBlocker } from '../../../../staticBlocker';
 import { cubeTurretConfig } from '../config';
 import type { ImportedTurretInstance } from './ImportedTurretAsset';
+import { turretRepairPreview } from './TurretRepairPreview';
 import type { SceneGlow } from '../../../../../shared/rendering/SceneGlow';
 
 type Clip='Turret_Idle'|'Turret_Antenna_Blink'|'Turret_Attack'|'Turret_Boost'|'Turret_Death'|'Turret_Respawn';
@@ -76,6 +77,7 @@ export class CubeTurretVisual {
   private detail:Detail='full';
   private indicatorPower=NaN;
   private attackActive=false;
+  private preview?:ReturnType<typeof turretRepairPreview>;
 
   constructor(private readonly scene:Scene,position:Vector3,yaw:number,
     glow:SceneGlow,private readonly instance:ImportedTurretInstance,baseYawRadians=0) {
@@ -167,6 +169,12 @@ export class CubeTurretVisual {
     this.startIdle();
   }
 
+  setRepairPreview(show:boolean):void {
+    const visible=show && this.detail==='full' && !this.showingRespawn;
+    if(visible && !this.preview)
+      this.preview=turretRepairPreview(this.instance.repairModel(),this.instance.roots[0],this.head);
+    this.preview?.(visible);
+  }
   setDetail(detail:Detail):void {
     if(this.detail===detail)return;
     this.detail=detail;
@@ -250,6 +258,7 @@ export class CubeTurretVisual {
     this.deathTime=0;
   }
   restore():void {
+    this.setRepairPreview(false);
     this.stopAll();
     this.restoreDetachedParts();
     this.dead=false;

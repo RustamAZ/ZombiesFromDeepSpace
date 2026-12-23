@@ -1,13 +1,15 @@
+import { navigationConfig } from './config';
 import { Vector3 } from '@babylonjs/core';
 import type { CrowdIndex } from './CrowdIndex';
 import type { NavigationGrid } from './NavigationGrid';
 
-const turns=[0,Math.PI/7,Math.PI/3.5,Math.PI/2].map(a=>({cos:Math.cos(a),sin:Math.sin(a)}));
+const cfg=navigationConfig.crowd;
+const turns=cfg.turnsRadians.map(a=>({cos:Math.cos(a),sin:Math.sin(a)}));
 
 // Neighbours affect the next few steps, never the shared path-building budget.
 export class LocalCrowdFlow {
   private readonly lookAhead:number;
-  private readonly interval=0.15+Math.random()*0.09;
+  private readonly interval=cfg.intervalSeconds+Math.random()*cfg.jitterSeconds;
   private readonly near:Vector3[]=[];
   private readonly probe=Vector3.Zero();
   private readonly step=Vector3.Zero();
@@ -17,7 +19,7 @@ export class LocalCrowdFlow {
   private steering=false;
 
   constructor(private readonly grid:NavigationGrid, private readonly crowd:CrowdIndex,
-    private readonly spacing:number) { this.lookAhead=spacing*(0.6+Math.random()*0.25); }
+    private readonly spacing:number) { this.lookAhead=spacing*(cfg.lookAhead+Math.random()*cfg.lookAheadJitter); }
 
   tick(dt:number):void { this.retryIn-=dt; }
 
@@ -42,7 +44,7 @@ export class LocalCrowdFlow {
             const sign=i===0?this.side:-this.side;
             const x=fx*cos+fz*sin*sign,z=fz*cos-fx*sin*sign;
             const free=this.freeDistance(p,x,z,reach);
-            const score=free*(0.4+0.6*cos);
+            const score=free*(1-cfg.forwardWeight+cfg.forwardWeight*cos);
             if(free>=travel && score>best+0.001) {
               this.probe.set(p.x+x*free,p.y,p.z+z*free);
               if(this.grid.passable(p,this.probe)) {
@@ -57,7 +59,7 @@ export class LocalCrowdFlow {
       }
       this.near.length=0;
     }
-    if(this.steering && this.heading.x*fx+this.heading.z*fz>=-0.2) {
+    if(this.steering && this.heading.x*fx+this.heading.z*fz>=cfg.minHeadingDot) {
       this.step.set(p.x+this.heading.x*travel,p.y,p.z+this.heading.z*travel);
       if(this.canStep(p,this.step) && this.grid.passable(p,this.step))return this.step;
     }

@@ -55,7 +55,7 @@ export class CryoStorageRoom implements RoomModule {
 
   action(ray:Ray,buying:boolean):InteractionActions|undefined {
     if (!buying || this.ctx.carry.item || !this.soda.available) return;
-    if (Vector3.Distance(this.button,ray.origin)<cfg.reach && this.ctx.aiming.at(ray,this.button,.6))
+    if (Vector3.Distance(this.button,ray.origin)<cfg.reach && this.ctx.aiming.at(ray,this.button,cfg.frostCola.aimRadiusMeters))
       return {e:'drink',ePosition:this.button,buyCost:this.soda.price};
   }
 

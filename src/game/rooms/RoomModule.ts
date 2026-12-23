@@ -29,10 +29,12 @@ export interface RoomContext {
   heldItemAnchor:TransformNode; throws:ThrowSystem; inventory:Map<string,number>;
   scene:Scene; grid:NavigationGrid; carry:CarrySlot; aiming:Aiming; buffs:BuffSystem;
   enemies:readonly Enemy[]; spend:(price:number)=>boolean;
+  credit:(coins:number)=>void;
   blastDoors:(point:Vector3,radius:number)=>void;
 }
 export interface RoomMount extends RoomContext {center:Vector3; asset:AssetContainer}
 export interface RoomModule {
+  assistantHint?(feet:Vector3):string|undefined;
   readonly activeControl?:RoomControl;
   readonly playerEffect?:{speedMultiplier:number;shiver?:Shiver;frostOpacity?:number};
   readonly throwable?:HandItem;

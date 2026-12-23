@@ -1,3 +1,4 @@
+import { approachConfig } from '../../targetingConfig';
 import { type AbstractMesh, Ray, type Scene, Vector3 } from '@babylonjs/core';
 import type { EnemyTarget } from '../../Enemy';
 import type { VoxelZombieConfig } from '../config';
@@ -31,19 +32,19 @@ export class ZombieSight {
 
   canSee(feet: Vector3, bodyYaw: number, player: EnemyTarget, eyeOrigins?: readonly Vector3[]): boolean {
     const sightOrigin = feet.add(new Vector3(0, this.config.cell * (this.config.height - 1.5), 0));
-    const center = player.feet.add(new Vector3(0, player.visibilityHeight * 0.55, 0));
+    const center = player.feet.add(new Vector3(0, player.visibilityHeight * approachConfig.sight.centerFraction, 0));
     const horizontal = center.subtract(sightOrigin);
     horizontal.y = 0;
     const side = horizontal.lengthSquared() > 0.0001
       ? new Vector3(horizontal.z, 0, -horizontal.x).normalize().scaleInPlace(player.visibilityRadius)
       : new Vector3(player.visibilityRadius, 0, 0);
-    const chest = player.feet.add(new Vector3(0, player.visibilityHeight * 0.68, 0));
+    const chest = player.feet.add(new Vector3(0, player.visibilityHeight * approachConfig.sight.chestFraction, 0));
     const samples = [
       player.eyes,
       chest,
       chest.add(side),
       chest.subtract(side),
-      player.feet.add(new Vector3(0, player.visibilityHeight * 0.3, 0))
+      player.feet.add(new Vector3(0, player.visibilityHeight * approachConfig.sight.legFraction, 0))
     ];
     const visionYaw = bodyYaw + this.headYaw;
     const coneCos = Math.cos(this.config.sightAngle * Math.PI / 360);

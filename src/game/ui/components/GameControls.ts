@@ -1,3 +1,4 @@
+import { meterConfig } from '../config';
 import { icon, type GameIcon } from './gameIcons';
 import type { HudLabel } from '../../data/localization/hudTexts';
 import './gameControls.css';
@@ -19,7 +20,7 @@ export function healthBar(kind:'heart'|'core',name:HudLabel,current:number,max:n
     track.setAttribute('aria-valuenow',String(hp));
     track.style.setProperty('--remaining',(max>0?hp/max*100:0)+'%');
     label.textContent=hp+' / '+max;
-    meter.classList.toggle('critical',hp/max<=.25);
+    meter.classList.toggle('critical',hp/max<=meterConfig.criticalHealthFraction);
   }
   set(current);
   return {element:meter,set};

@@ -2,6 +2,7 @@ import { Vector3 } from '@babylonjs/core';
 import type { EnemyTarget, MechanismsIn } from '../Enemy';
 import type { NavigationRoom, PassageLane, RoomPassages } from '../../../levels/layout/RoomPassages';
 import type { NavigationScope } from '../../../systems/navigation/NavigationRoutes';
+import { questConfig } from '../../../systems/quests/config';
 import { targetingConfig as cfg } from '../targetingConfig';
 
 export interface ZombieGoal {
@@ -11,7 +12,7 @@ export interface ZombieGoal {
 }
 
 export class ZombieTargetPriority {
-  readonly role: 'player' | 'turrets' | 'saboteur' | 'core';
+  readonly role: 'player' | 'turrets' | 'saboteur' | 'delivery' | 'core';
   private room?: NavigationRoom;
   private lane?: PassageLane;
   private entrance?: PassageLane;
@@ -22,11 +23,13 @@ export class ZombieTargetPriority {
 
   constructor(private readonly passages: RoomPassages,
     private readonly turretsIn: (id: string) => ReadonlySet<EnemyTarget>,
-    private readonly core: EnemyTarget, roll = Math.random(), private readonly mechanisms?:MechanismsIn) {
+    private readonly core: EnemyTarget, roll = Math.random(), private readonly mechanisms?:MechanismsIn,
+    private readonly delivery?:readonly EnemyTarget[]) {
     const distribution=cfg.withMechanisms;
     const player=mechanisms ? distribution.player : cfg.playerChance;
     const turrets=mechanisms ? distribution.turrets : cfg.turretChance;
-    if (roll < player) this.role = 'player';
+    if (roll < Math.min(player,questConfig.playerShareRedirected) && delivery?.length) this.role = 'delivery';
+    else if (roll < player) this.role = 'player';
     else if (roll < player+turrets) this.role = 'turrets';
     else if (mechanisms && roll < player+turrets+distribution.saboteur) this.role='saboteur';
     else this.role = 'core';
@@ -41,6 +44,15 @@ export class ZombieTargetPriority {
     if (!inside && this.entrance?.scope.contains(position) && !this.lane?.scope.contains(position))
       return {destination:this.entrance.entry,scope:this.entrance.scope};
 
+    if (inside && this.role==='delivery' && this.delivery) {
+      let closest:EnemyTarget|undefined;
+      for(const unit of this.delivery){
+        if(!unit.isAlive || this.passages.at(unit.feet)!==inside)continue;
+        if(!closest || Vector3.DistanceSquared(position,unit.feet)<Vector3.DistanceSquared(position,closest.feet))
+          closest=unit;
+      }
+      if(closest)return {target:closest,destination:closest.feet,scope:inside.scope};
+    }
     if (inside && this.role==='saboteur' && this.mechanisms) {
       let best: (EnemyTarget & {priority:number})|undefined;
       for (const item of this.mechanisms(inside.id))
@@ -60,7 +72,7 @@ export class ZombieTargetPriority {
     if (scope && player.isAlive) {
       const feet = player.feet;
       const sameRegion = inside ? inside === playerRoom : !playerRoom && scope.contains(feet);
-      if (this.role === 'player' && sameRegion)
+      if ((this.role === 'player' || (this.role==='delivery' && !this.delivery?.length)) && sameRegion)
         return { target: player, destination: feet, scope };
       const distance = Vector3.DistanceSquared(position, feet);
       // Melee can span a room threshold. A visible player within striking distance is already reachable.

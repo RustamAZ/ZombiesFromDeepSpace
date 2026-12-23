@@ -24,7 +24,7 @@ export class CryoGenerator implements EnemyTarget {
   takeDamage(amount:number) { this.health.takeDamage(amount); }
   approachPoint(from:Vector3) {
     const dx=from.x-this.feet.x,dz=from.z-this.feet.z;
-    const edge=cfg.halfWidth+this.radius+.1;
+    const edge=cfg.halfWidth+this.radius+cfg.approachGapMeters;
     const scale=edge/Math.max(.001,Math.abs(dx),Math.abs(dz));
     return this.feet.add(new Vector3(dx*scale,0,dz*scale));
   }

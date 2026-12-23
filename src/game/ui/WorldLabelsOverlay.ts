@@ -24,12 +24,13 @@ export class WorldLabelsOverlay {
   private readonly ammoLabels:HTMLDivElement[];
   private readonly slotLabels:HTMLDivElement[]=[];
   private readonly coreLabel:HTMLDivElement;
-  private readonly doorPanels:WorldInteractionPanel[];
-  private readonly turretPanels:WorldInteractionPanel[];
-  private readonly cleanupPanels:WorldInteractionPanel[];
-  private readonly turretNotices:WorldInteractionPanel[];
-  private readonly doorNotices:WorldInteractionPanel[];
-  private readonly cleanupNotices:WorldInteractionPanel[];
+  private readonly passengerLabel:HTMLDivElement;
+  private readonly doorPanels:WorldInteractionPanel[]=[];
+  private readonly turretPanels:WorldInteractionPanel[]=[];
+  private readonly cleanupPanels:WorldInteractionPanel[]=[];
+  private readonly turretNotices:WorldInteractionPanel[]=[];
+  private readonly doorNotices:WorldInteractionPanel[]=[];
+  private readonly cleanupNotices:WorldInteractionPanel[]=[];
   private readonly airlockButtonPanel?:WorldInteractionPanel;
   private readonly airlockChamberPanel?:WorldInteractionPanel;
   private readonly airlockDoorPanel?:WorldInteractionPanel;
@@ -40,16 +41,30 @@ export class WorldLabelsOverlay {
     this.modulePanel=new WorldInteractionPanel(scene);
     this.ammoLabels=workshop.placedTurrets.map(()=>this.createLabel('turret-ammo'));
     this.coreLabel=this.createLabel('core-world-label');
-    this.doorPanels=workshop.placedDoors.map(()=>new WorldInteractionPanel(scene));
-    this.turretPanels=workshop.placedTurrets.map(()=>new WorldInteractionPanel(scene));
-    this.cleanupPanels=workshop.placedCleanupButtons.map(()=>new WorldInteractionPanel(scene));
-    this.turretNotices=workshop.placedTurrets.map(()=>new WorldInteractionPanel(scene));
-    this.doorNotices=workshop.placedDoors.map(()=>new WorldInteractionPanel(scene));
-    this.cleanupNotices=workshop.placedCleanupButtons.map(()=>new WorldInteractionPanel(scene));
+    this.passengerLabel=this.createLabel('passenger-speech');
+    this.passengerLabel.hidden=true;
+    this.syncPanels();
     if(workshop.trashAirlock) {
       this.airlockButtonPanel=new WorldInteractionPanel(scene);
       this.airlockChamberPanel=new WorldInteractionPanel(scene);
       this.airlockDoorPanel=new WorldInteractionPanel(scene);
+    }
+  }
+
+  private syncPanels():void {
+    this.resizePanels(this.doorPanels,this.doorNotices,this.workshop.placedDoors.length);
+    this.resizePanels(this.cleanupPanels,this.cleanupNotices,this.workshop.placedCleanupButtons.length);
+    this.resizePanels(this.turretPanels,this.turretNotices,this.workshop.placedTurrets.length);
+  }
+
+  private resizePanels(panels:WorldInteractionPanel[],notices:WorldInteractionPanel[],count:number):void {
+    while(panels.length>count){
+      panels.pop()!.dispose();
+      notices.pop()!.dispose();
+    }
+    while(panels.length<count){
+      panels.push(new WorldInteractionPanel(this.scene));
+      notices.push(new WorldInteractionPanel(this.scene));
     }
   }
 
@@ -58,15 +73,12 @@ export class WorldLabelsOverlay {
       const {ePosition,eLabel,notice}=interaction;
       interaction={notice:notice ?? (ePosition && eLabel?{position:ePosition,label:eLabel}:undefined)};
     }
+    this.syncPanels();
     while(this.ammoLabels.length>this.workshop.placedTurrets.length){
       this.ammoLabels.pop()!.remove();
-      this.turretPanels.pop()!.dispose();
-      this.turretNotices.pop()!.dispose();
     }
     while(this.ammoLabels.length<this.workshop.placedTurrets.length) {
       this.ammoLabels.push(this.createLabel('turret-ammo'));
-      this.turretPanels.push(new WorldInteractionPanel(this.scene));
-      this.turretNotices.push(new WorldInteractionPanel(this.scene));
     }
     const camera=this.scene.activeCamera;
     const canvas=this.scene.getEngine().getRenderingCanvas();
@@ -97,7 +109,7 @@ export class WorldLabelsOverlay {
     const button=interaction.e;
     if (button==='navigate' && interaction.ePosition) {
       this.modulePanel.showFacing(interaction.ePosition,playerPosition,-.74,.5,[{key:'E',label:this.t.navigate}]);
-    } else if ((button==='station' || button==='takePrize' || button==='ingredient' || button==='harvest' || button==='replant' || button==='buyWall' || button==='drink' || button==='takeWall') && interaction.ePosition) {
+    } else if ((button==='station' || button==='takePrize' || button==='ingredient' || button==='sellBurger' || button==='harvest' || button==='replant' || button==='buyWall' || button==='drink' || button==='takeWall') && interaction.ePosition) {
       const cost=interaction.buyCost;
       this.modulePanel.showFacing(interaction.ePosition,playerPosition,.48,.45,
         [{key:'E',label:interaction.eLabel ?? texts.interactE[button],cost,affordable:cost===undefined || cost<=this.workshop.optionalPurchaseCoins}]);
@@ -155,6 +167,11 @@ export class WorldLabelsOverlay {
     }
     this.place(this.coreLabel,this.workshop.core.isDestroyed ? undefined : this.t.defendMe,
       this.workshop.core.visual.labelPosition,projection);
+    const speech=this.workshop.delivery?.passengerSpeech;
+    if(speech){
+      this.passengerLabel.classList.toggle('urgent',speech.line==='passengerHelp');
+      this.place(this.passengerLabel,this.t[speech.line],speech.position,projection);
+    }else if(!this.passengerLabel.hidden)this.passengerLabel.hidden=true;
     const doorActions=canPurchase && (interaction.e==='open' || interaction.e==='close') && eAction ? [eAction] : [];
     const doorAnchor=interaction.e==='open' || interaction.e==='close' ? interaction.ePosition : undefined;
     this.workshop.placedDoors.forEach((door,i)=>{
@@ -184,6 +201,7 @@ export class WorldLabelsOverlay {
     for (const label of this.ammoLabels) label.remove();
     for (const label of this.slotLabels) label.remove();
     this.coreLabel.remove();
+    this.passengerLabel.remove();
     for (const panel of [...this.doorPanels,...this.turretPanels,...this.cleanupPanels,
       ...this.doorNotices,...this.turretNotices,...this.cleanupNotices]) panel.dispose();
     this.airlockButtonPanel?.dispose(); this.airlockChamberPanel?.dispose();
@@ -232,7 +250,7 @@ export class WorldLabelsOverlay {
       screenY=Number.isFinite(fallback.y) ? fallback.y-72 : 70;
     }
     label.hidden=false;
-    label.textContent=text;
+    if(label.textContent!==text)label.textContent=text;
     const marginX=Math.min(p.width/2,Math.max(24,label.offsetWidth/2+8));
     const marginY=Math.max(70,label.offsetHeight+8);
     const x=Math.max(marginX,Math.min(p.width-marginX,screenX));

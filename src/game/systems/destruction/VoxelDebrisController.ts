@@ -23,6 +23,7 @@ type DebrisEntry = {
     move?:(point:Vector3, scale:number)=>void;
     vacuum?:VacuumData;
     owner?:object;
+    onCollected?:()=>void;
     isBatched?:()=>boolean;
     isSettled?:()=>boolean;
     section:boolean;
@@ -55,9 +56,9 @@ export class VoxelDebrisController {
   register(evict: () => void, deactivatePhysics: (settled?:boolean) => void,
     updateFallback: (dt: number) => void, isVisible: () => boolean, physical = true,
     position?:()=>Vector3, move?:(point:Vector3, scale:number)=>void, owner?:object,
-    isBatched?:()=>boolean, options?:{section:boolean;optional?:boolean; isSettled?:()=>boolean}): DebrisHandle {
+    isBatched?:()=>boolean, options?:{section:boolean;optional?:boolean;onCollected?:()=>void; isSettled?:()=>boolean}): DebrisHandle {
     const entry:DebrisEntry = {evict,deactivatePhysics,updateFallback,isVisible,physical,position,move,owner,isBatched,
-      optional:options?.optional,section:options?.section ?? false, isSettled:options?.isSettled};
+      onCollected:options?.onCollected,optional:options?.optional,section:options?.section ?? false, isSettled:options?.isSettled};
     if (entry.section) ++this.sections;
     this.queue.push(entry);
     if (owner) this.ownerCounts.set(owner,(this.ownerCounts.get(owner) ?? 0)+1);
@@ -134,10 +135,10 @@ export class VoxelDebrisController {
     for(const entry of this.queue)if(!entry.optional && entry.position && entry.move)++count;
     return count;
   }
-  snapshot():[number,number,number][] {
+  snapshot(excludeOwner?:object):[number,number,number][] {
     const points:[number,number,number][]=[];
     for(const entry of this.queue){
-      if(entry.optional || !entry.move)continue;
+      if(entry.optional || !entry.move || (excludeOwner && entry.owner===excludeOwner))continue;
       const p=entry.position?.();
       if(p)points.push([p.x,p.y,p.z]);
     }
@@ -172,7 +173,7 @@ export class VoxelDebrisController {
         const shrink=Math.max(0,1-Math.max(0,eased-0.88)/0.12);
         entry.move?.(Vector3.Lerp(suction.start,suction.destination,eased),shrink);
         if (t>=1) {
-          this.queue.splice(i,1); this.remove(entry); suction.collected?.();
+          this.queue.splice(i,1); this.remove(entry); entry.onCollected?.(); suction.collected?.();
         }
       } else if (!entry.physical) entry.updateFallback(dt);
     }

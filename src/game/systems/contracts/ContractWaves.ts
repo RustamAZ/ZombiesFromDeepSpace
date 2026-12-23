@@ -1,7 +1,7 @@
 import type { EnemyKind } from '../../entities/enemies/Enemy';
 import { maxAliveEnemiesOnMap, type WaveDefinition, type LandingPack } from '../waves/config';
 import { eliteSlots } from '../waves/eliteSlots';
-import { contractConfig, enemyKinds, type Pack } from './config';
+import { contractConfig, enemyKinds, scenarios, type ScenarioId, type Pack } from './config';
 
 export function compileWave(packs:readonly Pack[],seed:number,index:number):WaveDefinition {
   seed=(seed+Math.imul(index,2654435761))>>>0;
@@ -29,6 +29,6 @@ export function compileWave(packs:readonly Pack[],seed:number,index:number):Wave
   };
 }
 
-export function contractWaves(danger:number,seed:number):WaveDefinition[] {
-  return contractConfig.ranks[danger-1].waves.map((packs,i)=>compileWave(packs,seed,i));
+export function contractWaves(scenario:ScenarioId,seed:number):WaveDefinition[] {
+  return scenarios[scenario].waves.map((packs,i)=>compileWave(packs,seed,i));
 }

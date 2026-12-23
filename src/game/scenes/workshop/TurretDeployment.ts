@@ -1,3 +1,4 @@
+import type { Point3, ShipState, TurretState } from '../../data/profile/RunCheckpoint';
 import { Scene, Vector3 } from '@babylonjs/core';
 import type { Enemy, EnemyTarget } from '../../entities/enemies/Enemy';
 import type { ProjectileSystem } from '../../systems/projectiles/ProjectileSystem';
@@ -7,6 +8,7 @@ import { TurretVisualVisibility } from '../../entities/turrets/variants/cubeTurr
 import { TurretSightBudget } from '../../entities/turrets/variants/cubeTurret/services/TurretSightBudget';
 import type { ImportedTurretAsset } from '../../entities/turrets/variants/cubeTurret/view/ImportedTurretAsset';
 import { cubeTurretConfig } from '../../entities/turrets/variants/cubeTurret/config';
+import { hammerAim, hammerConfig } from '../../entities/weapons/variants/hammer/config';
 import { PlacementGrid, type PlacementCell } from '../../systems/building/PlacementGrid';
 import { TurretAmmoZoneVisual } from '../../entities/ammo/TurretAmmoZoneVisual';
 import { ammoCrateConfig } from '../../entities/ammo/config';
@@ -25,6 +27,7 @@ export class TurretDeployment {
   private turretUpdateCursor = 0;
   onFire?:(usesAmmo:boolean)=>void;
   private readonly roomTurrets = new Map<string, Set<EnemyTarget>>();
+  private readonly sockets = new Map<string, Map<number,CubeTurret>>();
   private readonly noTurrets: ReadonlySet<EnemyTarget> = new Set();
   get visualCounts() { return this.turretVisualVisibility.counts; }
 
@@ -33,7 +36,7 @@ export class TurretDeployment {
     private readonly enemies: readonly Enemy[], private readonly onShot: () => void,
     private readonly placementGrid: PlacementGrid, private readonly profiler?: FrameMetrics, private readonly visibility?:RoomVisibility) {
     this.glow = SceneGlow.forScene(scene);
-    for (const [id] of layout.entries) this.roomTurrets.set(id, new Set());
+    for (const [id] of layout.entries) this.attach(id);
     for (const placement of layout.level.turrets) {
       const turret = this.add(new Vector3(...placement.position));
       while (turret.level < (placement.level ?? 1)) {
@@ -54,6 +57,56 @@ export class TurretDeployment {
     }
   }
 
+  attach(id:string){
+    this.roomTurrets.set(id,new Set());
+    if(this.layout.level.campaign && this.layout.level.rooms[id].module)this.sockets.set(id,new Map());
+  }
+
+  buildStartingTurrets(id:string){
+    const module=this.layout.level.rooms[id].module;
+    const slots=this.placementGrid.roomSlots(id);
+    for(const index of module?.startingTurretSlots ?? []){
+      const cell=slots[index];
+      if(!cell)throw new Error('Invalid starting turret slot '+id+' '+index);
+      this.build(cell);
+    }
+  }
+
+  snapshot(rooms:ShipState['rooms']):ShipState['turrets'] {
+    const stats=(t:CubeTurret)=>({hp:t.health,level:t.level,ammo:t.ammo});
+    const fixed=new Set(this.turrets);
+    for(const [id,installed] of this.sockets){
+      rooms[id].turrets=Array.from(installed,([slot,t])=>{
+        fixed.delete(t);
+        return {slot,...stats(t)};
+      });
+    }
+    return Array.from(fixed,t=>({...stats(t),position:t.position.asArray() as Point3}));
+  }
+
+  restoreState(ship:ShipState,multiplier:number,supplied:(position:Vector3)=>boolean){
+    const restore=(turret:CubeTurret,state:TurretState)=>{
+      turret.setSupply(multiplier,supplied(turret.position));
+      turret.emptyAmmo();
+      turret.reload(state.ammo);
+      turret.takeDamage(turret.maxHealth-state.hp);
+    };
+    // Legacy placements are already built by the level. add() bound them to their room.
+    ship.turrets.forEach((state,i)=>restore(this.turrets[i],state));
+    for(const id of this.sockets.keys()){
+      const slots=this.placementGrid.roomSlots(id);
+      for(const state of ship.rooms[id]?.turrets ?? []){
+        const cell=slots[state.slot];
+        const turret=cell && this.build(cell);
+        if(!turret)throw new Error('Invalid saved turret slot '+id+' '+state.slot);
+        while(turret.level<state.level){
+          if(!turret.upgrade())throw new Error('Invalid saved turret level '+state.level);
+        }
+        restore(turret,state);
+      }
+    }
+  }
+
   inRoom(id: string): ReadonlySet<EnemyTarget> {
     return this.roomTurrets.get(id) ?? this.noTurrets;
   }
@@ -70,6 +123,7 @@ export class TurretDeployment {
     const turret=this.at(cell);
     if(!turret)return;
     const index=this.turrets.indexOf(turret);
+    this.sockets.get(cell.roomId)?.delete(this.placementGrid.roomSlots(cell.roomId).indexOf(cell));
     this.turrets.splice(index,1);
     this.ammoZones.splice(index,1)[0].dispose();
     turret.dispose();
@@ -99,9 +153,22 @@ export class TurretDeployment {
     };
     turret.setDamageSource(source);
     targets.add(source);
+    const installed=this.sockets.get(roomId);
+    if(installed){
+      const cell=this.placementGrid.candidate(position,roomId,this.layout.center(roomId));
+      installed.set(this.placementGrid.roomSlots(roomId).indexOf(cell),turret);
+    }
     this.turrets.push(turret);
     this.ammoZones.push(new TurretAmmoZoneVisual(this.scene, turret.position, ammoCrateConfig.feedRadius));
     return turret;
+  }
+
+  showRepairPreviews(eye:Vector3,enabled:boolean):void {
+    for(const turret of this.turrets){
+      const p=turret.position;
+      turret.visual.setRepairPreview(enabled && turret.health<turret.maxHealth &&
+        (p.x-eye.x)**2+(p.y+hammerAim.turret.height-eye.y)**2+(p.z-eye.z)**2<=hammerConfig.meleeRange**2);
+    }
   }
 
   update(dt: number, timeSeconds: number): void {

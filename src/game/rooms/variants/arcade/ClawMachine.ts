@@ -52,7 +52,7 @@ export class ClawMachine{
     this.hud.grab(this.noFunds?'Не хватает монет':'Помести точку целиком в жёлтое кольцо');
     if(!primary && !confirm)return;
     if(this.used || !this.ctx.spend(cfg.price)){
-      this.noFunds=1.3;
+      this.noFunds=cfg.noFundsSeconds;
       return;
     }
     this.ctx.sound('purchase');

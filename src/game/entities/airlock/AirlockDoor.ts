@@ -1,7 +1,6 @@
 import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import type { SlidingDoorState } from '../doors/SlidingDoor';
-
-const config={slideDurationSeconds:0.4,interactionRange:2.5,slideDistance:1.05} as const;
+import { airlockDoorConfig as config } from './config';
 
 export class AirlockDoor {
   readonly config=config;
@@ -16,8 +15,8 @@ export class AirlockDoor {
   constructor(scene:Scene,readonly position:Vector3,readonly yaw:number,width:number,
     private readonly lift?:(progress:number)=>void,target?:Vector3) {
     const axis=new Vector3(Math.cos(yaw),0,-Math.sin(yaw));
-    this.interactionTarget=target ?? position.add(new Vector3(0,1.5,0));
-    const count=Math.ceil(width/.96);
+    this.interactionTarget=target ?? position.add(new Vector3(0,config.heightMeters/2,0));
+    const count=Math.ceil(width/(2*config.blockerRadiusMeters));
     const spacing=width/count;
     this.blockers=Array.from({length:count},(_,i)=>({
       position:position.add(axis.scale((i+.5)*spacing-width/2)),radius:spacing/2
@@ -25,8 +24,8 @@ export class AirlockDoor {
     if(lift) return;
     const halfWidth=width/2;
     const create=(name:string,offset:number)=>{
-      const panel=MeshBuilder.CreateBox(name,{width:halfWidth,height:3,depth:0.22},scene);
-      panel.position.copyFrom(position.add(axis.scale(offset))); panel.position.y=1.5; panel.rotation.y=yaw;
+      const panel=MeshBuilder.CreateBox(name,{width:halfWidth,height:config.heightMeters,depth:config.depthMeters},scene);
+      panel.position.copyFrom(position.add(axis.scale(offset))); panel.position.y=config.heightMeters/2; panel.rotation.y=yaw;
       const material=new StandardMaterial(`${name}-material`,scene);
       material.diffuseColor=Color3.FromHexString('#D85840'); material.specularColor=Color3.Black();
       panel.material=material; panel.isPickable=true; panel.checkCollisions=false;
@@ -38,9 +37,9 @@ export class AirlockDoor {
   get state():SlidingDoorState { return this.stateValue; }
   get isLocked():boolean { return this.locked; }
   get movementBlockers():readonly {position:Vector3;radius:number}[] {
-    if(this.lift) return this.progress>=.60 ? [] : this.blockers;
+    if(this.lift) return this.progress>=config.liftClearFraction ? [] : this.blockers;
     if(this.stateValue==='open' || this.stateValue==='opening') return [];
-    return this.panels.map(panel=>({position:panel.position,radius:0.48}));
+    return this.panels.map(panel=>({position:panel.position,radius:config.blockerRadiusMeters}));
   }
   inRange(point:Vector3):boolean {
     return Vector3.DistanceSquared(point,this.position)<=this.config.interactionRange**2;

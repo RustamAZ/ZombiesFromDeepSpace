@@ -8,8 +8,8 @@ export type PlantStage='sprout'|'forming'|'ripe'|'broken';
 
 export class PumpkinBed implements EnemyTarget {
   readonly priority=cfg.priority;
-  readonly visibilityHeight=1.6;
-  readonly visibilityRadius=.8;
+  readonly visibilityHeight=cfg.visibilityHeight;
+  readonly visibilityRadius=cfg.visibilityRadius;
   readonly eyes: Vector3;
   readonly health=new HealthComponent(cfg.health,{
     damage:()=>{this.fright=cfg.hitReactionSeconds;},
@@ -23,8 +23,8 @@ export class PumpkinBed implements EnemyTarget {
   private fright=0;
   private readonly approach: Vector3;
   constructor(readonly feet:Vector3, inward:number, private age:number) {
-    this.eyes=feet.add(new Vector3(0,.96,0));
-    this.approach=feet.add(new Vector3(inward*1.65,0,0));
+    this.eyes=feet.add(new Vector3(0,cfg.targetHeight,0));
+    this.approach=feet.add(new Vector3(inward*cfg.approachMeters,0,0));
   }
   get isAlive() { return this.health.isAlive; }
   get startled() { return this.fright>0; }

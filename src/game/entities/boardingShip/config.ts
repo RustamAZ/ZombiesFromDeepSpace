@@ -1,5 +1,6 @@
 export const boardingShipConfig = {
   variantsPerFamily: 3,
+  cabinDepthMeters: 5.6,
   jointOffset: 5.65,
   sillHeight: .58,
   boardingSideOffset: 3.55,

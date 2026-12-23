@@ -33,3 +33,9 @@ export const projectileDebrisResponse = {
 } as const satisfies Record<VoxelMaterialType, {
   launchSpeed: number; spread: number; spin: number;
 }>;
+
+export const voxelPhysics = {
+  massKg: .01, minSectionMassKg: .02,
+  sectionFriction: .5, chipFriction: .45, sectionRestitution: .08,
+  rollRadiansPerSecond: .35
+} as const;

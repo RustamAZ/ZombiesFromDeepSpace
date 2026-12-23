@@ -2,6 +2,7 @@ import type { EnemyConfig } from './Enemy';
 
 export const eliteConfig = {
   scale: 1.2,
+  shatterWhenFrozen: true,
   healthMultiplier: 2,
   damageMultiplier: 1.5,
   speedMultiplier: .85
@@ -11,6 +12,7 @@ export const eliteConfig = {
 export function eliteVariant<T extends EnemyConfig & {cell:number; wallBreakDamage:number}>(base:T) {
   return {
     ...base, elite:true,
+    shatterWhenFrozen:base.shatterWhenFrozen && eliteConfig.shatterWhenFrozen,
     maxHealth:base.maxHealth*eliteConfig.healthMultiplier,
     cell:base.cell*eliteConfig.scale,
     personalSpaceRadius:base.personalSpaceRadius*eliteConfig.scale,

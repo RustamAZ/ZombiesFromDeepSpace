@@ -1,11 +1,13 @@
 import { type AssetContainer, Color3, DynamicTexture, MeshBuilder, PBRMaterial, type Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { languageSettings, type Language } from '../../data/settings/LanguageSettings';
+import { mountLocalizedSign } from '../../shared/rendering/LocalizedSign';
 import { planetArt } from '../../shared/rendering/planetArt';
 import type { NavigationComputer } from './NavigationComputer';
 import { navigationComputerConfig as config } from './config';
 
 export class NavigationComputerVisual {
   private readonly screen;
+  private readonly sign;
   private readonly texture:DynamicTexture;
   private readonly unsubscribeLanguage;
   private readonly unsubscribeTravel;
@@ -20,6 +22,9 @@ export class NavigationComputerVisual {
       if(mesh.material instanceof PBRMaterial)mesh.material.unlit=true;
       mesh.freezeWorldMatrix();
     }
+    const header=asset.transformNodes.find(node=>node.name==='Navigation_HeaderAnchor');
+    if(!header)throw new Error('Missing navigation header anchor');
+    this.sign=mountLocalizedSign(header,'navigation');
     const {width,height,y,z}=config.screen;
     const screen=this.screen=MeshBuilder.CreatePlane('Navigation display',{width,height},scene);
     screen.position.copyFrom(computer.origin.add(new Vector3(0,y,z)));
@@ -74,6 +79,7 @@ export class NavigationComputerVisual {
 
   dispose() {
     this.unsubscribeTravel();this.unsubscribeLanguage();this.unsubscribeRender();
+    this.sign.dispose();
     this.screen.dispose(false,true);
   }
 }

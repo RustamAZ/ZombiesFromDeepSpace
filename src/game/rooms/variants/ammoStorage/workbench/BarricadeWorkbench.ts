@@ -12,15 +12,15 @@ export class BarricadeWorkbench {
   private readonly ghost;
   private kit?:BarricadeKit;
   constructor(private readonly ctx:RoomContext,private readonly visual:AmmoStorageVisual,origin:Vector3) {
-    this.slots=cfg.barricadeXZ.map(([x,z])=>origin.add(new Vector3(x,-2,z)));
+    this.slots=cfg.barricadeXZ.map(([x,z])=>origin.add(new Vector3(x,cfg.exitHeight,z)));
     this.ghost=visual.barricade().root;
     this.ghost.setEnabled(false);
-    for (const mesh of this.ghost.getChildMeshes()) mesh.visibility=.53;
+    for (const mesh of this.ghost.getChildMeshes()) mesh.visibility=cfg.bench.previewOpacity;
   }
   snapshot(){
     const walls=[...this.installed].filter(w=>w.health.isAlive)
       .map(w=>({slot:this.slots.indexOf(w.slot),hp:w.health.current}));
-    const wallKits:([number,number,number]|null)[]=[...this.dropped.keys()].map(p=>[p.x,p.y-.22,p.z]);
+    const wallKits:([number,number,number]|null)[]=[...this.dropped.keys()].map(p=>[p.x,p.y-cfg.bench.droppedHeightMeters,p.z]);
     if(this.kit)wallKits.push(null);
     return {walls,wallKits};
   }
@@ -33,8 +33,8 @@ export class BarricadeWorkbench {
       const kit=new BarricadeKit(this.visual.barricade());
       if(!point){this.kit=kit;this.ctx.carry.take(kit);continue;}
       const p=Vector3.FromArray(point);
-      kit.place(p,.36);
-      this.dropped.set(p.addInPlaceFromFloats(0,.22,0),kit);
+      kit.place(p,cfg.bench.droppedScale);
+      this.dropped.set(p.addInPlaceFromFloats(0,cfg.bench.droppedHeightMeters,0),kit);
     }
   }
   private free(slot:Vector3) {
@@ -51,7 +51,7 @@ export class BarricadeWorkbench {
   }
   pickup(ray:Ray) {
     for (const p of this.dropped.keys())
-      if (Vector3.Distance(ray.origin,p)<cfg.reach && this.ctx.aiming.at(ray,p,.52)) return p;
+      if (Vector3.Distance(ray.origin,p)<cfg.reach && this.ctx.aiming.at(ray,p,cfg.bench.kitAimRadiusMeters)) return p;
   }
   take(point:Vector3) {
     const kit=this.dropped.get(point);
@@ -63,8 +63,8 @@ export class BarricadeWorkbench {
   drop(position:Vector3) {
     if (!this.kit || this.ctx.carry.item!==this.kit) return false;
     this.ctx.carry.release();
-    this.kit.place(position,.36);
-    this.dropped.set(position.add(new Vector3(0,.22,0)),this.kit);
+    this.kit.place(position,cfg.bench.droppedScale);
+    this.dropped.set(position.add(new Vector3(0,cfg.bench.droppedHeightMeters,0)),this.kit);
     this.kit=undefined;
     this.ghost.setEnabled(false);
     return true;
@@ -73,14 +73,14 @@ export class BarricadeWorkbench {
     if (!this.kit) return;
     let slot:Vector3|undefined;
     if (this.kit && this.ctx.carry.item===this.kit) {
-      const offset=new Vector3(0,.45,0);
+      const offset=new Vector3(0,cfg.bench.slotHeightMeters,0);
       let best=Infinity;
       for (const p of this.slots) {
         if (!this.free(p)) continue;
         const at=p.add(offset), delta=at.subtract(ray.origin);
         const miss=delta.lengthSquared()-Vector3.Dot(ray.direction,delta)**2;
-        if (miss>=best || delta.length()>cfg.placementReach || !this.ctx.aiming.at(ray,at,1.25)) continue;
-        if (this.ctx.enemies.some(e=>e.state!=='dead' && Math.abs(e.position.x-p.x)<2.2 && Math.abs(e.position.z-p.z)<1.15)) continue;
+        if (miss>=best || delta.length()>cfg.placementReach || !this.ctx.aiming.at(ray,at,cfg.bench.slotRadiusMeters)) continue;
+        if (this.ctx.enemies.some(e=>e.state!=='dead' && Math.abs(e.position.x-p.x)<cfg.bench.enemyClearanceX && Math.abs(e.position.z-p.z)<cfg.bench.enemyClearanceZ)) continue;
         best=miss;
         slot=p;
       }

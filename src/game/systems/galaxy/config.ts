@@ -7,17 +7,23 @@ export const galaxyConfig = {
   planetNames: ['TERRA','LUMI','NIX','SOLA','REYA','TAU','AURA','ION','KORA','ZUMA','HELIOS','ECHO','MIRA','IRIS','RUNA','POLARIS','SOL','KAI','ORIS','ASTRA'],
   planetTypes: ['ocean','lava','ice','desert','jungle','moon','giant','amethyst','coral','storm'],
   contracts: ['clear','survive','siege','hunt'],
+  guaranteedModuleSystems: 1,
   moduleChancePerSystem: .5,
-  lethalGateChance: .3,
+  mirrorChance: .5,
+  exitBonuses: ['core','player'],
+  riskChance: .32,
+  hubShortcutChance: .55,
+  gateViaMiddleChance: .6,
+  secondBranchLinkChance: .65,
   recoveryFraction: .25,
-  // One row per ship size, including the reactor. Ids refer to contract ranks.
+  // Pools are sampled uniformly. Repeat a number to increase its weight.
   difficultyByRooms: [
-    {farm:1, normal:[2], challenge:[3], lethal:0},
-    {farm:3, normal:[4], challenge:[5], lethal:6},
-    {farm:4, normal:[5], challenge:[6,6,7], lethal:0},
-    {farm:5, normal:[6,7], challenge:[8], lethal:9},
-    {farm:7, normal:[8], challenge:[9], lethal:10},
-    {farm:7, normal:[8], challenge:[9], lethal:10}
+    {rest:[1],   main:[1],   risk:[2], diamond:false},
+    {rest:[1],   main:[2],   risk:[3], diamond:false},
+    {rest:[1,2], main:[2,3], risk:[4], diamond:false},
+    {rest:[1,2], main:[3,4], risk:[5], diamond:false},
+    {rest:[1,2], main:[3,4], risk:[5], diamond:true},
+    {rest:[1,2], main:[3,4], risk:[5], diamond:true}
   ],
 } as const;
 

@@ -1,49 +1,34 @@
+import { legacyAttacks } from './legacy';
 import type { EnemyKind } from '../../entities/enemies/Enemy';
-import { boardingSpawnIntervalSeconds } from '../waves/config';
-
-export const enemyKinds: readonly EnemyKind[] = ['Zombie','ChefZombie','FlyZombie','TankZombie'];
-export type WaveRoster = Record<EnemyKind,number> & {bosses:number};
-export interface Pack {
-  roster:WaveRoster;
-  bossKind?:EnemyKind;
-  intervalSeconds:number;
-  pauseAfterSeconds:number;
-}
-
-// Promotions are included in the unit count. Pauses run from the last successful landing.
-export function pack(units:Partial<WaveRoster>,pauseAfterSeconds=3,bossKind?:EnemyKind):Pack {
-  return {roster:{Zombie:0,ChefZombie:0,FlyZombie:0,TankZombie:0,bosses:0,...units},
-    bossKind,intervalSeconds:boardingSpawnIntervalSeconds,pauseAfterSeconds};
-}
+import { pack, type Pack, type Threat, type AttackKind } from './packs';
+import { armyPlans, type ArmyId } from './armies/config';
+export { pack, enemyKinds, type Pack, type WaveRoster } from './packs';
 const walkers=(Zombie:number,pause=3,bosses=0)=>pack({Zombie,bosses},pause,bosses?'Zombie':undefined);
 const chefs=(ChefZombie:number,pause=3,bosses=0)=>pack({ChefZombie,bosses},pause,bosses?'ChefZombie':undefined);
 const tanks=(TankZombie:number,pause=2,bosses=0)=>pack({TankZombie,bosses},pause,bosses?'TankZombie':undefined);
 const flyers=(FlyZombie:number,pause=3,bosses=0)=>pack({FlyZombie,bosses},pause,bosses?'FlyZombie':undefined);
 const elite=(kind:EnemyKind,n:number,pause=3)=>pack({[kind]:n,bosses:n},pause,kind);
 
-export const leagues=['wood','silver','gold','diamond'] as const;
-export type League=typeof leagues[number];
-interface Rank {
-  league:League;
-  skulls:number;
-  coins:readonly [number,number];
+interface Scenario {
+  repairCoins:number;
   waves:readonly (readonly Pack[])[];
 }
 
-// The index + 1 is the stable danger id stored in sector saves.
-const ranks:readonly Rank[]=[
-  {league:'wood', skulls:1, coins:[25,40], waves:[
-    [walkers(4)],
-    [walkers(5)],
-    [walkers(3),walkers(3)]
+// Stable scenario ids. Keep retired rosters for planets in existing runs.
+export const scenarios={
+  ...armyPlans,
+  scouts:{repairCoins:0, waves:[
+    [{...walkers(1),intervalSeconds:1.5}],
+    [{...walkers(2),intervalSeconds:2.5}],
+    [{...flyers(2),intervalSeconds:2.5}]
   ]},
-  {league:'wood', skulls:2, coins:[50,70], waves:[
+  kitchen:{repairCoins:0, waves:[
     [walkers(5)],
     [walkers(4),walkers(3)],
     [walkers(4,2),chefs(3)],
     [walkers(3,2),chefs(3),walkers(2)]
   ]},
-  {league:'wood', skulls:3, coins:[80,110], waves:[
+  crowd:{repairCoins:3, waves:[
     [pack({Zombie:5,ChefZombie:3}),pack({Zombie:2,ChefZombie:1})],
     [pack({Zombie:5,ChefZombie:3},2),pack({Zombie:3,ChefZombie:3})],
     [pack({Zombie:4,ChefZombie:3}),pack({Zombie:3,ChefZombie:5},2),pack({Zombie:3,ChefZombie:3})],
@@ -51,14 +36,14 @@ const ranks:readonly Rank[]=[
     [pack({Zombie:2,ChefZombie:5}),pack({Zombie:3,ChefZombie:1,bosses:1},2,'ChefZombie'),
       pack({Zombie:3,ChefZombie:3}),walkers(5)]
   ]},
-  {league:'silver', skulls:1, coins:[115,135], waves:[
+  squad:{repairCoins:6, waves:[
     [pack({Zombie:3,ChefZombie:3}),pack({Zombie:2,ChefZombie:5})],
     [pack({Zombie:2,ChefZombie:5}),pack({Zombie:5,FlyZombie:2}),pack({Zombie:1,ChefZombie:2})],
     [pack({Zombie:4,FlyZombie:4}),tanks(2),chefs(4)],
     [pack({Zombie:3,TankZombie:2}),flyers(3),walkers(4,2),pack({ChefZombie:3,TankZombie:1})],
     [walkers(5),tanks(3),pack({ChefZombie:4,FlyZombie:3}),pack({Zombie:2,ChefZombie:2,bosses:1},3,'Zombie')]
   ]},
-  {league:'silver', skulls:2, coins:[140,165], waves:[
+  invasion:{repairCoins:9, waves:[
     [walkers(5),pack({Zombie:2,TankZombie:1},2),chefs(5),flyers(3)],
     [pack({Zombie:4,FlyZombie:2}),tanks(2),chefs(4),pack({Zombie:3,ChefZombie:3})],
     [walkers(5,2),flyers(4),tanks(3),chefs(4),walkers(3)],
@@ -66,7 +51,7 @@ const ranks:readonly Rank[]=[
     [walkers(6,3,1),tanks(3,1.5),chefs(5),pack({Zombie:3,FlyZombie:3},2),
       pack({Zombie:5,TankZombie:1,ChefZombie:3,bosses:1},3,'ChefZombie')]
   ]},
-  {league:'silver', skulls:3, coins:[170,200], waves:[
+  siege:{repairCoins:15, waves:[
     [walkers(5,1.5,1),tanks(4,1.2,1),chefs(5,2),pack({Zombie:3,FlyZombie:2},1.5),
       tanks(4,1.2,1),chefs(4,2,1),walkers(3,3,1)],
     [pack({Zombie:3,TankZombie:2},1.5),flyers(5,1.5,2),tanks(4,1.2,2),chefs(5,2,1),
@@ -78,7 +63,7 @@ const ranks:readonly Rank[]=[
     [walkers(5,1.5,2),tanks(4,1.2,1),chefs(5,2,1),flyers(4,1.5,3),tanks(4,1.2,1),
       chefs(3,2,2),walkers(5,1.5,1),tanks(4,1.2,1),chefs(4,3,2)]
   ]},
-  {league:'gold', skulls:1, coins:[210,245], waves:[
+  column:{repairCoins:12, waves:[
     [walkers(5,2,1),tanks(3,1.5),chefs(5),flyers(4,2),pack({Zombie:3,TankZombie:1})],
     [pack({Zombie:3,TankZombie:2},2),chefs(4),walkers(5,2),elite('FlyZombie',2,2),tanks(3),chefs(4)],
     [walkers(5),tanks(3,1.5),elite('ChefZombie',2),flyers(5,2),walkers(5,2,1),pack({TankZombie:2,ChefZombie:3})],
@@ -86,7 +71,7 @@ const ranks:readonly Rank[]=[
       elite('TankZombie',1,1.5),pack({Zombie:3,TankZombie:1},2),chefs(4)],
     [walkers(5,2),tanks(4,1.5),chefs(5),flyers(5,2),elite('TankZombie',2,1.5),chefs(4),walkers(5,3,1)]
   ]},
-  {league:'gold', skulls:2, coins:[250,290], waves:[
+  onslaught:{repairCoins:15, waves:[
     [walkers(5,2),tanks(3,1.5),chefs(5),elite('FlyZombie',3,2),walkers(4,2,1),tanks(3)],
     [tanks(3,1.5),chefs(5),flyers(5,2),walkers(5,2,2),tanks(3,1.5),
       pack({Zombie:2,ChefZombie:3,bosses:1},3,'ChefZombie')],
@@ -96,7 +81,7 @@ const ranks:readonly Rank[]=[
     [walkers(5,2,2),tanks(4,1.5),chefs(5),elite('FlyZombie',4,2),
       walkers(5,2),elite('TankZombie',3,1.5),chefs(5),flyers(3)]
   ]},
-  {league:'gold', skulls:3, coins:[300,350], waves:[
+  armada:{repairCoins:18, waves:[
     [walkers(5,2,2),tanks(4,1.5),chefs(5),flyers(5,2),elite('TankZombie',2,1.5),chefs(5)],
     [tanks(4,1.5),elite('ChefZombie',3),walkers(5,2,2),flyers(5,2),elite('TankZombie',2,1.5),chefs(5),walkers(5)],
     [walkers(5,2),elite('TankZombie',3,1.5),chefs(5),elite('FlyZombie',4,2),walkers(5,2,2),tanks(5,1.5),chefs(5)],
@@ -105,7 +90,7 @@ const ranks:readonly Rank[]=[
     [walkers(5,2,2),tanks(5,1.5),chefs(5),elite('FlyZombie',5,2),walkers(5,2),
       elite('TankZombie',4,1.5),elite('ChefZombie',5),pack({Zombie:3,TankZombie:2})]
   ]},
-  {league:'diamond', skulls:1, coins:[400,500], waves:[
+  champions:{repairCoins:24, waves:[
     [elite('Zombie',5,2),elite('TankZombie',3,1.5),
       elite('ChefZombie',5),elite('FlyZombie',4,2),elite('Zombie',5)],
     [elite('TankZombie',4,1.5),elite('ChefZombie',5),elite('FlyZombie',5,2),
@@ -113,14 +98,47 @@ const ranks:readonly Rank[]=[
     [elite('Zombie',5,2),elite('TankZombie',4,1.5),elite('ChefZombie',5),
       elite('FlyZombie',5,2),elite('Zombie',3,2),elite('TankZombie',4,1.5),elite('ChefZombie',4)]
   ]}
+} satisfies Record<string,Scenario>;
+
+export type ScenarioId=keyof typeof scenarios;
+export type { Threat, AttackKind } from './packs';
+export interface Attack {
+  readonly danger:Threat|'diamond';
+  readonly type:AttackKind;
+  readonly scenario:ScenarioId;
+}
+
+// Default preset for each threat button in the editor. Diamond is sandbox-only.
+export const baseAttacks:readonly Attack[]=[
+  {danger:1,type:'horde',scenario:'scouts'},
+  {danger:2,type:'chefs',scenario:'kitchen'},
+  {danger:3,type:'mixed',scenario:'invasion'},
+  {danger:4,type:'mixed',scenario:'onslaught'},
+  {danger:5,type:'siege',scenario:'siege'},
+  {danger:'diamond',type:'elites',scenario:'champions'}
 ];
 
+export const attacks:readonly Attack[]=[
+  ...baseAttacks,
+  ...(Object.keys(armyPlans) as ArmyId[]).map(scenario=>{
+    const {danger,type}=armyPlans[scenario];
+    return {danger,type,scenario};
+  })
+];
+
+// Preserve the original rank ids for existing saved wave presets.
+export const leagues=['wood','silver','gold','diamond'] as const;
+export type League=typeof leagues[number];
 export const contractConfig = {
+  get ranks(){
+    return legacyAttacks.map(({scenario},i)=>({
+      league:leagues[Math.floor(i/3)], skulls:i%3+1, waves:scenarios[scenario].waves
+    }));
+  },
   firstCountdownSeconds: 15,
   nextCountdownSeconds: 20,
   cleanupPercent: 95,
-  freeEscapes: 1,
-  ranks
+  freeEscapes: 1
 } as const;
 
 export const roomKinds = ['arcade','canteen','ammoStorage','greenhouse','cryoStorage'] as const;

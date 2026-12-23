@@ -22,3 +22,10 @@ export const hammerConfig: HammerConfig = {
   turretFireRateMultiplier: 1.1,
   turretBoostDurationSeconds: 8
 };
+
+// Target volumes for fixture repair, in metres above floor level.
+export const hammerAim = {
+  turret: { height:0.65, radius:0.75 },
+  door: { height:1.35, radius:1.05 },
+  meshProbeRangeMultiplier:1.5
+} as const;

@@ -1,0 +1,70 @@
+.nav-computer {grid-template-rows:6.4cqw 1fr 5.3cqw 3.2cqw}
+.nav-computer aside {grid-row:2/5}
+.nav-computer header {position:relative;gap:1cqw;padding-left:1.35cqw}
+.nav-computer h2 {font-size:2.08cqw;white-space:nowrap}
+.nav-computer .nav-location {font-size:1.3cqw}
+.nav-computer .nav-end {margin:0;max-width:14cqw;padding:.7cqw}
+.nav-computer .nav-close {flex:none}
+.nav-computer footer {font-size:1.16cqw}
+.nav-tabs {position:absolute;left:50%;transform:translateX(-50%);display:flex;padding:.24cqw;background:#0b1c2b;border-radius:.65cqw}
+.nav-tabs button {color:#b4d6e5;width:9.55cqw;height:3.85cqw;border-radius:.45cqw}
+.nav-tabs button:hover {color:white}
+.nav-tabs button[aria-pressed=true] {background:#206575;color:#e4ffff;box-shadow:inset 0 -.3cqw var(--nav-cyan)}
+.nav-computer .nav-objective {
+  display:flex;align-items:center;text-align:left;gap:1.25cqw;padding:0 1.65cqw;
+  background:linear-gradient(105deg,#175263,#112b3f 75%);border-left:.42cqw solid #5affec;
+  font-size:1.4cqw;
+}
+.nav-objective b {color:#63fff0;font-size:2cqw}
+.nav-objective small {display:block;text-transform:uppercase;letter-spacing:.065em;font-size:1.02cqw;color:#7bf8ff}
+.nav-objective strong {margin-left:auto;color:#fff4d2}
+.nav-objective em {font-style:normal;color:#ffcf53;display:flex;align-items:center;gap:.32cqw}
+.nav-objective svg {width:2cqw;height:2cqw}
+.nav-objective:disabled {cursor:default}
+.nav-objective:enabled:hover {background:#1b5666}
+.nav-computer.show-ship > :is(.nav-chart,aside,footer,.nav-objective) {display:none}
+
+.nav-ship:not([hidden]) {
+  display:flex;flex-direction:column;grid-area:2/1/5/3;min-height:0;
+  padding:2.5cqw 2.8cqw;gap:2cqw;
+  background:linear-gradient(#59faff08 .1cqw,transparent .1cqw) 0 0/3cqw 3cqw,
+    linear-gradient(90deg,#59faff08 .1cqw,transparent .1cqw) 0 0/3cqw 3cqw,
+    radial-gradient(ellipse at 42% 42%,#194359,#091b2b 82%);
+}
+.ship-heading,.ship-tools,.ship-direction,.ship-heading span,.ship-module span {
+  display:flex;align-items:center;gap:.65cqw
+}
+.ship-heading {justify-content:space-between}
+.ship-heading h3 {font-size:2.15cqw}
+.ship-heading span {color:#a7c7d7;font-size:1.36cqw}
+.ship-heading svg,.ship-module span svg {color:#60efca;width:2cqw;height:2cqw}
+.ship-direction {color:#73f5ff;letter-spacing:.09em;text-transform:uppercase;font-size:1.18cqw}
+.ship-direction i {flex:1;border-top:.2cqw dashed #548599}
+.ship-direction strong {color:#ffb057}
+.ship-chain {position:relative;display:flex;align-items:center;justify-content:center;gap:1.5cqw;flex:1}
+.ship-chain::before {content:'';position:absolute;inset:47% 0;background:#356077;border-block:.25cqw solid #6691a9}
+.nav-ship .ship-module {
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+  background:linear-gradient(145deg,#284e63,#122535);width:14cqw;min-width:0;height:22cqw;
+  padding:1cqw .24cqw .72cqw;box-sizing:border-box;border:.22cqw solid #59879b;border-radius:1.15cqw;
+  box-shadow:inset 0 -.52cqw #071825,0 .65cqw 1cqw #07122280;
+  touch-action:none;cursor:grab;
+}
+.ship-module div {display:grid;place-items:center;width:8cqw;height:8cqw;background:#0e2336;border-radius:50%;box-shadow:0 0 1.5cqw #5adaff20}
+.ship-module div svg {width:6.5cqw;height:6.5cqw}
+.ship-module small {font-size:1.18cqw;color:#9ebfd0;letter-spacing:.08em}
+.ship-module small svg {width:1.6cqw;height:1.6cqw;display:block}
+.ship-module strong {font-size:1.55cqw}
+.ship-module span {font-size:1.36cqw}
+.ship-module i {color:#95c5d6;font-size:1.6cqw;line-height:2cqw;font-style:normal}
+.ship-module:disabled {cursor:default}
+.nav-ship .ship-module[data-module=core] {background:#103748;border-color:#32bdca}
+.ship-module[data-module=core] i {font-size:1.08cqw;color:#86e6f4}
+.nav-ship .ship-module:is(.drop,[aria-pressed=true],:enabled:hover) {border-color:#ffce57;background:#355367}
+.nav-ship .ship-module.dragging {z-index:2;pointer-events:none;opacity:.85;border-color:#72fff3}
+.ship-tools {border-top:.15cqw solid #325769;padding-top:1.65cqw;gap:1.5cqw}
+.ship-tools span {font-size:1.47cqw;max-width:51cqw;margin-right:auto;color:#c7e2ee}
+.ship-tools button {border-radius:.5cqw;padding:1.25cqw 2.1cqw;background:#24455c}
+.ship-tools .ship-apply {background:#ffbf40;color:#122334;box-shadow:inset 0 -.35cqw #e27726}
+.ship-tools button:disabled {opacity:.48;cursor:default}
+.ship-tools button:enabled:hover {filter:brightness(1.15)}

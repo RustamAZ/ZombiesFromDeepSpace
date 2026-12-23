@@ -1,3 +1,4 @@
+import { barricadeConfig as cfg } from './config';
 import { Vector3, type TransformNode } from '@babylonjs/core';
 import type { CarryItem } from '../carry/CarrySlot';
 import { HealthComponent } from '../damageable/HealthComponent';
@@ -35,15 +36,16 @@ export class Barricade {
   private displayed=1;
   private readonly cell;
   constructor(private readonly grid:NavigationGrid,readonly slot:Vector3,private readonly visual:BarricadeVisual,hp:number) {
-    this.cell={min:slot.add(new Vector3(-1.5,0,-.37)),max:slot.add(new Vector3(1.5,1.08,.47)),
+    this.cell={min:slot.add(new Vector3(-cfg.halfWidth,0,cfg.minZ)),max:slot.add(new Vector3(cfg.halfWidth,cfg.height,cfg.maxZ)),
       breakable:true, receiveHit:(amount:number)=>this.health.takeDamage(amount)};
     this.health=new HealthComponent(hp,{
       damage:remaining=>{
-        const hit=Math.floor((100-remaining)/20);
+        const clip=cfg.damageClip;
+        const hit=Math.floor((100-remaining)/(100/clip.steps));
         if (!hit) return;
-        const start=24+28*(hit-1);
+        const start=clip.firstHit+clip.stride*(hit-1);
         this.frame=Math.max(this.frame,start);
-        this.until=hit===5 ? 193 : start+26;
+        this.until=hit===clip.steps ? clip.finalFrame : start+clip.duration;
       },
       death:()=>grid.replace([this.cell],[],this.cell)
     });
@@ -51,13 +53,13 @@ export class Barricade {
   }
   update(dt:number,view?:RoomVisibility) {
     if (this.frame>1 && this.frame<this.until) {
-      this.frame=Math.min(this.until,this.frame+dt*24);
+      this.frame=Math.min(this.until,this.frame+dt*cfg.damageClip.fps);
     }
-    if (this.displayed!==this.frame && (!view || view.visible(this.slot,2))) {
+    if (this.displayed!==this.frame && (!view || view.visible(this.slot,cfg.visualRadius))) {
       this.visual.damage(this.frame);
       this.displayed=this.frame;
     }
-    return !this.health.isAlive && this.frame>=193;
+    return !this.health.isAlive && this.frame>=cfg.damageClip.finalFrame;
   }
   dispose() {
     if (this.health.isAlive) this.grid.replace([this.cell],[],this.cell);

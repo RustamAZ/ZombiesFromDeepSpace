@@ -1,7 +1,8 @@
+import { navigationConfig } from './config';
 import type { Vector3 } from '@babylonjs/core';
 
 // A cell is roughly one zombie wide. The broad phase never decides collision by itself.
-const cellSize=1.25;
+const cellSize=navigationConfig.crowd.cellMeters;
 class PointBuckets {
   readonly cells=new Map<string,Map<Vector3,Vector3>>();
   readonly membership=new Map<Vector3,string>();

@@ -32,7 +32,8 @@ export class WorkshopGeometry {
   readonly cleanupButtons: CleanupButton[] = [];
   readonly doorOcclusion: ClosedDoorOcclusion;
   readonly trashAirlock?: TrashAirlock;
-  readonly boardingDoorIndex?: number;
+  boardingDoorIndex?: number;
+  private removeDeck?:()=>void;
 
   private get level(): LevelDefinition { return this.layout.level; }
 
@@ -43,17 +44,38 @@ export class WorkshopGeometry {
     layout.entries.forEach(([id, room], index) => {
       if (id === 'core' && layout.reactor) {
         if (!reactorRoom) throw new Error('Missing reactor room model');
-        this.reactorView = new ReactorRoomView(scene, layout.reactor, grid, reactorRoom);
+        this.reactorView = new ReactorRoomView(scene, layout.reactor, grid, reactorRoom, !!this.level.campaign);
       } else if (!room.module) this.buildRoom(id, room, index + 1);
     });
     if (this.level.trashAirlock) this.trashAirlock = this.buildTrashAirlock(this.level.trashAirlock, airlockModel);
     for (const [a, b] of this.level.tunnels) this.buildTunnel(a, b);
-    const port = layout.boarding;
+    this.buildBoarding();
+  }
+
+  extendBoarding(id:string){
+    // The existing collar already spans exactly the gap between modules.
+    const oldDoor=this.doors.items[this.boardingDoorIndex!];
+    oldDoor.accessLocked=oldDoor.damageLocked=false;
+    this.removeDeck?.();
+    const first=this.scene.meshes.length;
+    const entry=this.layout.center(id);
+    entry.z-=this.layout.radius(id);
+    this.tunnelDoor(id,entry,new Vector3(0,0,1),1);
+    this.buildBoarding();
+    return first;
+  }
+
+  private buildBoarding(){
+    const port = this.layout.boarding;
     if (port) {
-      this.boardingDoorIndex = doors.items.length;
+      this.boardingDoorIndex = this.doors.items.length;
       this.lineTunnel(port.roomId, undefined, port.origin, port.point(0, port.length), port.outward);
       const deck = port.point(0, port.length + port.cabinDepth/2);
-      const floor = this.box('floor', deck.x, deck.y-.2, deck.z, doorWidth, .4, port.cabinDepth, true, 0, true, port.yaw);
+      const floor=MeshBuilder.CreateBox('boarding-deck',{width:doorWidth,height:.4,depth:port.cabinDepth},this.scene);
+      floor.position.set(deck.x,deck.y-.2,deck.z);
+      floor.rotation.y=port.yaw;
+      const unregister=registerMapSolid(this.grid,floor,doorWidth,.4,port.cabinDepth,true);
+      this.removeDeck=()=>{unregister();floor.dispose();};
       floor.isVisible = false;
       floor.metadata = { placementBlocker: true };
     }
@@ -276,18 +298,7 @@ export class WorkshopGeometry {
       const room = side === -1 ? a : b;
       if (room && (!this.level.singleTunnelDoor || side === -1)) {
         const position = new Vector3(x + sin * end, start.y, z + cos * end);
-        const track = room === 'core' ? this.reactorView?.passageTrack : undefined;
-        // VoxelModel centres its depth cells half a cell behind the grid origin.
-        // Use the same installed track for picking, navigation and sliding.
-        if (track) position.copyFrom(track).addInPlace(axis.scale(slidingDoorConfig.voxelSize / 2));
-        const module=this.level.rooms[room].module;
-        const skin = track || module ? new PassageDoorSkin(this.scene,side===1 && module?.inspectionWindow) : undefined;
-        const slot = this.doors.add(position, yaw, skin);
-        // North/south entrance walls are solid on both sides; lateral walls can contain windows.
-        const halfWidth = Math.abs(sin) < 1e-8
-          ? this.layout.radius(room) * (this.layout.octagonal(room) ? Math.tan(Math.PI/8) : 1)
-          : doorWidth / 2;
-        if (!skin?.inspectionWindow) this.doorOcclusion.add(slot, position, yaw, halfWidth);
+        this.tunnelDoor(room,position,axis,side);
       }
     }
     for (const along of [-1.4, 0, 1.4]) {
@@ -295,6 +306,22 @@ export class WorkshopGeometry {
       section('white', 0, doorHeight - 0.06, along, 1.65, 0.12, 0.22);
     }
     this.mergeTrim();
+  }
+
+  private tunnelDoor(room:string,position:Vector3,axis:Vector3,side:number){
+    const sin=axis.x,yaw=Math.atan2(sin,axis.z);
+    const track = room === 'core' ? this.reactorView?.passageTrack : undefined;
+    // VoxelModel centres its depth cells half a cell behind the grid origin.
+    // Use the same installed track for picking, navigation and sliding.
+    if (track) position.copyFrom(track).addInPlace(axis.scale(slidingDoorConfig.voxelSize / 2));
+    const module=this.level.rooms[room].module;
+    const skin = track || module ? new PassageDoorSkin(this.scene,side===1 && module?.inspectionWindow) : undefined;
+    const slot = this.doors.add(position, yaw, skin);
+    // North/south entrance walls are solid on both sides; lateral walls can contain windows.
+    const halfWidth = Math.abs(sin) < 1e-8
+      ? this.layout.radius(room) * (this.layout.octagonal(room) ? Math.tan(Math.PI/8) : 1)
+      : doorWidth / 2;
+    if (!skin?.inspectionWindow) this.doorOcclusion.add(slot, position, yaw, halfWidth);
   }
 
   private buildTrashAirlock(definition: NonNullable<LevelDefinition['trashAirlock']>, model?: AssetContainer): TrashAirlock {

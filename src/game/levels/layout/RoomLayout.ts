@@ -1,18 +1,34 @@
+import { connectRooms } from '../../systems/rooms/connectRooms';
 import { Vector3 } from '@babylonjs/core';
-import { cellSpacing, halfRoom, moduleHalfWidth, type Room } from './workshopLayout';
+import { cellSpacing, halfRoom, moduleHalfWidth, type ModuleDefinition, type Room } from './workshopLayout';
 import type { LevelDefinition } from '../LevelDefinition';
 import { ReactorRoomLayout } from './ReactorRoomLayout';
 import { BoardingPort } from './BoardingPort';
 
 export class RoomLayout {
-  readonly entries: readonly [string, Room][];
+  entries: readonly [string, Room][];
   private readonly roomsByCell = new Map<string,string[]>();
   readonly reactor?: ReactorRoomLayout;
-  readonly boarding?: BoardingPort;
+  boarding?: BoardingPort;
 
-  constructor(readonly level: LevelDefinition) {
+  constructor(public level: LevelDefinition) {
     this.entries = Object.entries(level.rooms);
-    if (level.waveBoarding) this.boarding = BoardingPort.locate(level, id => this.center(id), id => this.radius(id));
+    const core=level.rooms.core;
+    if(core.reactorCeiling)this.reactor=new ReactorRoomLayout(this.center('core'),this.radius('core'),core.reactorCeiling);
+    this.indexRooms();
+  }
+
+  append(module:ModuleDefinition){
+    const order=this.entries.flatMap(([id,room])=>room.module ? [{id,module:room.module}] : []);
+    const chain=connectRooms(this.level.rooms.core,[...order,{id:module.kind,module}]);
+    this.level={...this.level,...chain};
+    this.entries=Object.entries(chain.rooms);
+    this.indexRooms();
+  }
+
+  private indexRooms(){
+    this.roomsByCell.clear();
+    if (this.level.waveBoarding) this.boarding = BoardingPort.locate(this.level, id => this.center(id), id => this.radius(id));
     for (const [id, room] of this.entries) {
       const center = this.center(id), radius = Math.max(this.radius(id),room.halfWidth ?? 0);
       for (let x = Math.round((center.x-radius)/cellSpacing); x <= Math.round((center.x+radius)/cellSpacing); ++x)
@@ -20,7 +36,6 @@ export class RoomLayout {
           const key = x+':'+z, ids = this.roomsByCell.get(key);
           if (ids) ids.push(id); else this.roomsByCell.set(key, [id]);
         }
-      if (id === 'core' && room.reactorCeiling) this.reactor = new ReactorRoomLayout(center, radius, room.reactorCeiling);
     }
   }
 

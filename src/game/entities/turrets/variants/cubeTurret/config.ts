@@ -1,5 +1,3 @@
-import { playerConfig } from '../../../player/config';
-import { cubeBlasterConfig } from '../../../weapons/variants/cubeBlaster/config';
 import { CubeProjectile } from '../../../projectiles/variants/cubeProjectile/CubeProjectile';
 import { turretProjectileConfig } from '../../../projectiles/variants/cubeProjectile/config';
 import { ExplosiveCubeProjectile } from '../../../projectiles/variants/explosiveCubeProjectile/ExplosiveCubeProjectile';
@@ -22,7 +20,7 @@ const levels: readonly CubeTurretLevelConfig[] = [
 
 export const cubeTurretConfig = {
   autoFire: true,
-  maxHealth: playerConfig.maxHealth,
+  maxHealth: 100,
   maxAmmo: 50,
   footprint: 1.25,
   assemblyDurationSeconds: 47 / 24,
@@ -30,12 +28,13 @@ export const cubeTurretConfig = {
   range: 13,
   targetRefreshSeconds: 0.15,
   sightChecksPerFrame: 4,
+  fireToleranceRadians: 0.08,
   turnRadiansPerSecond: 4.8,
   idleTurnRadiansPerSecond: 0.9,
   idleTurnArcRadians: 0.7,
   idleTurnDelaySeconds: [2,5] as const,
   damagePartThresholds: [0.9,0.75,0.5] as const,
   deathDetachedParts: 2,
-  shotIntervalSeconds: cubeBlasterConfig.shotIntervalSeconds,
+  shotIntervalSeconds: 0.35,
   levels
 } as const;

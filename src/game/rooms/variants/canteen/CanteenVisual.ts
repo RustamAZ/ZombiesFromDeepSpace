@@ -5,6 +5,7 @@ export class CanteenVisual {
   private readonly instance;
   private readonly anchors:Record<string,number[]>;
   private readonly button:TransformNode;
+  private readonly nodes:Map<string,TransformNode>;
   private readonly samples=new Map<Ingredient,{mesh:Mesh;height:number}>();
 
   constructor(asset:AssetContainer,private readonly origin:Vector3) {
@@ -17,6 +18,7 @@ export class CanteenVisual {
     const sources=[...asset.meshes,...asset.transformNodes];
     this.anchors=sources.find(n=>n.name==='Hull')!.metadata.gltf.extras;
     const nodes=new Map(root.getChildren().map(n=>[n.name,n as TransformNode]));
+    this.nodes=nodes;
     this.button=nodes.get('CherryCola_Button')!;
     for (const mesh of root.getChildMeshes()) {
       mesh.isPickable=false;
@@ -38,13 +40,18 @@ export class CanteenVisual {
     const [x,y,z]=this.anchors[key];
     return this.origin.clone().addInPlaceFromFloats(-x,y,z);
   }
-  layer(kind:Ingredient,parent:TransformNode) {
+  kioskPart(key:string){
+    const node=this.nodes.get('Kiosk_'+key);
+    if(!node)throw new Error('Missing kiosk part '+key);
+    return node;
+  }
+  layer(kind:Ingredient,parent:TransformNode,held=true) {
     const template=this.samples.get(kind)!;
     const mesh=template.mesh.clone('held-'+kind,parent,true);
     mesh.rotationQuaternion=null;
     mesh.rotation.setAll(0);
     mesh.position.setAll(0);
-    mesh.renderingGroupId=1;
+    mesh.renderingGroupId=held?1:0;
     mesh.isPickable=false;
     return {mesh,height:template.height};
   }

@@ -6,10 +6,17 @@ export const arcadeConfig={
     reachMeters:3.85,interactionRadiusMeters:2.05,promptOffsetMeters:1.3,visualRadiusMeters:3,
     intervalSeconds:1/12,capacity:60,chargeDelaySeconds:.33,rechargePerSecond:36,
     cooldownSeconds:2.5,rangeMeters:34,damage:32,spreadX:.272,spreadY:.142,
+    // Each shot fires a central ray and weaker peripheral rays.
+    raysPerShot:3, energyPerShot:1, sideDamageMultiplier:.3,
+    centralSpreadX:.025, sideVerticalBias:.08, penetration:.35, impactRadius:.17, knockbackSpeed:5,
+    minPitchRadians:-.32, maxPitchRadians:.39, fovRadians:1.29, maxCatchUpSeconds:.05,
     traceSeconds:.104,turnRadiansPerPixel:.0022,eyeHeight:1.8675,eyeOffset:.777
   },
   claw:{
+    aimRadiusMeters:1.52, trophyAimRadiusMeters:.386, noFundsSeconds:1.3,
     price:1,slotCount:12,scale:.842,travelMetersPerSecond:1.05,
+    pile:{copiesPerKind:3,massKg:.32,restitution:.15,friction:.64,angularDamping:.56,
+      pushRadiusMeters:.54,pushLiftMeters:.15,impulse:.11},
     grabRadiusMeters:.198,toyMarkerRadiusMeters:.142,pickupRadiusMeters:.38,
     floor:1.292,left:-1.38,right:1.39,front:.46,back:-.39,
     caseWidthMeters:3.69,glassHalfWidthMeters:1.67,

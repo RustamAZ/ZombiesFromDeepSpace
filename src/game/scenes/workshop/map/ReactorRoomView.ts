@@ -1,4 +1,5 @@
 import { type AssetContainer, Color3, Light, MeshBuilder, PointLight, Scene, Vector3 } from '@babylonjs/core';
+import { dockConfig as dock } from '../../../entities/deliveryDock/config';
 import { graphicsSettings } from '../../../data/settings/GraphicsSettings';
 import { reactorAirlockConfig } from '../../../entities/airlock/config';
 import type { ReactorRoomLayout } from '../../../levels/layout/ReactorRoomLayout';
@@ -12,7 +13,7 @@ export class ReactorRoomView {
   readonly passageTrack: Vector3;
   readonly passageDepth: number;
   constructor(private readonly scene: Scene, private readonly room: ReactorRoomLayout,
-    private readonly grid: NavigationGrid, model: AssetContainer) {
+    private readonly grid: NavigationGrid, model: AssetContainer, private readonly delivery = false) {
     const root = model.meshes[0]; // glTF coordinate-system root; retain its rotation and scale.
     root.position.copyFrom(room.center);
     model.addAllToScene();
@@ -21,6 +22,10 @@ export class ReactorRoomView {
       mesh.freezeWorldMatrix();
     }
 
+    if (delivery) {
+      model.meshes.find(m=>m.name==='Reactor-CargoBlank')!.setEnabled(false);
+      this.transferColliders();
+    }
     const passageFrame = model.meshes.find(mesh => mesh.name === 'Reactor-PassageFrame');
     if (!passageFrame) throw new Error('Missing reactor passage frame');
     this.passageDepth = passageFrame.getBoundingInfo().boundingBox.maximumWorld.z - room.at(0).z;
@@ -78,6 +83,22 @@ export class ReactorRoomView {
     registerMapSolid(this.grid, mesh, radius * 2, 0.4, radius * 2, floor, true);
   }
 
+  private transferColliders() {
+    // The collar and cabin share a flush deck. The inner gate controls access.
+    const solid = (across:number, depth:number, y:number, w:number, d:number, h:number, floor=false) => {
+      const mesh=MeshBuilder.CreateBox('courier-collision',{width:w,depth:d,height:h},this.scene);
+      mesh.position.copyFrom(this.room.at(dock.sector,-depth,y,across));
+      mesh.rotation.y=dock.sector*Math.PI/4;
+      mesh.isVisible=false;
+      registerMapSolid(this.grid,mesh,w,h,d,floor);
+    };
+    const length=dock.cabinEnd;
+    solid(0,length/2,-.12,dock.width,length,.24,true);
+    solid(0,length/2,dock.height+.25,dock.width,length,.5);
+    for(const sign of [-1,1])solid(sign*(dock.width/2+.1),length/2,1.5,.2,length,3);
+    solid(0,length+.1,1.5,dock.width,.2,3);
+  }
+
   private wallColliders(sector: number): void {
     const { height, radius } = this.room;
     const half = radius * Math.tan(Math.PI / 8);
@@ -90,7 +111,7 @@ export class ReactorRoomView {
       mesh.isVisible = false;
       registerMapSolid(this.grid, mesh, width, top - bottom, depth);
     };
-    const opening = sector === 0 ? doorWidth : sector === 7 ? reactorAirlockConfig.openingWidth : 0;
+    const opening = this.delivery && sector === dock.sector ? dock.width : sector === 0 ? doorWidth : sector === 7 ? reactorAirlockConfig.openingWidth : 0;
     if (!opening) {
       wall(0, 2 * half, 0, height); // Includes the invisible glass in both portholes.
       return;

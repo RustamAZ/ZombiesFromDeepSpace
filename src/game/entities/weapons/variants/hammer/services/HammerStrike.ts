@@ -4,7 +4,7 @@ import type { VoxelDamageTarget } from '../../../../../systems/destruction/Voxel
 import type { Turret } from '../../../../turrets/Turret';
 import { SlidingDoor } from '../../../../doors/SlidingDoor';
 import type { HandItemActionContext } from '../../../HandItem';
-import type { HammerConfig } from '../config';
+import { hammerAim, type HammerConfig } from '../config';
 import { WorldDamageTargets } from '../../../../../systems/destruction/WorldDamageTargets';
 import { Aiming } from '../../../../../systems/interaction/Aiming';
 
@@ -37,9 +37,9 @@ export class HammerStrike {
       candidates.push({ ...fixture, along });
     };
     for (const turret of this.turrets)
-      consider({ kind: 'turret', target: turret }, turret.position.add(new Vector3(0, 0.65, 0)), 0.75);
+      consider({ kind: 'turret', target: turret }, turret.position.add(new Vector3(0, hammerAim.turret.height, 0)), hammerAim.turret.radius);
     for (const door of this.doors)
-      consider({ kind: 'door', target: door }, door.position.add(new Vector3(0, 1.35, 0)), 1.05);
+      consider({ kind: 'door', target: door }, door.position.add(new Vector3(0, hammerAim.door.height, 0)), hammerAim.door.radius);
     return candidates;
   }
 
@@ -56,7 +56,7 @@ export class HammerStrike {
     for (const enemy of zombies) {
       const bodyContact = enemy.getMeleeContact(context.aimRay);
       const visualContact = bodyContact ? undefined : this.scene.pickWithRay(
-        new Ray(context.aimRay.origin, context.aimRay.direction, config.meleeRange * 1.5),
+        new Ray(context.aimRay.origin, context.aimRay.direction, config.meleeRange * hammerAim.meshProbeRangeMultiplier),
         mesh => enemy.ownsMesh(mesh)
       );
       if (!bodyContact && (!visualContact?.hit || !visualContact.pickedPoint)) continue;

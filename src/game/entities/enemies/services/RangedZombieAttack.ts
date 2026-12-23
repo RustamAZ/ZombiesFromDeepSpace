@@ -1,3 +1,4 @@
+import { approachConfig } from '../targetingConfig';
 import { Vector3 } from '@babylonjs/core';
 import type { NavigationCell } from '../../../systems/navigation/NavigationGrid';
 import type { EnemyShots, ShotConfig } from '../../../systems/projectiles/EnemyShots';
@@ -25,7 +26,7 @@ class BreachTarget implements EnemyTarget {
     this.feet=this.eyes.clone();
     this.feet.y=from.y;
     this.visibilityHeight=cell.max.y-cell.min.y;
-    this.visibilityRadius=Math.max(.35,Math.min(.8,Vector3.Distance(cell.min,cell.max)*.5));
+    this.visibilityRadius=Math.max(approachConfig.wallTargetMinRadius,Math.min(approachConfig.wallTargetMaxRadius,Vector3.Distance(cell.min,cell.max)*.5));
   }
 
   get isAlive(){

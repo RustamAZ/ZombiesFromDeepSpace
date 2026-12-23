@@ -1,3 +1,5 @@
+import type { LevelResult, RefitPose } from '../../levels/LevelResult';
+import { simulationConfig } from './config';
 import { CampaignSession } from './CampaignSession';
 import { GalaxyMap } from '../../ui/navigation/GalaxyMap';
 import { PoseTuningController } from '../../ui/debug/PoseTuningController';
@@ -57,19 +59,19 @@ export class FirstPersonGame {
   private time = 0;
 
   static async create(canvas: HTMLCanvasElement, audio: GameAudio, level: LevelDefinition,
-    profile: PlayerProfile, onResult: (completed: boolean) => void, onMenu: () => void, saveProgress: () => void): Promise<FirstPersonGame> {
+    profile: PlayerProfile, onResult: LevelResult, onMenu: () => void, saveProgress: () => void): Promise<FirstPersonGame> {
     const physics = await HavokPhysics();
     const engine = new Engine(canvas, true, { stencil: true });
     engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, renderingConfig.maxDevicePixelRatio));
     const scene = new Scene(engine);
-    scene.clearColor = new Color4(0.28, 0.54, 0.55, 1);
-    scene.enablePhysics(new Vector3(0, -12, 0), new HavokPlugin(true, physics));
+    scene.clearColor = new Color4(...renderingConfig.clearColor);
+    scene.enablePhysics(new Vector3(0, -simulationConfig.physicsGravityMps2, 0), new HavokPlugin(true, physics));
     scene.collisionsEnabled = true;
-    const sky = new HemisphericLight('skylight', new Vector3(-0.1, 1, -0.2), scene);
-    sky.intensity = 0.95;
-    sky.groundColor = new Color3(0.36, 0.43, 0.45);
-    const sun = new DirectionalLight('workshop-light', new Vector3(0.52, -0.85, 0.48), scene);
-    sun.intensity = 0.65;
+    const sky = new HemisphericLight('skylight', new Vector3(...renderingConfig.sky.direction), scene);
+    sky.intensity = renderingConfig.sky.intensity;
+    sky.groundColor = new Color3(...renderingConfig.sky.groundColor);
+    const sun = new DirectionalLight('workshop-light', new Vector3(...renderingConfig.sun.direction), scene);
+    sun.intensity = renderingConfig.sun.intensity;
     sun.onDisposeObservable.addOnce(graphicsSettings.subscribe(simplified => sun.setEnabled(!simplified)));
     let game: FirstPersonGame | undefined;
     try {
@@ -93,8 +95,8 @@ export class FirstPersonGame {
   private readonly projectiles: ProjectileSystem;
   private readonly damage = new WorldDamageTargets();
   private readonly hud: RunHud;
-  private readonly equipmentHud: EquipmentHud;
-  private readonly turretStatusHud: TurretStatusHud;
+  private equipmentHud!: EquipmentHud;
+  private turretStatusHud!: TurretStatusHud;
   private readonly worldLabels: WorldLabelsOverlay;
   private readonly campaign?:CampaignSession;
   private readonly galaxyMap?:GalaxyMap;
@@ -113,7 +115,7 @@ export class FirstPersonGame {
 
   private constructor(private readonly canvas: HTMLCanvasElement, private readonly engine: Engine,
     private readonly scene: Scene, private readonly audio: GameAudio, readonly level: LevelDefinition,
-    private readonly profile: PlayerProfile, private readonly onResult: (completed: boolean) => void,
+    private readonly profile: PlayerProfile, private readonly onResult: LevelResult,
     private readonly onMenu: () => void, private readonly saveProgress: () => void,
     private readonly assets: WorkshopAssets, experimentEnabled: boolean) {
     this.environment = new SpaceEnvironment(scene);
@@ -151,8 +153,6 @@ export class FirstPersonGame {
         assets.vacuumHand.instantiate(), vacuumButtonHandConfig, () => vacuumView.buttonWorldPosition);
     this.vacuumHandView?.update(0);
     const vacuum = new Vacuum(vacuumView, this.workshop.collector);
-    const throwable=this.workshop.rooms.throwable;
-    const consumable=this.workshop.rooms.consumable;
     const slots = [
       new WeaponSlot('primary', 1, new CubeBlaster(
         new ProjectileSpawner(blasterView.muzzle, this.projectiles, this.player), blasterView,
@@ -162,16 +162,10 @@ export class FirstPersonGame {
           {...config,damage:this.workshop.buffs.heroDamage(config.damage)}, this.player.feet)
       })),
       new WeaponSlot('cleanup', 3, vacuum),
-      ...(throwable ? [new WeaponSlot('throwable',4,throwable)] : []),
-      ...(consumable ? [new WeaponSlot('consumable',5,consumable)] : [])
     ] as const;
     this.player.setEquipment(new PlayerEquipment(slots, 'primary'));
     this.workshop.registerVacuum(vacuum);
-    this.equipmentHud = new EquipmentHud(this.hud.root,this.player.equipment,id=>{
-      if(this.playing && !this.workshop.rooms.activeControl && this.canSelect(id))
-        this.player.selectEquipment(id,this.input.primaryAction);
-    });
-    this.turretStatusHud = new TurretStatusHud(this.hud.root,this.workshop.placedTurrets,this.workshop.layout);
+    this.refreshLoadout();
     this.settings = new SettingsScreen(this.hud.root,audio,this.input.sensitivity,exit=>this.openSettings(exit),()=>{
       audio.unlock();
       void this.play(this.pausedFromTouch).catch(()=>{
@@ -192,7 +186,11 @@ export class FirstPersonGame {
           this.touchPlaying=false;
           if(document.pointerLockElement===this.canvas)document.exitPointerLock();
           this.syncInput();
-        },resume,()=>this.onResult(true));
+        },resume,refit=>{
+          const {x,y,z}=this.player.feet,rotation=this.player.camera.rotation;
+          this.onResult(true,refit ? {feet:[x,y,z],yaw:rotation.y,pitch:rotation.x,
+            equipment:this.player.equipment.selectedId,touch:this.pausedFromTouch} : undefined);
+        },()=>this.refreshLoadout());
         window.addEventListener('pagehide',()=>this.campaign?.save(),{signal:this.events.signal});
       }
       this.galaxyMap=new GalaxyMap(this.workshop.navigation.travel,resume,this.campaign);
@@ -269,8 +267,28 @@ export class FirstPersonGame {
     this.engine.resize();
   }
 
+  private refreshLoadout(){
+    const {equipment}=this.player;
+    const {throwable,consumable}=this.workshop.rooms;
+    if(throwable && !equipment.slots.some(s=>s.id==='throwable'))equipment.add(new WeaponSlot('throwable',4,throwable));
+    if(consumable && !equipment.slots.some(s=>s.id==='consumable'))equipment.add(new WeaponSlot('consumable',5,consumable));
+    this.equipmentHud?.dispose();
+    this.turretStatusHud?.dispose();
+    this.equipmentHud = new EquipmentHud(this.hud.root,equipment,id=>{
+      if(this.playing && !this.workshop.rooms.activeControl && this.canSelect(id))
+        this.player.selectEquipment(id,this.input.primaryAction);
+    });
+    this.turretStatusHud = new TurretStatusHud(this.hud.root,this.workshop.placedTurrets,this.workshop.layout);
+  }
+
   private get playing(): boolean {
     return !this.defeat && !this.sandboxPanel?.isOpen && !(this.galaxyMap?.isOpen || this.campaign?.isOpen) && (this.touchPlaying || document.pointerLockElement === this.canvas);
+  }
+
+  resumeRefit(pose:RefitPose){
+    this.player.teleport(new Vector3(...pose.feet));
+    this.player.camera.rotation.set(pose.pitch,pose.yaw,0);
+    this.player.selectEquipment(pose.equipment,false);
   }
 
   async play(touch: boolean): Promise<void> {
@@ -289,6 +307,9 @@ export class FirstPersonGame {
   }
 
   private syncInput(): void {
+    this.audio.setMusicDucked(!this.playing || !!this.tuning?.isOpen);
+    this.audio.setFootsteps(false);
+    this.audio.setVacuumActive(false,true);
     this.player.cancelPrimaryAction();
     this.repairPending=false;
     this.input.reset();
@@ -316,7 +337,7 @@ export class FirstPersonGame {
       profiler?.beginFrame();
       const elapsedMs = this.engine.getDeltaTime();
       this.hud.showFps(this.engine.getFps(), elapsedMs);
-      const dt = Math.min(0.05, elapsedMs / 1000);
+      const dt = Math.min(simulationConfig.maxStepSeconds, elapsedMs / 1000);
       let started = profiler?.stamp() ?? 0;
       this.environment.update(dt);
       if (profiler) profiler.add('world', profiler.stamp() - started);
@@ -402,6 +423,7 @@ export class FirstPersonGame {
         const trackedBefore = profiler?.worldTrackedMs ?? 0;
         started = profiler?.stamp() ?? 0;
         this.workshop.update(dt, this.player, this.time, this.player.equipment.selectedSlot.item instanceof Hammer);
+        this.audio.setMusicMode(this.workshop.waves.inCombat && !this.defeat ? 'attack' : 'lobby');
         this.hud.showFrost(this.workshop.rooms.playerEffect?.frostOpacity ?? 0);
         if (profiler) profiler.add('world', profiler.stamp() - started - (profiler.worldTrackedMs - trackedBefore));
         started = profiler?.stamp() ?? 0;
@@ -423,10 +445,12 @@ export class FirstPersonGame {
         this.heldItemMotion.update(dt, 0);
         this.hud.showFrost(0);
       }
+      this.audio.setFootsteps(this.playing && this.player.movementSpeedRatio>0);
       started = profiler?.stamp() ?? 0;
       const selectedItem = this.player.equipment.selectedSlot.item;
-      this.vacuumHandView?.setHeld(this.playing && selectedItem instanceof Vacuum &&
-        selectedItem.view.isSuctionActive && !this.handView?.isShowing);
+      const suctionActive = this.playing && selectedItem instanceof Vacuum && selectedItem.view.isSuctionActive;
+      this.audio.setVacuumActive(suctionActive);
+      this.vacuumHandView?.setHeld(suctionActive && !this.handView?.isShowing);
       this.vacuumHandView?.update(dt);
       if (profiler) profiler.add('heldItem', profiler.stamp() - started);
       started = profiler?.stamp() ?? 0;
@@ -442,18 +466,24 @@ export class FirstPersonGame {
       }
       const effect=this.workshop.rooms.playerEffect;
       this.hud.showBuff(this.workshop.buffs,!mobile && this.workshop.canMaintain ?
-        this.workshop.rooms.repairPrice(this.getAimRay()) : undefined,(effect?.speedMultiplier ?? 1)<1,action.shopBlock);
+        this.workshop.rooms.repairPrice(this.getAimRay()) : undefined,(effect?.speedMultiplier ?? 1)<1,action.shopBlock,
+        mounted ? undefined : this.workshop.recovery?.hint() ?? this.workshop.rooms.assistantHint(this.player.feet)
+          ?? this.workshop.delivery?.hint(!!this.level.campaign?.active));
       this.worldLabels.update(this.player.feet,action,mobile,this.sandboxPanel?.editingRoom);
       this.turretVisibilityHud?.update();
       this.zombieExperimentHud?.update(dt);
       if (profiler) profiler.add('ui', profiler.stamp() - started);
       started = profiler?.stamp() ?? 0;
-      this.scene.render();
+      this.workshop.dockingShake.render(this.player.camera);
       if (profiler) { profiler.add('render', profiler.stamp() - started); profiler.endFrame(); }
     });
   }
 
   dispose(): void {
+    this.audio.setMusicMode('lobby');
+    this.audio.setMusicDucked(true);
+    this.audio.setFootsteps(false);
+    this.audio.setVacuumActive(false,true);
     this.sandboxPanel?.dispose();
     this.campaign?.dispose();
     this.events.abort();
@@ -482,6 +512,7 @@ export class FirstPersonGame {
     this.settings.close();
     this.tuning?.hide();
     if(!this.workshop.tutorial)this.level.campaign?.end();
+    this.audio.setMusicMode('lobby');
     this.audio.play('lose');
     const completed = this.workshop.scenario.defeatCompletesLevel;
     if (completed) {

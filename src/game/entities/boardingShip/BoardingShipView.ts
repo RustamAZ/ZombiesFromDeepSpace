@@ -6,14 +6,14 @@ export class BoardingShipView {
   private readonly carrier: TransformNode;
   private readonly pieces = new Map<string, AbstractMesh>();
   private leaves: AbstractMesh[] = [];
-  private readonly dock: number;
-  private readonly lane: number;
-  private readonly start: number;
-  private readonly straight: number;
-  private readonly brake: number;
-  private readonly initialLift: number;
+  private dock=0;
+  private lane=0;
+  private start=0;
+  private straight=0;
+  private brake=0;
+  private initialLift=0;
 
-  constructor(scene: Scene, asset: AssetContainer, private readonly port: BoardingPort, window: Vector3) {
+  constructor(scene: Scene, asset: AssetContainer, private port: BoardingPort, private readonly window: Vector3) {
     this.carrier = new TransformNode('boarding-ship-flight', scene);
     // Mirror the full assembly across its longitudinal axis. The bay, its
     // opening and both leaves now face the station with the bow still forward.
@@ -28,6 +28,12 @@ export class BoardingShipView {
       if (mesh.name.startsWith('Bow')) mesh.position.x = -config.jointOffset;
       if (mesh.name.startsWith('Drive')) mesh.position.x = config.jointOffset;
     }
+    this.relocate(port);
+  }
+
+  relocate(port:BoardingPort){
+    this.port=port;
+    const window=this.window;
     this.dock = port.length + config.boardingSideOffset;
     this.lane = port.lateral(window) - config.windowClearance;
     this.start = port.along(window) - config.runUp;

@@ -1,4 +1,6 @@
-import type { ShipState, Point3 } from '../../data/profile/RunCheckpoint';
+import { navigationConfig } from '../../systems/navigation/config';
+import { tutorialRules } from '../../levels/tutorial/rules';
+import type { ShipState } from '../../data/profile/RunCheckpoint';
 import { restoreDebris } from './RestoreDebris';
 import { WaveCleanup } from '../../systems/cleanup/WaveCleanup';
 import { TutorialScenario } from '../../levels/tutorial/TutorialScenario';
@@ -6,6 +8,10 @@ import { NavigationComputer } from '../../entities/navigationComputer/Navigation
 import { NavigationComputerVisual } from '../../entities/navigationComputer/NavigationComputerVisual';
 import { navigationComputerConfig } from '../../entities/navigationComputer/config';
 import { registerMapSolid } from './map/registerMapSolid';
+import { InfoTerminals } from '../../entities/infoTerminal/InfoTerminals';
+import { shipModules } from '../../levels/campaign/config';
+import type { RecoveryState } from '../../systems/moduleRecovery/ModuleRecovery';
+import { RecoveryWorld } from './RecoveryWorld';
 import type { ZombieActor } from '../../entities/enemies/ZombieActor';
 import { SceneStatistics } from '../../systems/diagnostics/SceneStatistics';
 import { type AbstractMesh, MeshBuilder, Ray, Scene, type TransformNode, Vector3 } from '@babylonjs/core';
@@ -31,6 +37,7 @@ import { SlidingDoor } from '../../entities/doors/SlidingDoor';
 import { RunProfile } from '../../data/profile/RunProfile';
 import { CleanupButton } from '../../entities/cleanup/CleanupButton';
 import type { GameSound } from '../../systems/audio/config';
+import { DeliveryWorld } from '../../systems/quests/DeliveryWorld';
 import { CarrySlot } from '../../entities/carry/CarrySlot';
 import { PlacementGrid } from '../../systems/building/PlacementGrid';
 import { Vacuum } from '../../entities/weapons/variants/vacuum/Vacuum';
@@ -38,7 +45,8 @@ import type { HandItem } from '../../entities/weapons/HandItem';
 import { WorkshopGeometry } from './map/WorkshopGeometry';
 import { WorkshopDoors } from './map/WorkshopDoors';
 import { RoomLayout } from '../../levels/layout/RoomLayout';
-import { reactorBaseWidth } from '../../entities/core/config';
+import { coinConfig } from '../../entities/coins/config';
+import { reactorBaseWidth, coreTargetConfig } from '../../entities/core/config';
 import { WorldDamageTargets } from '../../systems/destruction/WorldDamageTargets';
 import { WorldInteractions } from './interactions/WorldInteractions';
 import type { InteractionActions } from '../../systems/interaction/InteractionActions';
@@ -51,6 +59,8 @@ import type { FrameMetrics } from '../../systems/diagnostics/FrameMetrics';
 import { ConstructionShop } from '../../systems/building/ConstructionShop';
 import { AmmoSupply } from '../../entities/ammo/services/AmmoSupply';
 import { CoinPickups } from '../../entities/coins/services/CoinPickups';
+import { CoinDrops } from '../../systems/economy/CoinDrops';
+import { economyConfig } from '../../systems/economy/config';
 import { SceneGlow } from '../../shared/rendering/SceneGlow';
 import { BoardingCycle } from '../../systems/waves/BoardingCycle';
 import { BoardingShipView } from '../../entities/boardingShip/BoardingShipView';
@@ -62,12 +72,18 @@ import { findRecoveryPoint } from '../../systems/rooms/findRecoveryPoint';
 import { RoomVisibility } from '../../systems/rooms/RoomVisibility';
 import { BuffSystem } from '../../systems/buffs/BuffSystem';
 
+import { DockingShake } from './DockingShake';
+
 export class Workshop {
+  readonly dockingShake = new DockingShake();
   readonly rooms:RoomManager;
   private readonly visibility?:RoomVisibility;
   private readonly throws:ThrowSystem;
   readonly buffs=new BuffSystem();
   readonly carry: CarrySlot;
+  readonly delivery?:DeliveryWorld;
+  readonly info?:InfoTerminals;
+  recovery?:RecoveryWorld;
   readonly runProfile = new RunProfile();
   readonly core: Core;
   readonly waves: EnemyWaveController;
@@ -92,23 +108,24 @@ export class Workshop {
   private readonly shop: ConstructionShop;
   private readonly ammo: AmmoSupply;
   private readonly coins: CoinPickups;
+  readonly drops=new CoinDrops();
   private vacuum?: Vacuum;
   readonly cleanup = new WaveCleanup(()=>this.debris.cleanupCount);
   private readonly manualStart:boolean;
   private readonly boarding?: BoardingCycle;
   private readonly boardingShip?: BoardingShipView;
-  private readonly boardingLock?: BoardingLockView;
+  private boardingLock?: BoardingLockView;
 
   constructor(private readonly scene: Scene, projectiles: ProjectileSystem, damage: WorldDamageTargets,
     profile: PlayerProfile, level: LevelDefinition, onCoreDestroyed: () => void,
-    onSound: (sound: GameSound) => void, appearance: ZombieAppearance, assets: WorkshopAssets,
+    private readonly onSound: (sound: GameSound) => void, appearance: ZombieAppearance, private readonly assets: WorkshopAssets,
     heldItemAnchor: TransformNode, private readonly player:Pick<PlayerCharacter,'heal'|'healPoints'|'equipment'>,
     controls:Pick<RoomContext,'camera'|'health'|'saveProgress'>,
     private readonly profiler?: FrameMetrics) {
     this.manualStart=!!level.campaign || level.id==='tutorial';
     this.carry = new CarrySlot(heldItemAnchor);
     this.layout = new RoomLayout(level);
-    const grid = new NavigationGrid(Math.hypot(zombieConfig.width, zombieConfig.depth) * zombieConfig.cell / 2 + 0.03,
+    const grid = new NavigationGrid(Math.hypot(zombieConfig.width, zombieConfig.depth) * zombieConfig.cell / 2 + navigationConfig.gridMarginMeters,
       zombieConfig.height * zombieConfig.cell);
     this.grid=grid;
     this.doors = new WorkshopDoors(scene, this.debris, grid, damage);
@@ -126,7 +143,7 @@ export class Workshop {
         registerMapSolid(grid,body,width,height,depth);
       }
     }
-    if (this.layout.entries.some(([,room])=>room.module)) {
+    if (level.campaign || this.layout.entries.some(([,room])=>room.module)) {
       this.visibility=new RoomVisibility(scene,this.doors.items);
       this.visibility.trackScenery(mapStart);
     }
@@ -137,13 +154,15 @@ export class Workshop {
         ?? this.layout.center('core').addInPlaceFromFloats(-this.layout.radius('core'), 0, 0);
       this.boardingShip = new BoardingShipView(scene, assets.boardingShip, port, window);
       this.boardingLock = new BoardingLockView(scene,port);
-      this.boarding = new BoardingCycle(this.boardingShip,this.boardingLock,() =>
-        this.debris.discardWhere(p => p.y < port.origin.y-1 || (port.along(p) >= port.length-.29 && !this.layout.containingRoom(p))));
+      this.boarding = new BoardingCycle(this.boardingShip,this.boardingLock,()=>this.clearBoardingDeck());
       const door = this.doors.items[this.map.boardingDoorIndex!];
       door.accessLocked = door.damageLocked = true;
     }
 
     const aiming = new Aiming(scene);
+    if(level.campaign && assets.delivery && this.layout.reactor)
+      this.delivery=new DeliveryWorld(scene,this.layout.reactor,assets.delivery,grid,this.carry,aiming,this.runProfile,
+        level.campaign.quests,this.visibility);
     const placement = new PlacementGrid(level.turretLimits);
     for(const [id,room] of this.layout.entries){
       if(room.turretPads)placement.setSlots(id,room.turretPads.positions.map(p=>new Vector3(...p)));
@@ -153,14 +172,14 @@ export class Workshop {
     const reactor = this.layout.reactor;
     this.ammo = new AmmoSupply(scene, reactor?.center ?? (level.ammoDepotPosition && new Vector3(...level.ammoDepotPosition)),
       this.carry, aiming, this.runProfile, assets.ammoCrate, assets.ammoShop);
-    const corePosition = reactor?.center ?? this.layout.center('core').addInPlace(new Vector3(0, 0, 2.5 - halfRoom));
+    const corePosition = reactor?.center ?? this.layout.center('core').addInPlace(new Vector3(0, 0, coreTargetConfig.legacyWallOffsetMeters - halfRoom));
     const coreView=new CoreVisual(scene, corePosition, assets.reactorCore);
     this.visibility?.track(coreView.root.getChildMeshes(),corePosition,reactorBaseWidth);
     this.core = new Core(coreView, undefined, onCoreDestroyed);
     const core = this.core;
     const halfBase = reactorBaseWidth / 2;
     if (reactor) grid.add({ min: corePosition.add(new Vector3(-halfBase,0,-halfBase)),
-      max: corePosition.add(new Vector3(halfBase,2.5,halfBase)) });
+      max: corePosition.add(new Vector3(halfBase,coreTargetConfig.blockerHeightMeters,halfBase)) });
     const activeEnemies: ZombieActor[] = [];
     this.throws=new ThrowSystem(scene,mesh=>damage.isEnemyHitMesh(mesh));
     this.rooms=new RoomManager(this.layout,assets.roomModels,placement,{
@@ -168,18 +187,20 @@ export class Workshop {
       ...controls,profile:level.campaign ?? profile,damage,debris:this.debris,sound:onSound,visibility:this.visibility,
       scene,grid,carry:this.carry,aiming,buffs:this.buffs,enemies:activeEnemies,
       blastDoors:(point,radius)=>this.doors.blast(point,radius),
-      spend:price=>this.optionalPurchaseCoins>=price && this.runProfile.spendCoins(price)
+      spend:price=>this.optionalPurchaseCoins>=price && this.runProfile.spendCoins(price),
+      credit:coins=>this.runProfile.addCoins(coins)
     });
-    if (this.layout.entries.some(([,room])=>room.module))
+    if (this.visibility)
       this.debris.groundHeight=(x,z)=>grid.groundHeight(x,z);
     this.doors.finishNavigation();
     const coreTarget: EnemyTarget = {
-      get feet() { return core.position; }, get eyes() { return core.position.add(new Vector3(0, 1, 0)); },
-      get isAlive() { return !core.isDestroyed; }, visibilityHeight: 1.5, visibilityRadius: 1.3,
+      get feet() { return core.position; }, get eyes() { return core.position.add(new Vector3(0, coreTargetConfig.aimHeightMeters, 0)); },
+      get isAlive() { return !core.isDestroyed; },
+      visibilityHeight: coreTargetConfig.visibilityHeightMeters, visibilityRadius: coreTargetConfig.visibilityRadiusMeters,
       approachPoint: reactor ? from => {
         const dx = from.x-corePosition.x, dz = from.z-corePosition.z;
         const distance = Math.max(Math.abs(dx), Math.abs(dz));
-        const standOff = halfBase + grid.radius + 0.05;
+        const standOff = halfBase + grid.radius + coreTargetConfig.approachGapMeters;
         return distance ? corePosition.add(new Vector3(dx * standOff / distance, 0, dz * standOff / distance))
           : corePosition.add(new Vector3(0,0,standOff));
       } : undefined,
@@ -198,10 +219,19 @@ export class Workshop {
     this.defenses = new TurretDeployment(scene, this.layout, projectiles, assets.turret,
       activeEnemies, () => onSound('turret'), placement, profiler,this.visibility);
     this.zombies = new ZombiePopulation(scene, this.layout, grid, this.debris, this.doors, damage,
-      coreTarget, activeEnemies, this.defenses, this.placedCleanupButtons, position => {
-        const inShip = port && port.contains(position, port.length-.32, port.length+port.cabinDepth);
-        this.coins.spawn(inShip ? port.point(port.lateral(position),port.length-.9) : position);
-      }, appearance, profiler,this.rooms.hasObjectives ? this.rooms.objectives : undefined,this.visibility);
+      coreTarget, activeEnemies, this.defenses, this.placedCleanupButtons, (position,elite) => {
+        if(!this.drops.defeat(elite))return;
+        const port=this.layout.boarding;
+        const inShip = port && port.contains(position, port.length-coinConfig.boardingThresholdMeters, port.length+port.cabinDepth);
+        this.coins.spawn(inShip ? port.point(port.lateral(position),port.length-coinConfig.boardingDropInsetMeters) : position);
+      }, appearance, profiler,level.campaign || this.rooms.hasObjectives ? this.rooms.objectives : undefined,this.visibility,this.delivery?.targets);
+    const pending=level.campaign?.recovery;
+    if(assets.infoTerminal){
+      const start=scene.meshes.length;
+      this.info=new InfoTerminals(scene,assets.infoTerminal,this.layout,aiming,pending?.kind);
+      this.visibility?.trackScenery(start);
+    }
+    if(pending)this.startRecovery(pending);
     this.statistics = new SceneStatistics(scene, this.zombies.enemies, this.debris);
     this.scenario = level.createScenario(this.scenarioContext(profile), level.finishAfterLastWave ? level.waves.length : undefined);
     this.shop = new ConstructionShop(scene, this.layout, placement, this.carry, aiming, this.zombies.enemies,
@@ -211,9 +241,8 @@ export class Workshop {
         if (shop) this.visibility.track(shop.meshes[0].getChildMeshes(),reactor.center,reactor.radius);
       }
     }
-    const boardingDoorIndex=this.map.boardingDoorIndex;
     this.waves = new EnemyWaveController(level.waves, (kind,elite,nextPack) => this.zombies.spawn(kind,elite,
-      boardingDoorIndex===undefined ? undefined : this.placedDoors[boardingDoorIndex],nextPack), {
+      this.map.boardingDoorIndex===undefined ? undefined : this.placedDoors[this.map.boardingDoorIndex],nextPack), {
       ready: () => this.scenario.requirements.complete && (!this.manualStart || this.cleanup.ready),
       completed: wave => {
         if(level.sandbox)return;
@@ -225,7 +254,8 @@ export class Workshop {
           const door=this.placedDoors[0];
           if(!door.isDamaged){
             door.damageLocked=false;
-            this.doors.blast(door.position.add(new Vector3(0,1.3,0)),.72);
+            const {heightMeters,radiusMeters}=tutorialRules.doorDamage;
+            this.doors.blast(door.position.add(new Vector3(0,heightMeters,0)),radiusMeters);
           }
           // A turret can kill every zombie beyond the still-locked door.
           const port=this.layout.boarding!;
@@ -238,13 +268,18 @@ export class Workshop {
         if (this.manualStart) this.cleanup.begin();
         this.scenario.onWaveCompleted(wave);
       },
-      started: wave => this.scenario.onWaveStarted(wave)
-    }, () => level.campaign ? level.campaign.defeatedEnemy() : profile.addExperience(2), level.finishAfterLastWave,this.boarding);
+      started: wave => {
+        // Legacy planets were priced with one coin per kill.
+        this.drops.begin(level.sandbox ? economyConfig.regularDropPercent : level.campaign?.travel.current.dropPercent ?? economyConfig.fallbackDropPercent);
+        this.scenario.onWaveStarted(wave);
+      }
+    }, () => level.campaign ? level.campaign.defeatedEnemy() : profile.addExperience(economyConfig.experiencePerEnemy), level.finishAfterLastWave,this.boarding);
     this.interactions = new WorldInteractions(scene, aiming, this.carry, this.runProfile, this.shop, this.ammo,
       this.placedTurrets, this.placedDoors, this.placedCleanupButtons, this.trashAirlock, this.debris, {
       filter:level.id==='tutorial' ? action=>this.tutorial?.filter(action) ?? action : undefined,
       canPurchase: () => this.waves.canPurchase, availableCoins: () => this.optionalPurchaseCoins,
       launched: () => {
+        if(this.vacuum?.isEmpty)this.recovery?.ejected();
         if(this.tutorial?.step==='eject'){
           this.debris.clear();
           this.tutorial.ejected();
@@ -253,19 +288,71 @@ export class Workshop {
           this.cleanup.confirm();
       },
       needsCleaning: id => this.needsCleaning(id)
-    }, onSound,this.rooms,this.navigation);
+    }, onSound,this.rooms,this.navigation,this.delivery,this.info);
     this.hammer = new HammerStrike(scene, aiming, this.zombies.enemies, this.zombies.mannequins,
       this.placedTurrets, this.placedDoors, door => this.doors.repair(door), damage, () => this.canMaintain,
       (ray,reach)=>this.rooms.repair(ray,reach));
     this.collector = new DebrisCollector(scene, this.debris, () => this.canMaintain, () => onSound('vacuum'), profiler);
   }
 
+  private clearBoardingDeck(){
+    const port=this.layout.boarding!;
+    this.debris.discardWhere(p=>p.y<port.origin.y-1 || (port.along(p)>=port.length-.29 && !this.layout.containingRoom(p)));
+  }
+
+  async dockModule(pending:RecoveryState){
+    const {kind}=pending;
+    const module=shipModules[kind];
+    await this.assets.prepareRoom(this.scene,module.model);
+    if(this.scene.isDisposed)return;
+    if(this.recovery?.state===pending)return this.scene.whenReadyAsync();
+    if(!this.boarding || !this.boardingShip || !this.assets.roomModels.has(module.model) ||
+      this.rooms.get(kind) || this.layout.level.campaign?.recovery!==pending)throw new Error('Invalid docking '+kind);
+
+    // Victory can pause the transport mid-departure. Retire only its temporary deck and barrier.
+    this.clearBoardingDeck();
+    this.boardingLock?.dispose();
+    this.layout.append(module);
+    const first=this.map.extendBoarding(kind);
+    this.info?.attach(kind);
+    this.visibility?.trackScenery(first);
+    this.rooms.attach(kind);
+    this.defenses.attach(kind);
+    this.doors.finishNavigation();
+    this.zombies.refreshPassages();
+    const port=this.layout.boarding!;
+    this.boardingShip.relocate(port);
+    this.boardingLock=new BoardingLockView(this.scene,port);
+    this.boarding.relocate(this.boardingLock);
+    const outer=this.placedDoors[this.map.boardingDoorIndex!];
+    outer.damageLocked=outer.accessLocked=true;
+    this.startRecovery(pending);
+    this.visibility?.update();
+    await this.scene.whenReadyAsync();
+  }
+
+  private startRecovery(pending:RecoveryState){
+    this.rooms.lock(pending.kind);
+    this.drops.begin(economyConfig.regularDropPercent);
+    this.recovery=new RecoveryWorld(pending,this.scene,this.layout,this.placedDoors,this.grid,this.zombies,this.debris);
+  }
+
+  finishRecovery(){
+    this.recovery?.clear();
+    this.recovery=undefined;
+    this.rooms.lock();
+    this.info?.unlock();
+    this.delivery?.sync();
+  }
+
   snapshot(hp:number):ShipState {
+    this.recovery?.snapshot();
+    const rooms=this.rooms.snapshot();
     return {
       hp,core:this.core.health,wallet:this.runProfile.serialize(),buffs:this.buffs.snapshot(),
-      turrets:this.placedTurrets.map(t=>({hp:t.health,ammo:t.ammo,level:t.level,position:t.position.asArray() as Point3})),
-      doors:this.doors.snapshot(),rooms:this.rooms.snapshot(),coins:this.coins.snapshot(),
-      kit:this.shop.snapshot(),crates:this.ammo.snapshot(),debris:this.debris.snapshot(),
+      turrets:this.defenses.snapshot(rooms),
+      doors:this.doors.snapshot(),rooms,coins:this.coins.snapshot(),
+      kit:this.shop.snapshot(),crates:this.ammo.snapshot(),debris:this.debris.snapshot(this.recovery?.state),
       vacuum:this.vacuum?.fill ?? 0,cargo:this.trashAirlock?.storedCargo ?? 0
     };
   }
@@ -274,13 +361,7 @@ export class Workshop {
     this.buffs.restoreState(s.buffs);
     this.rooms.restoreState(s.rooms);
     this.doors.restoreState(s.doors);
-    s.turrets.forEach(({ammo,hp},i)=>{
-      const turret=this.defenses.turrets[i];
-      turret.setSupply(this.buffs.ammoMultiplier,this.rooms.supplies(turret.position));
-      turret.emptyAmmo();
-      turret.reload(ammo);
-      turret.takeDamage(turret.maxHealth-hp);
-    });
+    this.defenses.restoreState(s,this.buffs.ammoMultiplier,p=>this.rooms.supplies(p));
     this.coins.restoreState(s.coins);
     this.shop.restoreState(s.kit);
     this.ammo.restoreState(s.crates);
@@ -340,13 +421,17 @@ export class Workshop {
     this.throws.update(dt);
     this.visibility?.update();
     this.core.visual.update(timeSeconds,this.visibility);
+    this.recovery?.update(dt,player.feet);
+    this.info?.update(timeSeconds);
     this.zombies.update(dt, player, timeSeconds);
+    this.delivery?.update(dt,player.feet);
     this.zombies.prepareSpawnModels(this.waves.modelsToPrepare, this.waves.enemyKindAt, this.waves.eliteAt);
     this.boarding?.update(dt);
+    this.dockingShake.update(timeSeconds, this.boarding?.dockingProgress ?? 0, this.delivery?.dock.dockingProgress ?? 0);
     this.waves.update(dt);
     if (this.boarding) {
       const door = this.placedDoors[this.map.boardingDoorIndex!], phase = this.waves.status.phase;
-      const combat = phase==='spawning' || phase==='clearing';
+      const combat = this.waves.inCombat;
       door.damageLocked = !combat;
       // Permit collection/repair between waves and return from inside the collar.
       const port = this.layout.boarding!;
@@ -356,23 +441,29 @@ export class Workshop {
     this.zombies.removeFinished();
     for (const button of this.placedCleanupButtons) button.setActive(this.needsCleaning(button.roomId));
     const phase=this.waves.status.phase;
-    this.rooms.update(dt,phase==='spawning' || phase==='clearing',player);
+    this.rooms.update(dt,this.waves.inCombat,player);
     const multiplier=this.buffs.ammoMultiplier;
     for (const turret of this.defenses.turrets)
       turret.setSupply(multiplier,!!this.layout.level.sandbox?.flags.ammo || this.rooms.supplies(turret.position));
     this.defenses.update(dt, timeSeconds);
     if(!this.tutorial || this.tutorial.step==='deliver')this.ammo.feedEmptyTurrets(this.placedTurrets,multiplier);
     const nearPlayer = (point: Vector3) => Vector3.DistanceSquared(point, player.feet) < 1.4;
-    for (const door of this.placedDoors) door.update(dt, nearPlayer);
-    this.doors.showRepairPreviews(player.feet,
-      hammerSelected && this.canMaintain && !this.carry.item && !this.rooms.activeControl);
+    for (const door of this.placedDoors) {
+      const previous = door.state;
+      door.update(dt, nearPlayer);
+      if (previous === 'open' && door.state === 'closing') this.onSound('doorClose');
+    }
+    const showRepairs=hammerSelected && this.canMaintain && !this.carry.item && !this.rooms.activeControl;
+    this.doors.showRepairPreviews(player.feet,showRepairs);
+    this.defenses.showRepairPreviews(player.eyes,showRepairs);
     if(this.trashAirlock && this.manualStart)
       this.trashAirlock.allowEmptyLaunch=phase==='objectives' && this.cleanup.canConfirm && this.scenario.canConfirmLaunch;
     this.trashAirlock?.update(dt, nearPlayer);
     if(this.tutorial){
       if(this.tutorial.step==='collect' && !this.debris.cleanupCount && this.vacuum!.isEmpty){
         const {x,z}=this.placedDoors[0].position;
-        restoreDebris(this.scene,this.debris,[-.6,0,.6].map(dx=>[x+dx,0,z-2]));
+        const {offsetXMeters,offsetZMeters}=tutorialRules.fallbackDebris;
+        restoreDebris(this.scene,this.debris,offsetXMeters.map(dx=>[x+dx,0,z+offsetZMeters]));
       }
       this.tutorial.advance(dt,{
         feet:player.feet,slot:this.player.equipment.selectedId,carrying:!!this.carry.item,
@@ -409,6 +500,8 @@ export class Workshop {
   dispose(): void {
     this.visibility?.dispose();
     this.navigationVisual?.dispose();
+    this.info?.dispose();
+    this.delivery?.dispose();
     this.boardingLock?.dispose();
     this.boardingShip?.dispose();
     this.zombies.dispose();

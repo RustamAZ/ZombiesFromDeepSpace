@@ -7,7 +7,7 @@ export class NavigationComputer {
   readonly target:Vector3;
 
   constructor(readonly origin:Vector3,readonly travel=new GalaxyTravel()) {
-    this.target=origin.add(new Vector3(0,1.8,1.06));
+    this.target=origin.add(new Vector3(0,config.targetHeightMeters,config.targetDepthMeters));
   }
 
   inRange(ray:Ray, aiming:Aiming):boolean {

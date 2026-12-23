@@ -1,4 +1,5 @@
 import { icon } from './gameIcons';
+import { cryoConfig } from '../../rooms/variants/cryoStorage/config';
 import type { HudText } from '../../data/localization/hudTexts';
 import './playerNotices.css';
 
@@ -75,7 +76,11 @@ export function effectBar(effects:readonly Effect[],signal:AbortSignal){
   };
   return {element:bar,translate(t:HudText){
     effects.forEach(({id,waves,bonus,mild},i)=>{
-      const description=mild?t.cold:bonus===undefined?t[id]:t[id].replace(/\+\d+%/,'+'+bonus+'%');
+      const {active,damage,intervalSeconds}=cryoConfig.player;
+      const description=id==='frost'
+        ? mild?t.cold:t.frost.replace('{slow}',String(Math.round(100*(1-active.speedMultiplier))))
+          .replace('{damage}',String(Math.round(100*damage/intervalSeconds)/100))
+        : t[id]+(bonus===undefined?'':` +${bonus}%`);
       const label=waves===undefined?description:description+' · '+t.duration(waves);
       buttons[i].setAttribute('aria-label',label);
       if(buttons[i].getAttribute('aria-expanded')==='true')hint.textContent=label;

@@ -4,6 +4,7 @@ import { seatPanelButton } from '../../../shared/models/seatPanelButton';
 
 type Track={node:TransformNode;motion:Motion};
 type Puff={node:AbstractMesh;motion:Motion & {opacity:number[]}};
+const faultRed=Color3.FromHexString('#ff3528').toLinearSpace();
 
 export class CryoVisual {
   private readonly instance;
@@ -12,9 +13,8 @@ export class CryoVisual {
   private readonly locks:Track[]=[];
   private readonly steam:Puff[]=[];
   private readonly dispenser:Track[]=[];
-  private readonly diagnostics:TransformNode;
   private readonly spill:TransformNode;
-  private readonly lights=new Map<PBRMaterial,Color3>();
+  private readonly lights=new Map<PBRMaterial,{color:Color3;indicator:boolean}>();
   private mode?:'active'|'idle'|'broken';
   private frame=0;
   private clock=0;
@@ -29,10 +29,9 @@ export class CryoVisual {
     const sources=[...asset.meshes,...asset.transformNodes];
     this.anchors=sources.find(n=>n.name==='Hull')!.metadata.gltf.extras;
     const nodes=new Map(root.getChildren().map(n=>[n.name,n as TransformNode]));
-    this.diagnostics=nodes.get('Diagnostics')!;
     this.spill=nodes.get('Spill')!;
     this.pump={node:nodes.get('Pump')!,motion:sources.find(n=>n.name==='Pump')!.metadata.gltf.extras};
-    this.diagnostics.parent=this.pump.node;
+    nodes.get('Diagnostics')!.parent=this.pump.node;
     for (const source of sources) {
       const motion=source.metadata?.gltf?.extras;
       if (!motion?.poses) continue;
@@ -54,7 +53,7 @@ export class CryoVisual {
         if (!local.has(mat)) {
           const clone=mat.clone(mat.name+' local',false);
           local.set(mat,clone);
-          this.lights.set(clone,mat.albedoColor.clone());
+          this.lights.set(clone,{color:mat.albedoColor.clone(),indicator:mat.name==='Cryo • active plasma'});
         }
         mesh.material=local.get(mat)!;
       }
@@ -76,9 +75,10 @@ export class CryoVisual {
       this.frame=broken ? 143 : this.mode==='broken' ? 179 : 192;
       this.mode=mode;
       this.spill.setEnabled(active);
-      this.diagnostics.setEnabled(!broken);
-      for (const [material,color] of this.lights)
-        color.scaleToRef(active ? 1 : broken ? .075 : .46,material.albedoColor);
+      for (const [material,{color,indicator}] of this.lights) {
+        if(broken && indicator)material.albedoColor.copyFrom(faultRed);
+        else color.scaleToRef(active ? 1 : broken ? .075 : .46,material.albedoColor);
+      }
       if (!active) {
         pose(this.pump.node,this.pump.motion,143);
         for (const puff of this.steam) puff.node.setEnabled(false);

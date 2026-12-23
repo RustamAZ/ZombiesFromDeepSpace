@@ -4,13 +4,16 @@ import type { WaveBuff } from '../../systems/buffs/BuffSystem';
 import { RunProfile, type RunProfileData } from './RunProfile';
 
 export type Point3 = [number,number,number];
+export type TurretState = { hp:number; level:number; ammo:number };
 export type RoomState = {
+  turrets?:(TurretState & {slot:number})[];
   health?:number;
   walls?:{slot:number;hp:number}[];
   wallKits?:(Point3|null)[];
   beds?:{age:number;hp:number}[];
   pumpkins?:number;
   burger?:{layers:string[];made:boolean};
+  burgerOrder?:string[];
   played?:boolean;
   toys?:{kind:string;position:Point3}[];
 };
@@ -20,7 +23,8 @@ export interface ShipState {
   hp:number;
   core:number;
   buffs:WaveBuff[];
-  turrets:{position:Point3;hp:number;level:number;ammo:number}[];
+  // Fixed reactor, legacy world saves and sandbox replay. Attached modules own their sockets.
+  turrets:(TurretState & {position:Point3})[];
   doors:number[][][];
   rooms:Record<string,RoomState>;
   debris:Point3[];
@@ -33,6 +37,8 @@ export interface ShipState {
 
 export interface RunCheckpoint {
   version:1;
+  recovery?:import('../../systems/moduleRecovery/ModuleRecovery').RecoveryState;
+  quests?:import('../../systems/quests/QuestSystem').QuestState;
   galaxy:GalaxyState;
   cleared:string[];
   modules:RoomKind[];

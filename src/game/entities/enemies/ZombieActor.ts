@@ -27,6 +27,7 @@ export interface ZombieWorld {
   core: EnemyTarget;
   passages: RoomPassages;
   mechanisms?: MechanismsIn;
+  delivery?: readonly EnemyTarget[];
   turretsIn(room: string): ReadonlySet<EnemyTarget>;
   pathBuilds?: PathBuildQueue;
   profiler?: FrameMetrics;
@@ -54,13 +55,16 @@ export abstract class ZombieActor extends Enemy {
   protected constructor(spawn: Vector3, protected readonly world: ZombieWorld, config: EnemyConfig) {
     super();
     this.health=config.maxHealth;
-    this.priority=new ZombieTargetPriority(world.passages,world.turretsIn,world.core,undefined,world.mechanisms);
+    this.priority=new ZombieTargetPriority(world.passages,world.turretsIn,world.core,undefined,world.mechanisms,world.delivery);
     this.ai=new EnemyController(spawn,world.grid,config,world.crowd,world.pathBuilds,
       world.profiler ? elapsed=>world.profiler!.addZombie('pathBuild',elapsed) : undefined);
   }
 
   get state() { return this.ai.state; }
   get position() { return this.ai.position; }
+  get assignedRole(){return this.priority.role;}
+  get remainingHp(){return this.health;}
+  restoreHp(hp:number){this.health=Math.min(this.config.maxHealth,Math.max(1,hp));}
   get deathComplete() { return this.deathCollapsed; }
   get aimPoint() { return this.aimPointToRef(Vector3.Zero()); }
   abstract aimPointToRef(out: Vector3): Vector3;
@@ -89,7 +93,7 @@ export abstract class ZombieActor extends Enemy {
   protected applyDamage(amount:number,source?:EnemyTarget,area=false):void {
     if(this.state==='dead')return;
     const before=this.health;
-    this.health=this.chill===3 && amount>0 ? 0 : Math.max(0,this.health-amount);
+    this.health=this.chill===3 && this.config.shatterWhenFrozen && amount>0 ? 0 : Math.max(0,this.health-amount);
     this.world.onDamage?.(before-this.health,source,area);
     if(this.health>0)return;
     this.ai.state='dead';

@@ -144,7 +144,7 @@ export class FlyZombie extends ZombieActor {
     }
     this.body.setPose(this.base,yaw,0);
     this.center.copyFrom(this.body.mesh.position);
-    this.attack.origin.set(this.base.x,this.base.y+7*cfg.cell,this.base.z);
+    this.attack.origin.set(this.base.x,this.base.y+cfg.shotOriginHeightCells*cfg.cell,this.base.z);
     this.target.model.setPose(this.base,yaw+Math.PI);
   }
 

@@ -34,7 +34,7 @@ export class Trophies {
     });
     this.pending=plush(saved.pending);
     if(this.pending){
-      this.tray=view.toy(this.pending,view.node('Star_Catcher'),.842);
+      this.tray=view.toy(this.pending,view.node('Star_Catcher'),arcadeConfig.claw.scale);
       this.tray.position.set(0,.456,1.29);
     }
   }
@@ -82,7 +82,7 @@ export class Trophies {
   target(ray:Ray){
     if(!this.held)return;
     return this.slots.find(s=>Vector3.DistanceSquared(ray.origin,s.point)<arcadeConfig.reachMeters**2 &&
-      this.ctx.aiming.at(ray,s.point,.386));
+      this.ctx.aiming.at(ray,s.point,arcadeConfig.claw.trophyAimRadiusMeters));
   }
   install(point:Vector3){
     const slot=this.slots.find(s=>s.point===point);

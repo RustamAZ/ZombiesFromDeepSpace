@@ -5,6 +5,7 @@ export type EnemyKind = 'Zombie' | 'FlyZombie' | 'ChefZombie' | 'TankZombie';
 export type EnemyState = 'idle'|'chase'|'investigate'|'windup'|'recovery'|'dead';
 export interface EnemyConfig {
   readonly elite?: boolean;
+  readonly shatterWhenFrozen: boolean;
   material: VoxelMaterialType; maxHealth: number; damage: number;
   chaseSpeed: number;
   personalSpaceRadius: number; wallBreakReach:number;

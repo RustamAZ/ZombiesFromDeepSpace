@@ -13,7 +13,7 @@ export class DebrisCollector implements VacuumCollector {
   collectMany(context: HandItemActionContext, destination: Readonly<Vector3>, config: VacuumConfig, collector: object,
     limit: number, collected: () => void, cancelled: () => void): number {
     if (!this.canCollect()) return 0;
-    const origin = context.aimRay.origin.add(context.aimRay.direction.scale(0.55));
+    const origin = context.aimRay.origin.add(context.aimRay.direction.scale(config.suctionOriginMeters));
     const profiler = this.profiler;
     const started = profiler?.stamp() ?? 0;
     const rayBefore = profiler?.vacuumValue('raycast') ?? 0;

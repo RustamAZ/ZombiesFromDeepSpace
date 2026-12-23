@@ -1,18 +1,24 @@
-import type { Campaign } from '../../systems/run/Campaign';
-import { contractConfig } from '../../systems/contracts/config';
-import { roomNames } from './CampaignDialogs';
+import type { CampaignActions } from './CampaignActions';
+import { scenarios, type Attack } from '../../systems/contracts/config';
+import { moduleGuide } from './moduleGuide';
+import { CampaignDialogs, roomNames } from './CampaignDialogs';
 import { languageSettings } from '../../data/settings/LanguageSettings';
 import { galaxyConfig, type PlanetType } from '../../systems/galaxy/config';
 import { planetArt } from '../../shared/rendering/planetArt';
-import type { Destination, GalaxyTravel, Planet } from '../../systems/galaxy/GalaxyTravel';
+import { economyRole, type Destination, type GalaxyTravel, type Planet } from '../../systems/galaxy/GalaxyTravel';
 import { icon } from '../components/gameIcons';
 import { labels } from './labels';
-import { leagueLabel } from './leagueLabels';
+import { economyLabel } from './attackLabels';
+import { armyBriefing } from './armyLabels';
+import { mapObjective } from './mapObjective';
+import { signalStory } from './signalStories';
+import { ShipPanel } from './ShipPanel';
 import './galaxy.css';
+import './ship.css';
 
-function skulls(danger:number){
-  const {league,skulls}=contractConfig.ranks[danger-1];
-  return `<i class="nav-rank ${league}">${icon('skull').repeat(skulls)}</i>`;
+function skulls({danger}:Attack){
+  const special=danger==='diamond';
+  return `<i class="nav-threat${special?' diamond':''}">${icon('skull').repeat(special?1:danger)}</i>`;
 }
 
 function recovery(bonus:'player'|'core',ru:boolean){
@@ -29,13 +35,6 @@ const chest=`<svg viewBox="0 0 32 32" aria-hidden="true">
   <path d="M3 16H29" stroke="#703835" stroke-width="4"/><path d="M12 12H20V21H12Z" fill="#fff4af"/>
 </svg>`;
 const signal='<b class="nav-signal">?</b>';
-export interface CampaignActions {
-  readonly tutorialDestination?:Destination;
-  campaign:Campaign;
-  fly(to:Destination):void;
-  evacuate():void;
-  restart():void;
-}
 
 export class GalaxyMap {
   private readonly dialog=document.createElement('dialog');
@@ -48,6 +47,7 @@ export class GalaxyMap {
   private readonly entries=new Map<Destination,{button:HTMLButtonElement;card:HTMLElement}>();
   private idle?:number;
   private confirming=false;
+  private readonly confirmation=new CampaignDialogs();
 
   constructor(private readonly travel:GalaxyTravel,private readonly resume:()=>void,private readonly actions?:CampaignActions) {
     this.selected=travel.current;
@@ -104,6 +104,7 @@ export class GalaxyMap {
 
   dispose() {
     this.flight?.cancel();
+    this.confirmation.dispose();
     this.iris?.remove();
     if(this.idle!==undefined)window.cancelIdleCallback(this.idle);
     this.entries.clear();
@@ -122,8 +123,10 @@ export class GalaxyMap {
     this.dialog.innerHTML=`<div class="nav-frame">
       <header>
         <span class="nav-compass">✦</span>
-        <h2 id="nav-title">${t.system} <strong>${system.name}</strong></h2>
-        <span class="nav-location">${t.orbit} <b>${current.name}</b></span>
+        <div class="nav-heading">
+          <h2 id="nav-title">${t.system} <strong>${system.name}</strong></h2>
+          <span class="nav-location">${t.orbit} <b>${current.name}</b></span>
+        </div>
         <button class="nav-close" aria-label="${t.close}">${icon('close')}</button>
       </header>
       <section class="nav-chart">
@@ -180,11 +183,18 @@ export class GalaxyMap {
         btn.prepend(thumbnail);
         const run=this.actions?.campaign;
         const reward=run ? run.reward(node.name) : node.module;
-        btn.insertAdjacentHTML('beforeend',run?.cleared.has(node.name) ? '<small class="nav-done">✓</small>' :
-          `<small>${skulls(node.danger)}${chest}${reward?icon('core'):''}</small>`);
+        btn.insertAdjacentHTML('beforeend',run?.cleared.has(node.name) || !node.attack ? '<small class="nav-done">✓</small>' :
+          `<small>${skulls(node.attack)}${chest}${reward?icon('core'):''}</small>`);
       }else{
         btn.insertAdjacentHTML('afterbegin',gate);
         if(node.bonus)btn.insertAdjacentHTML('beforeend',`<small>${recovery(node.bonus,t===labels.ru)}</small>`);
+      }
+      const quests=this.actions?.campaign.quests;
+      if(!guided && (quests?.state.signal===node.name || (!quests && node.kind==='planet' && node.signal))){
+        btn.querySelector('small')?.remove();
+        btn.insertAdjacentHTML('beforeend',signal);
+      }else if(!guided && quests?.current?.phase!=='offer' && quests?.current?.target===node.name){
+        btn.insertAdjacentHTML('beforeend','<b class="nav-signal delivery-marker">◆</b>');
       }
       btn.onclick=()=>{
         if(!this.flight && node!==this.selected)this.select(node);
@@ -193,6 +203,36 @@ export class GalaxyMap {
       chart.append(btn);
     }
     this.updateOrbit();
+    if(this.actions)this.addNavigation(this.actions);
+  }
+
+  private addNavigation(actions:CampaignActions){
+    const ru=this.t===labels.ru;
+    const frame=this.dialog.querySelector<HTMLElement>('.nav-frame')!;
+    const tabs=document.createElement('div');
+    tabs.className='nav-tabs';
+    tabs.innerHTML=`<button class="nav-map-tab" aria-pressed="true">${ru?'Карта':'Map'}</button>
+      <button class="nav-ship-tab" aria-pressed="false">${ru?'Корабль':'Ship'}</button>`;
+    frame.querySelector('.nav-heading')!.after(tabs);
+    frame.classList.add('nav-computer');
+    const task=mapObjective(actions,ru,name=>{
+      const node=this.travel.system.nodes.find(n=>n.name===name);
+      if(!this.flight && node)this.select(node);
+    });
+    frame.querySelector('footer')!.before(task);
+    const ship=new ShipPanel(actions,ru);
+    frame.append(ship.element);
+    const [mapTab,shipTab]=tabs.querySelectorAll('button');
+    const switchTo=(showShip:boolean)=>{
+      if(this.flight)return;
+      frame.classList.toggle('show-ship',showShip);
+      ship.element.hidden=!showShip;
+      mapTab.setAttribute('aria-pressed',String(!showShip));
+      shipTab.setAttribute('aria-pressed',String(showShip));
+      this.select(this.selected);
+    };
+    shipTab.onclick=()=>switchTo(true);
+    mapTab.onclick=()=>switchTo(false);
   }
 
   private updateOrbit(){
@@ -230,6 +270,16 @@ export class GalaxyMap {
     if(panel!==card)panel.replaceWith(card);
     const jump=card.querySelector('button')!;
     const t=this.t;
+    if(this.actions?.campaign.recovery){
+      jump.disabled=true;
+      jump.textContent=t===labels.ru?'Сначала зачисти модуль':'Clear the module first';
+      return;
+    }
+    if(this.actions?.campaign.quests.busy){
+      jump.disabled=true;
+      jump.textContent=t===labels.ru?'К грузовому шлюзу':'Visit the cargo hatch';
+      return;
+    }
     if(this.actions?.campaign.active){
       jump.disabled=true;
       jump.textContent=t===labels.ru?'Идёт контракт':'Contract active';
@@ -245,23 +295,48 @@ export class GalaxyMap {
     const t=this.t, card=document.createElement('aside');
     const run=this.actions?.campaign;
     const module=run?.reward(p.name);
+    const hasModule=run ? !!module : p.kind==='planet' && p.module;
     const ru=t===labels.ru;
-    const body=p.kind==='planet' && run?.cleared.has(p.name)
+    const quest=run?.quests.current;
+    const destination=quest && quest.phase!=='offer' && quest.target===p.name;
+    const army=p.kind==='planet' && p.attack?armyBriefing(p.attack,ru):undefined;
+    const body=p.kind==='planet' && (run ? run.quests.state.signal===p.name : p.signal)
+      ? `<div class="nav-extra">${signal}${t.signal}</div>
+        <div class="nav-contract"><small>${ru?'Мирная орбита · грузовой челнок':'Peaceful orbit · courier shuttle'}</small>
+          <span class="nav-transmission">${signalStory(p.seed,languageSettings.language)}</span>
+        </div>`
+      : p.kind==='exit'
+      ? `<div class="nav-warning">${t.warning}</div>${p.bonus?`<div class="nav-contract">${recovery(p.bonus,ru)}</div>`:''}`
+      : run?.cleared.has(p.name) || !p.attack
       ? `<div class="nav-contract">✓ ${ru?'Безопасная орбита':'Safe orbit'}</div>`
-      : p.kind==='planet'?`
-      <div class="nav-row">${t.danger}<strong class="nav-league">${leagueLabel(contractConfig.ranks[p.danger-1].league,ru)} ${skulls(p.danger)}</strong></div>
-      <div class="nav-row">${t.reward}<strong>${icon('coin')} ${p.reward}</strong></div>
-      <div class="nav-contract"><small>${ru?'Волн':'Waves'} · ${contractConfig.ranks[p.danger-1].waves.length}</small>${t[p.contract]}</div>
-      ${p.signal?`<div class="nav-extra">${signal}${t.signal}</div>`:''}
-      ${module?`<div class="nav-extra">${icon('core')}${roomNames[languageSettings.language][module]}</div>`:''}`:
-      `<div class="nav-warning">${t.warning}</div>${p.bonus?`<div class="nav-contract">${recovery(p.bonus,ru)}</div>`:''}`;
+      : `
+      <div class="nav-row">${t.danger}<strong>${p.attack.danger==='diamond'?(ru?'Алмаз':'Diamond'):''} ${skulls(p.attack)}</strong></div>
+      <div class="nav-rewards">
+        <div class="nav-row">${hasModule?t.rewards:t.reward}<strong>${icon('coin')} ${p.reward}</strong></div>
+        ${hasModule?`<div class="nav-room-reward">${t.newRoom}<span class="nav-extra">${icon('core')}${module?roomNames[languageSettings.language][module]:''}</span></div>`:''}
+      </div>
+      <div class="nav-contract"><small>${ru?'Отбить волн':'Repel waves'} · ${scenarios[p.attack.scenario].waves.length}${hasModule || p.dropPercent===undefined?'':' · '+economyLabel(economyRole(p.attack,p.role,p.module),ru)}</small>${army!.title}
+        <span class="nav-forces">${army!.composition}</span><span class="nav-tactic">${army!.hint}</span></div>
+      ${p.attack.danger==='diamond'?`<div class="nav-contract nav-trial"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M5 2h14v2h4v4q0 6-7 6l-3 2v3h5v3H6v-3h5v-3l-3-2Q1 14 1 8V4h4zm0 4H3v2q0 3 3 4L5 9zm14 0v3l-1 3q3-1 3-4V6z"/></svg> ${ru?'Риск потери забега. Трофей пока недоступен.':'Defeat ends the run. Trophy not yet available.'}</div>`:''}
+      ${module?`<div class="nav-discovery">${moduleGuide[languageSettings.language][module].orbit}</div>`:''}`;
     card.innerHTML=`<div class="nav-profile">
       ${p.kind==='exit'?gate:''}<div><h3>${p.name}</h3>${p.kind==='planet'?t[p.type]:t.gateway}</div>
-      </div>${body}
+      </div>
+      ${destination && p.kind==='exit'?`<div class="nav-extra">◆ ${ru?'Доставка':'Delivery'} · +${quest.reward} ${icon('coin')}</div>`:''}
+      ${body}
+      ${destination && p.kind==='planet'?`
+        <div class="nav-contract nav-quest-reward">
+          <small>◆ ${ru?'Квестовая планета':'Quest planet'}</small>
+          <div class="nav-row">${ru?'Выполнение задания':'Quest completion'}<strong>${icon('coin')} +${quest.reward}</strong></div>
+        </div>`:''}
       <button class="nav-jump"></button>`;
     const jump=card.querySelector('button')!;
     jump.onclick=()=>{
       if(this.flight || jump.disabled || !this.travel.canJump(p))return;
+      if(run?.quests.abandons(p)){
+        this.confirmation.confirmAbandon(()=>this.fly(p,true));
+        return;
+      }
       if(p.kind==='exit' && !this.confirming){
         this.confirming=true;
         jump.textContent=t.confirm+' \u00a0»';
@@ -272,7 +347,7 @@ export class GalaxyMap {
     return card;
   }
 
-  private fly(to:Destination){
+  private fly(to:Destination,abandonConfirmed=false){
     const from=this.travel.current;
     const marker=document.createElement('i');
     marker.className='nav-flight';
@@ -284,11 +359,11 @@ export class GalaxyMap {
     this.flight=marker.animate([position(from),position(to)],{duration:260,easing:'ease-in-out',fill:'forwards'});
     this.flight.onfinish=()=>{
       marker.remove();
-      this.transitionTo(to);
+      this.transitionTo(to,abandonConfirmed);
     };
   }
 
-  private transitionTo(to:Destination){
+  private transitionTo(to:Destination,abandonConfirmed:boolean){
     // The map clips its corners. Use a separate top layer to cover the entire viewport.
     const iris=this.iris=document.createElement('dialog');
     iris.className='nav-iris';
@@ -304,7 +379,7 @@ export class GalaxyMap {
     this.flight=iris.animate(frames,timing);
     this.flight.onfinish=()=>{
       if(this.actions){
-        this.actions.fly(to);
+        this.actions.fly(to,abandonConfirmed);
         // Release modal focus before restoring mouse lock and touch input.
         iris.close();
         this.dialog.close();

@@ -2,6 +2,7 @@ import { type AbstractMesh, Mesh, PBRMaterial, Quaternion, TransformNode, Vector
 
 import { pose, type Motion } from '../../../shared/models/BakedMotion';
 import { seatPanelButton } from '../../../shared/models/seatPanelButton';
+import { conveyorSmoke } from './conveyor/ConveyorSmoke';
 
 export class AmmoStorageVisual {
   private readonly instance;
@@ -10,6 +11,8 @@ export class AmmoStorageVisual {
   private readonly parts:Mesh[]=[];
   private readonly belt:{mesh:AbstractMesh;motion:Motion;offset:number}[]=[];
   private readonly controller:AbstractMesh[]=[];
+  private smoke?:ReturnType<typeof conveyorSmoke>;
+  private smoking=false;
   constructor(private readonly scene:Scene, asset:AssetContainer, origin:Vector3) {
     this.instance=asset.instantiateModelsToScene(name=>name,false,{doNotInstantiate:true});
     // Blender export is already Y-up with the reactor on -Z.
@@ -56,6 +59,23 @@ export class AmmoStorageVisual {
       pose(item.mesh,item.motion,49+(beltFrame+item.offset)%96);
   }
 
+  showSmoke(visible:boolean) {
+    if(this.smoking===visible)return;
+    this.smoking=visible;
+    if(!visible){
+      this.smoke?.stop();
+      this.smoke?.reset();
+      return;
+    }
+    if(!this.smoke){
+      const box=this.meshes.get('Feeder_Controller')!;
+      box.computeWorldMatrix(true);
+      const bounds=box.getBoundingInfo().boundingBox;
+      this.smoke=conveyorSmoke(this.scene,new Vector3(bounds.centerWorld.x+.34,bounds.maximumWorld.y-.1,bounds.centerWorld.z));
+    }
+    this.smoke.start();
+  }
+
   barricade() {
     const root=new TransformNode('scrap-barricade',this.scene);
     const pieces=this.parts.map(source=>{
@@ -69,5 +89,5 @@ export class AmmoStorageVisual {
       for (const {mesh,motion} of pieces) pose(mesh,motion,frame);
     }};
   }
-  dispose() { this.instance.dispose(); }
+  dispose() { this.smoke?.dispose(); this.instance.dispose(); }
 }

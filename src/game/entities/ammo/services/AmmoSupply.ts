@@ -24,7 +24,7 @@ export class AmmoSupply {
       const crate = this.nearAmmoCrate(position, aim);
       if (crate) return { e: 'takeAmmo', ePosition: crate.position.clone() };
       if (this.depot?.inRange(aim.origin) && !this.depot.visual.dispensing &&
-        this.aiming.at(aim, this.depot.visual.button, 0.55))
+        this.aiming.at(aim, this.depot.visual.button, this.depot.config.buttonRadiusMeters))
         return { e: 'buyAmmo', ePosition: this.depot.visual.button, buyCost: this.depot.config.price };
     }
   }
@@ -64,7 +64,7 @@ export class AmmoSupply {
   private nearAmmoCrate(position: Vector3, aim: Ray): AmmoCrate | undefined {
     return this.ammoCrates.filter(crate => crate.isPlaced &&
       Vector3.DistanceSquared(crate.position, position) <= crate.config.pickupRange ** 2 &&
-      this.aiming.at(aim, crate.position, crate.config.width * 0.58))
+      this.aiming.at(aim, crate.position, crate.config.width * crate.config.pickupWidthFraction))
       .sort((a, b) => Vector3.DistanceSquared(a.position, position) - Vector3.DistanceSquared(b.position, position))[0];
   }
 

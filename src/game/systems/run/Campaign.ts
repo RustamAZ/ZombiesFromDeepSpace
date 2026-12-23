@@ -1,3 +1,4 @@
+import { economyConfig } from '../economy/config';
 import type { PlayerProfile } from '../../data/profile/PlayerProfile';
 import { RunRepository, type RunCheckpoint, type ShipState } from '../../data/profile/RunCheckpoint';
 import { GalaxyTravel, type Destination } from '../galaxy/GalaxyTravel';
@@ -7,7 +8,14 @@ import { galaxyConfig } from '../galaxy/config';
 import { coreConfig } from '../../entities/core/config';
 import { playerConfig } from '../../entities/player/config';
 
+import { recovered, rollRecovery, type RecoveryState } from '../moduleRecovery/ModuleRecovery';
+import { reorderShip } from '../rooms/reorderShip';
+import type { Room } from '../../levels/layout/workshopLayout';
+import { QuestSystem } from '../quests/QuestSystem';
+
 export class Campaign {
+  recovery?:RecoveryState;
+  readonly quests: QuestSystem;
   readonly travel:GalaxyTravel;
   readonly modules:RoomKind[];
   readonly cleared:Set<string>;
@@ -32,14 +40,18 @@ export class Campaign {
     this.modules=saved?[...saved.modules]:initial?[initial]:[];
     if (new Set(this.modules).size!==this.modules.length || this.modules.some(k=>!roomKinds.includes(k)) ||
         (initial && !profile.unlockedModules.includes(initial))) throw new Error('Invalid ship modules');
-    this.travel=new GalaxyTravel(Math.random,saved?.galaxy,this.modules.length+1);
+    this.travel=new GalaxyTravel(Math.random,saved?.galaxy,this.modules.length+1,
+      {signal:!saved && QuestSystem.rollSignal()},saved?.quests?.signal);
     this.cleared=new Set(saved?.cleared ?? [this.travel.current.name]);
     if(saved){
       if(Object.values(saved.rewards).some(k=>!roomKinds.includes(k)))throw new Error('Invalid rewards');
       this.escapes=saved.escapes;
       this.rewards={...saved.rewards};
-      for(const kind of this.modules)profile.unlockModule(kind);
+      this.recovery=saved.recovery;
+      if(this.recovery && this.modules.at(-1)!==this.recovery.kind)throw new Error('Invalid pending module');
+      for(const kind of this.modules)if(kind!==this.recovery?.kind)profile.unlockModule(kind);
     }else this.assignModules();
+    this.quests=new QuestSystem(this.travel,this.cleared,saved?.quests);
   }
   private assignModules(){
     this.rewards={};
@@ -52,6 +64,15 @@ export class Campaign {
   reward(name:string):RoomKind|undefined {return this.rewards[name];}
   get active(){return !!this.origin;}
   get safe(){return !this.active && !this.ended;}
+  get canReorder(){return this.safe && !this.recovery && this.modules.length>1;}
+  reorder(rooms:Readonly<Record<string,Room>>,order:readonly RoomKind[],ship:ShipState){
+    if(!this.canReorder || ship.hp<=0 || ship.core<=0 || order.length!==this.modules.length ||
+      !order.some((id,i)=>id!==this.modules[i]) || !order.every(id=>this.modules.includes(id)))return false;
+    if(!reorderShip(rooms,order,ship,this.quests.current))return false;
+    this.modules.splice(0,this.modules.length,...order);
+    this.checkpoint(ship);
+    return true;
+  }
   get canEscape(){return this.active && this.escapes<contractConfig.freeEscapes;}
   checkpoint(ship:ShipState) {
     if(!this.safe || ship.hp<=0 || ship.core<=0)return;
@@ -60,14 +81,15 @@ export class Campaign {
       this.profile.setTrophies(slots,pending);
       this.pendingTrophies=undefined;
     }
-    this.repo.save({version:1,galaxy:this.travel.snapshot(),modules:this.modules,ship,
+    this.repo.save({version:1,recovery:this.recovery,quests:this.quests.state,galaxy:this.travel.snapshot(),modules:this.modules,ship,
       cleared:[...this.cleared],rewards:this.rewards,escapes:this.escapes});
   }
-  jump(to:Destination,ship:ShipState,maxHp:number=playerConfig.maxHealth) {
-    if(!this.safe || !this.travel.canJump(to))return;
+  jump(to:Destination,ship:ShipState,maxHp:number=playerConfig.maxHealth,abandonConfirmed=false) {
+    if(!this.safe || this.recovery || this.quests.busy || (!abandonConfirmed && this.quests.abandons(to)) || !this.travel.canJump(to))return;
     this.checkpoint(ship);
     const from=this.travel.current;
-    if(!this.travel.jump(to,this.modules.length+1))return;
+    const signal=to.kind==='exit' && !this.quests.current && QuestSystem.rollSignal();
+    if(!this.travel.jump(to,this.modules.length+1,{signal}))return;
     const planet=this.travel.current;
     if(to.kind==='exit'){
       const restore=(hp:number,max:number)=>Math.min(max,hp+Math.round(max*galaxyConfig.recoveryFraction));
@@ -76,15 +98,18 @@ export class Campaign {
       this.cleared.clear();
       this.cleared.add(planet.name);
       this.assignModules();
+      this.quests.enteredSystem(to,this.cleared);
     }
-    if(this.cleared.has(planet.name)){
+    if(!planet.attack || this.cleared.has(planet.name) || this.quests.state.signal===planet.name){
+      this.cleared.add(planet.name);
+      this.quests.arrivedSafely();
       this.checkpoint(ship);
       return;
     }
     this.origin=from.name;
-    return contractWaves(planet.danger,planet.seed);
+    return contractWaves(planet.attack.scenario,planet.seed);
   }
-  defeatedEnemy(){if(this.active)this.earnedXP+=2;}
+  defeatedEnemy(){if(this.active)this.earnedXP+=economyConfig.experiencePerEnemy;}
   complete() {
     if(!this.active || this.ended)return;
     const {name,reward}=this.travel.current;
@@ -95,10 +120,19 @@ export class Campaign {
     this.earnedXP=0;
     const module=this.reward(name);
     if(module){
-      this.profile.unlockModule(module);
       this.modules.push(module);
-    }
+      this.recovery=rollRecovery(module);
+    }else this.quests.arrivedSafely();
     return {name,coins:reward,xp,module};
+  }
+  finishRecovery(){
+    const state=this.recovery;
+    if(!this.safe || !state || !recovered(state))return;
+    this.profile.unlockModule(state.kind);
+    this.profile.addExperience(state.zombieCount*economyConfig.experiencePerEnemy);
+    this.recovery=undefined;
+    this.quests.arrivedSafely();
+    return state.kind;
   }
   escape(ship:ShipState){
     if(!this.canEscape || this.ended)return false;

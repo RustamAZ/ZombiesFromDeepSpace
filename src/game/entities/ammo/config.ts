@@ -4,6 +4,8 @@ export interface AmmoCrateConfig {
   readonly width:number;
   readonly height:number;
   readonly depth:number;
+  readonly buttonRadiusMeters:number;
+  readonly pickupWidthFraction:number;
   readonly pickupRange:number;
   readonly feedRadius:number;
   readonly depotInteractionRange:number;
@@ -15,6 +17,8 @@ export const ammoCrateConfig:AmmoCrateConfig={
   width:0.908,
   height:0.800,
   depth:0.595,
+  buttonRadiusMeters:.55,
+  pickupWidthFraction:.58,
   pickupRange:2.6,
   feedRadius:2.15,
   depotInteractionRange:3

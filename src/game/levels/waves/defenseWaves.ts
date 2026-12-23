@@ -2,19 +2,14 @@ import type { EnemyKind } from '../../entities/enemies/Enemy';
 import { boardingSpawnIntervalSeconds, type WaveDefinition } from '../../systems/waves/config';
 import { eliteSlots } from '../../systems/waves/eliteSlots';
 
-const rosters: readonly Record<EnemyKind, number>[] = [
-  {Zombie: 5, ChefZombie: 3, TankZombie: 0, FlyZombie: 0},
-  {Zombie: 5, ChefZombie: 3, TankZombie: 3, FlyZombie: 0},
-  {Zombie: 5, ChefZombie: 3, TankZombie: 3, FlyZombie: 3},
-  {Zombie: 7, ChefZombie: 5, TankZombie: 5, FlyZombie: 5},
-  {Zombie: 0, ChefZombie: 5, TankZombie: 8, FlyZombie: 5}
-];
+import { defenseTiming, rosters } from './config';
 
 export function boardingWave(index: number, enemyPattern: readonly EnemyKind[], enemyCount = enemyPattern.length): WaveDefinition {
   return {
     enemyCount, enemyPattern,
     spawnIntervalSeconds: boardingSpawnIntervalSeconds,
-    maxAlive: enemyCount, preparationSeconds: index === 0 ? 30 : 0, intermissionSeconds: 20
+    maxAlive: enemyCount, preparationSeconds: index === 0 ? defenseTiming.preparationSeconds : 0,
+    intermissionSeconds: defenseTiming.intermissionSeconds
   };
 }
 

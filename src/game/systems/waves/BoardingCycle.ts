@@ -13,9 +13,21 @@ export class BoardingCycle {
   private wave = 0;
   private flightSeconds: number = config.approachSeconds;
   private waveStarted = false;
+  // Final slide only. The contact frame reports 1 exactly once.
+  dockingProgress = 0;
 
-  constructor(private readonly ship: TransportView, private readonly lock: { setOpen(fraction: number): void },
+  constructor(private readonly ship: TransportView, private lock: { setOpen(fraction: number): void },
     private readonly onDeparture: () => void) {}
+  relocate(lock:{setOpen(fraction:number):void}){
+    this.lock=lock;
+    this.dockingProgress = 0;
+    this.phase='away';
+    this.wave=0;
+    this.fraction=0;
+    this.waveStarted=false;
+    this.ship.hide();
+  }
+
   get canSpawn(): boolean { return this.phase === 'open'; }
 
   prepare(wave: number, seconds: number): void {
@@ -41,10 +53,13 @@ export class BoardingCycle {
   }
 
   update(dt: number): void {
+    this.dockingProgress = 0;
     if (this.phase === 'moored' && this.waveStarted) this.phase = 'opening';
     switch (this.phase) {
       case 'approaching':
         this.ship.pose('arrival', this.advance(dt, this.flightSeconds));
+        const lateral = config.lateralSeconds / config.approachSeconds;
+        this.dockingProgress = Math.max(0, 1 - (1 - this.fraction) / lateral);
         if (this.fraction === 1) {
           this.phase = 'moored';
           this.fraction = 0;
@@ -61,7 +76,9 @@ export class BoardingCycle {
         if (this.phase === 'closing') {
           this.onDeparture();
           this.phase = 'departing';
-        } else this.phase = 'open';
+        } else {
+          this.phase = 'open';
+        }
         this.fraction = 0;
         break;
       }

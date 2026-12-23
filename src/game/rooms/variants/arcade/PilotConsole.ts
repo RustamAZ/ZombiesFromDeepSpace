@@ -39,7 +39,7 @@ export class PilotConsole {
       mesh.setEnabled(false);
       return mesh;
     });
-    this.traces=Array.from({length:9},()=>{
+    this.traces=Array.from({length:cfg.raysPerShot*3},()=>{
       const mesh=MeshBuilder.CreateBox('arcade-streak',{size:1},ctx.scene);
       mesh.material=this.light;
       mesh.isPickable=false;
@@ -49,7 +49,7 @@ export class PilotConsole {
   }
   aim(dx:number,dy:number,fire:boolean){
     this.yaw+=dx*cfg.turnRadiansPerPixel;
-    this.pitch=Math.min(.39,Math.max(-.32,this.pitch+dy*cfg.turnRadiansPerPixel));
+    this.pitch=Math.min(cfg.maxPitchRadians,Math.max(cfg.minPitchRadians,this.pitch+dy*cfg.turnRadiansPerPixel));
     this.view.node('Pilot_Yaw').rotation.y=-this.yaw;
     this.view.node('Pilot_Pitch').rotation.x=-this.pitch;
     for(const n of this.sticks){
@@ -68,9 +68,9 @@ export class PilotConsole {
     this.hud.meters(this.charge/cfg.capacity,this.ctx.health(),this.heat>0);
   }
   private pulse(){
-    this.next=Math.max(-.05,this.next)+cfg.intervalSeconds;
+    this.next=Math.max(-cfg.maxCatchUpSeconds,this.next)+cfg.intervalSeconds;
     this.idle=0;
-    this.charge=Math.max(0,this.charge-1);
+    this.charge=Math.max(0,this.charge-cfg.energyPerShot);
     if(!this.charge)this.heat=cfg.cooldownSeconds;
     const tube=this.tubes[this.side];
     this.kicks[this.side]=1;
@@ -80,9 +80,9 @@ export class PilotConsole {
     const start=this.view.at(tube.name,0,0,-2.54);
     const forward=new Vector3(Math.sin(this.yaw),0,Math.cos(this.yaw));
     const right=new Vector3(forward.z,0,-forward.x);
-    for(let i=0;i<3;i++){
-      const delta=forward.add(right.scale((Math.random()*2-1)*(i?cfg.spreadX:.025)));
-      delta.y=-Math.tan(this.pitch)+(i?(Math.random()*2-1)*cfg.spreadY+.08:0);
+    for(let i=0;i<cfg.raysPerShot;i++){
+      const delta=forward.add(right.scale((Math.random()*2-1)*(i?cfg.spreadX:cfg.centralSpreadX)));
+      delta.y=-Math.tan(this.pitch)+(i?(Math.random()*2-1)*cfg.spreadY+cfg.sideVerticalBias:0);
       const ray=new Ray(start,delta.normalize(),cfg.rangeMeters);
       const hit=this.ctx.scene.pickWithRay(ray,m=>m!==this.base && m.isEnabled() && m.isPickable &&
         (m.checkCollisions || this.ctx.damage.isLivingEnemyMesh(m)));
@@ -91,7 +91,8 @@ export class PilotConsole {
         const normal=hit.getNormal(true,false) ?? delta.negate();
         if(Vector3.Dot(normal,delta)>0)normal.negateInPlace();
         this.ctx.damage.hit({point:end,mesh:hit.pickedMesh,normal,direction:delta},
-          {damage:i?cfg.damage*.3:cfg.damage,penetration:.35,impactRadius:.17,knockbackSpeed:5});
+          {damage:i?cfg.damage*cfg.sideDamageMultiplier:cfg.damage,
+            penetration:cfg.penetration,impactRadius:cfg.impactRadius,knockbackSpeed:cfg.knockbackSpeed});
       }
       const trace=this.traces[this.cursor++%this.traces.length];
       trace.age=0;

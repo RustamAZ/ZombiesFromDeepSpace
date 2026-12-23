@@ -1,3 +1,4 @@
+import { voxelPhysics } from './destructionConfig';
 import { Quaternion, TransformNode, Vector3 } from '@babylonjs/core';
 import { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
 import { PhysicsMotionType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
@@ -43,7 +44,7 @@ export function createVoxelSolidBody(node: TransformNode, cells: readonly Struct
   const rotation = Quaternion.Identity();
   for (const {extent,center} of bodyDescriptors) {
     const box = new PhysicsShapeBox(Vector3.Zero(), rotation, extent, scene);
-    box.material = { friction: 0.5, restitution: 0 };
+    box.material = { friction: voxelPhysics.sectionFriction, restitution: 0 };
     shape.addChild(box, center);
     boxes.push(box);
   }

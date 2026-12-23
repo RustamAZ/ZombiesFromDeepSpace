@@ -59,7 +59,7 @@ export class ArcadeRoom implements RoomModule,RoomControl {
       this.seatPrompt.copyFrom(this.seat).addInPlace(toward.normalize().scaleInPlace(offset));
       return {e:'station',ePosition:this.seatPrompt,eLabel:'Сесть в турель'};
     }
-    if(!near(this.booth) || !this.ctx.aiming.at(ray,this.booth,1.52,this.geometry.lip))return;
+    if(!near(this.booth) || !this.ctx.aiming.at(ray,this.booth,cfg.claw.aimRadiusMeters,this.geometry.lip))return;
     if(this.prizes.waiting)return {e:'station',ePosition:this.booth,eLabel:'Забрать приз'};
     if(!buying || this.combat || this.claw.spent)
       return {notice:{position:this.booth,label:'Следующая попытка после волны'}};
@@ -99,7 +99,7 @@ export class ArcadeRoom implements RoomModule,RoomControl {
       cam.parent=null;
       // Keep the horizon in sync with yaw and pitch even after the recoil roll settles.
       cam.updateUpVectorFromRotation=true;
-      cam.fov=1.29;
+      cam.fov=cfg.seat.fovRadians;
       this.pilot.aim(0,0,false);
     }else{
       this.claw.enter();

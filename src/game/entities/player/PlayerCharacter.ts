@@ -28,8 +28,8 @@ export class PlayerCharacter {
     scene.onDisposeObservable.addOnce(() => this.controller.dispose());
     this.camera = new FreeCamera('eyes', new Vector3(0, config.eyeHeight - config.bodyHeight / 2, 0), scene);
     this.camera.parent = this.body;
-    this.camera.minZ = 0.04;
-    this.camera.fov = 1.1;
+    this.camera.minZ = config.nearClipMeters;
+    this.camera.fov = config.fovRadians;
     this.camera.inputs.clear();
   }
 
@@ -59,7 +59,9 @@ export class PlayerCharacter {
   get eyes(): Vector3 { return this.feet.add(new Vector3(0,config.eyeHeight,0)); }
   get movementSpeedRatio(): number { return this.movementSpeedRatioValue; }
   invulnerable=false;
-  takeDamage(amount: number): void { if(!this.invulnerable)this.health=Math.max(0,this.health-amount); }
+  takeDamage(amount: number): void { if(!this.invulnerable){
+    this.health=Math.max(0,this.health-amount);
+  } }
 
   get equipment(): PlayerEquipment {
     if (!this.equipmentValue) throw new Error('Player equipment has not been configured');
@@ -120,7 +122,7 @@ export class PlayerCharacter {
     this.controller.integrate(dt, support, this.gravity);
     const next=this.controller.getPosition().clone();
     for (const blocker of blockers) {
-      const minimumDistance=config.bodyRadius+blocker.radius+0.01;
+      const minimumDistance=config.bodyRadius+blocker.radius+config.blockerGapMeters;
       const startX=this.body.position.x-blocker.position.x;
       const startZ=this.body.position.z-blocker.position.z;
       const moveX=next.x-this.body.position.x;
@@ -156,7 +158,7 @@ export class PlayerCharacter {
     const actualSpeedRatio=Math.min(1,
       Math.hypot(next.x-this.body.position.x,next.z-this.body.position.z)/(dt*config.runSpeed)
     );
-    this.movementSpeedRatioValue=actualSpeedRatio<0.06 ? 0 : actualSpeedRatio;
+    this.movementSpeedRatioValue=actualSpeedRatio<config.movementThresholdRatio ? 0 : actualSpeedRatio;
     this.controller.setPosition(next);
     this.body.position.copyFrom(next);
   }

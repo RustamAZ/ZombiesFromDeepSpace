@@ -7,6 +7,7 @@ import { PlayerProfile } from '../data/profile/PlayerProfile';
 import { CampaignDialogs } from '../ui/navigation/CampaignDialogs';
 import { languageSettings } from '../data/settings/LanguageSettings';
 import { LevelSession } from '../levels/LevelSession';
+import type { RefitPose } from '../levels/LevelResult';
 import { levels } from '../levels/LevelRegistry';
 import type { LevelId } from '../levels/LevelDefinition';
 import { ProfileStore } from '../data/profile/ProfileStore';
@@ -49,6 +50,7 @@ export class SceneController {
     this.canvas.setAttribute('aria-label',texts.canvasLabel);
     document.querySelector<HTMLButtonElement>('#play-button')!.textContent=texts.continue;
     this.showMenu();
+    this.menu.addEventListener('click',()=>this.audio.unlock(),{capture:true,signal:this.events.signal});
     // The performance harness injects its own hidden fixture buttons.
     for(const id of ['firstLevel','secondLevel','thirdLevel'] as const){
       const button=document.querySelector<HTMLButtonElement>('#start-'+id.replace('Level','-level'));
@@ -144,7 +146,7 @@ export class SceneController {
       void this.start(touch,undefined,new Campaign(this.store.player,this.runs,undefined,kind)),replace);
   }
 
-  private async start(touch: boolean, requested?:LevelId, campaign?:Campaign, sandbox?:SandboxRun): Promise<void> {
+  private async start(touch: boolean, requested?:LevelId, campaign?:Campaign, sandbox?:SandboxRun, refit?:RefitPose): Promise<void> {
     if (this.state !== 'menu') return;
     if((!requested || requested==='tutorial') && !campaign){
       try{
@@ -158,6 +160,7 @@ export class SceneController {
         else return this.chooseNewRun(touch,false);
       }catch(error){
         console.error(error);
+        if(refit)this.showMenu();
         this.menuStatus.textContent=languageSettings.language==='ru'?'Не удалось прочитать забег. Сохранение оставлено без изменений.':'Cannot read run. The save is unchanged.';
         return;
       }
@@ -179,13 +182,24 @@ export class SceneController {
       this.fullscreen.request();
       if (this.events.signal.aborted) return;
       const profile=level.sandbox ? new PlayerProfile() : this.store.player;
-      const game = await LevelSession.create(this.canvas,this.audio,level,profile,completed=>{
+      const game = await LevelSession.create(this.canvas,this.audio,level,profile,(completed,pose)=>{
         this.backToMenu(!level.sandbox);
+        if(pose){
+          this.menu.hidden=true;
+          this.status.classList.add('ship-refit');
+          this.status.textContent=languageSettings.language==='ru'?'Перестыковка модулей…':'Reconnecting modules…';
+          void this.start(pose.touch,undefined,undefined,undefined,pose).finally(()=>{
+            this.status.classList.remove('ship-refit');
+            this.status.textContent='';
+          });
+          return;
+        }
         if(level.sandbox)return void this.start(touch,'sandbox',undefined,level.sandbox);
         void this.start(touch,requested==='tutorial' && !completed ? 'tutorial' : campaign ? undefined : requested);
       },()=>this.backToMenu(!level.sandbox),()=>{if(!level.sandbox)this.store.save();});
       if (this.events.signal.aborted) { game.dispose(); return; }
       this.game = game;
+      if(refit)game.resumeRefit(refit);
       await lock;
       if (this.events.signal.aborted) return;
       this.menu.hidden = true;

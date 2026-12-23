@@ -1,3 +1,4 @@
+import { renderingConfig } from './renderingConfig';
 import { enemyKinds } from '../../systems/contracts/config';
 import { FlyZombieAsset } from '../../entities/enemies/FlyZombie/view/FlyZombieVisual';
 import { LoadAssetContainerAsync, type AssetContainer, type Scene } from '@babylonjs/core';
@@ -14,9 +15,9 @@ async function loadRoom(file: string, scene: Scene): Promise<AssetContainer> {
   const asset = await LoadAssetContainerAsync(import.meta.env.BASE_URL+'assets/models/'+file, scene);
   // Keep the deck and wall bakes legible at grazing angles. Small lookup maps
   // and effects do not need extra texture samples.
-  const anisotropy = Math.min(8, scene.getEngine().getCaps().maxAnisotropy || 1);
+  const anisotropy = Math.min(renderingConfig.anisotropy, scene.getEngine().getCaps().maxAnisotropy || 1);
   for (const texture of asset.textures) {
-    if (texture.getSize().width >= 1024) texture.anisotropicFilteringLevel = anisotropy;
+    if (texture.getSize().width >= renderingConfig.anisotropyMinWidth) texture.anisotropicFilteringLevel = anisotropy;
   }
   return asset;
 }
@@ -29,7 +30,7 @@ export class WorkshopAssets {
     readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset, readonly reactorRoom?: AssetContainer,
     readonly reactorCore?: AssetContainer, readonly turretShop?: AssetContainer, readonly ammoShop?: AssetContainer, readonly ammoCrate?: AssetContainer,
     readonly trashAirlock?: AssetContainer, readonly boardingShip?: AssetContainer, readonly roomModels = new Map<string,AssetContainer>(),
-    readonly navigation?:AssetContainer) { }
+    readonly navigation?:AssetContainer, readonly delivery?:AssetContainer, readonly infoTerminal?:AssetContainer) { }
 
   static async load(scene: Scene, level: LevelDefinition): Promise<WorkshopAssets> {
     const roomModels = new Map<string,AssetContainer>();
@@ -51,7 +52,7 @@ export class WorkshopAssets {
       ModelAsset.load(scene, interactionHandConfig.assetUrl, 'interaction-hand'),
       ModelAsset.load(scene, vacuumButtonHandConfig.assetUrl, 'interaction-hand'),
       level.rooms.core.reactorCeiling
-        ? loadRoom('reactor-room.glb?v=f27ba09f', scene)
+        ? loadRoom('reactor-room.glb?v=portholes2', scene)
         : undefined,
       level.rooms.core.reactorCeiling
         ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/reactor-core.glb`, scene)
@@ -72,12 +73,23 @@ export class WorkshopAssets {
         ? LoadAssetContainerAsync(`${import.meta.env.BASE_URL}assets/models/boarding-ship.glb`, scene)
         : undefined,
       Promise.all([...models].map(async file=>roomModels.set(file,await loadRoom(file,scene)))).then(()=>roomModels),
-      level.rooms.core.reactorCeiling ? loadRoom('navigation.glb',scene) : undefined
+      level.rooms.core.reactorCeiling ? loadRoom('navigation.glb?v=header1',scene) : undefined,
+      level.campaign ? loadRoom('delivery.glb',scene) : undefined,
+      level.campaign ? loadRoom('info-terminal.glb',scene) : undefined
     ] as const);
     return new WorkshopAssets(...assets);
   }
 
+  private disposed=false;
+  async prepareRoom(scene:Scene,file:string){
+    if(this.roomModels.has(file))return;
+    const asset=await loadRoom(file,scene);
+    if(this.disposed || scene.isDisposed)asset.dispose();
+    else this.roomModels.set(file,asset);
+  }
+
   dispose(): void {
+    this.disposed=true;
     for (const model of this.roomModels.values()) model.dispose();
     this.turret.dispose();
     this.boardingShip?.dispose();
@@ -88,6 +100,8 @@ export class WorkshopAssets {
     this.reactorRoom?.dispose();
     this.reactorCore?.dispose();
     this.navigation?.dispose();
+    this.delivery?.dispose();
+    this.infoTerminal?.dispose();
     this.turretShop?.dispose();
     this.ammoShop?.dispose();
     this.ammoCrate?.dispose();

@@ -20,7 +20,7 @@ export class CoinPickup {
   update(dt:number,playerPosition:Vector3):void {
     this.phase+=coinConfig.bobSpeed*dt;
     this.mesh.rotation.y+=coinConfig.spinSpeed*dt;
-    const target=playerPosition.add(new Vector3(0,0.65,0));
+    const target=playerPosition.add(new Vector3(0,coinConfig.pickupHeight,0));
     if (!this.attracted && Vector3.DistanceSquared(this.mesh.position,target)<coinConfig.magnetRadius**2)
       this.attracted=true;
     if (this.attracted) {
@@ -30,7 +30,7 @@ export class CoinPickup {
     }
   }
   canPickUp(position:Vector3): boolean {
-    return Vector3.DistanceSquared(this.mesh.position,position.add(new Vector3(0,0.65,0)))<coinConfig.pickupRadius**2;
+    return Vector3.DistanceSquared(this.mesh.position,position.add(new Vector3(0,coinConfig.pickupHeight,0)))<coinConfig.pickupRadius**2;
   }
   dispose(): void { this.mesh.dispose(); this.material.dispose(); }
 }

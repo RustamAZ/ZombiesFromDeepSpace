@@ -11,7 +11,7 @@ import { DebrisCubeBatch } from './DebrisCubeBatch';
 import { findUnsupportedGroups, fractureConnectedGroup } from './VoxelStructure';
 import { createVoxelSolidBody } from './VoxelSolidBody';
 import { buildPosedVoxelFragment, buildRigidVoxelFragment } from './RigidVoxelFragment';
-import { shooterDebrisConfig } from './destructionConfig';
+import { shooterDebrisConfig, voxelPhysics } from './destructionConfig';
 import type { VoxelDamageCandidate, VoxelDamageEntry, VoxelDamagePlan, VoxelWorldBounds } from './VoxelImpact';
 import { defaultVoxPalette, type ParsedVoxModel } from './VoxAsset';
 import { paintLooseCube, particleSurface, type CellFinish, type VoxelSurface } from './VoxelSurface';
@@ -347,11 +347,11 @@ export class VoxelModel {
       mesh.position.copyFrom(this.getWorldPosition(origin));
       mesh.rotation.set(this.root.rotation.x,this.rotationY,0);
       mesh.material=this.getMaterial(-1,this.palette);
-      const side=isUpper?1:-1, mass=part.length*0.01;
+      const side=isUpper?1:-1, mass=part.length*voxelPhysics.massKg;
       const speed=side*shooterDebrisConfig.detachedSplitSpeed;
       const velocity=new Vector3(speed*Math.cos(this.rotationY),shooterDebrisConfig.detachedLiftSpeed,-speed*Math.sin(this.rotationY));
-      this.fragments.register(mesh,'section',mass,velocity,new Vector3(0,side*shooterDebrisConfig.detachedSpinSpeed,side*0.35),
-        !isUpper || !lower.length ? ()=>new PhysicsAggregate(mesh,PhysicsShapeType.BOX,{mass,friction:0.5,restitution:0},this.scene) : undefined);
+      this.fragments.register(mesh,'section',mass,velocity,new Vector3(0,side*shooterDebrisConfig.detachedSpinSpeed,side*voxelPhysics.rollRadiansPerSecond),
+        !isUpper || !lower.length ? ()=>new PhysicsAggregate(mesh,PhysicsShapeType.BOX,{mass,friction:voxelPhysics.sectionFriction,restitution:0},this.scene) : undefined);
     }
     this.activePieceCount=0;
     this.piecesByGridKey.clear();
@@ -407,7 +407,7 @@ export class VoxelModel {
       mesh.material=this.getMaterial(-1,this.palette);
       const local=segment.impulse;
       const velocity=new Vector3(local.x*cos+local.z*sin,local.y,-local.x*sin+local.z*cos);
-      const mass=Math.max(0.02,pieces.length*0.01);
+      const mass=Math.max(voxelPhysics.minSectionMassKg,pieces.length*voxelPhysics.massKg);
       mesh.setEnabled(false);
       mesh.isPickable=false;
       this.pendingSections.push({mesh,mass,velocity});
@@ -422,7 +422,7 @@ export class VoxelModel {
       mesh.setEnabled(true);
       this.fragments.register(mesh,'section',mass,velocity,
         new Vector3((Math.random()-0.5)*1.8,(Math.random()-0.5)*2.4,(Math.random()-0.5)*1.8),
-        ()=>new PhysicsAggregate(mesh,PhysicsShapeType.BOX,{mass,friction:0.5,restitution:0.08},this.scene));
+        ()=>new PhysicsAggregate(mesh,PhysicsShapeType.BOX,{mass,friction:voxelPhysics.sectionFriction,restitution:voxelPhysics.sectionRestitution},this.scene));
     }
     this.pendingSections.length=0;
     this.activePieceCount=0;
@@ -834,9 +834,9 @@ export class VoxelModel {
       paintLooseCube(cube,this.chipSize,this.surface,piece.finish);
       cube.rotation.y = this.rotationY;
     } else cube.material = this.getMaterial(piece.colorIndex,this.palette);
-    const mass = 0.01;
+    const mass = voxelPhysics.massKg;
     this.fragments.register(cube,'chip',mass,velocity,spin,physical
-      ? () => new PhysicsAggregate(cube,PhysicsShapeType.BOX,{mass,friction:0.45,restitution:0},this.scene)
+      ? () => new PhysicsAggregate(cube,PhysicsShapeType.BOX,{mass,friction:voxelPhysics.chipFriction,restitution:0},this.scene)
       : undefined,color,this.surface,piece.finish);
   }
 
@@ -877,9 +877,9 @@ export class VoxelModel {
       -separation.x*sin+separation.z*cos
     ).scaleInPlace(shooterDebrisConfig.detachedSplitSpeed);
     velocity.y=shooterDebrisConfig.detachedLiftSpeed;
-    const spin=new Vector3(0,side*shooterDebrisConfig.detachedSpinSpeed,side*0.35);
-    this.fragments.register(mesh, 'section', pieces.length * 0.01, velocity, spin,
-      physical ? () => createVoxelSolidBody(mesh, pieces, this.voxelSize, origin, pieces.length * 0.01) : undefined);
+    const spin=new Vector3(0,side*shooterDebrisConfig.detachedSpinSpeed,side*voxelPhysics.rollRadiansPerSecond);
+    this.fragments.register(mesh, 'section', pieces.length * voxelPhysics.massKg, velocity, spin,
+      physical ? () => createVoxelSolidBody(mesh, pieces, this.voxelSize, origin, pieces.length * voxelPhysics.massKg) : undefined);
   }
 
   private spawnFractureDebris(pieces: readonly VoxelPiece[], center: Vector3): void {

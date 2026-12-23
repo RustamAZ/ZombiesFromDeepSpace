@@ -1,3 +1,4 @@
+import { boardingShipConfig } from '../../entities/boardingShip/config';
 import { Vector3 } from '@babylonjs/core';
 import type { LevelDefinition } from '../LevelDefinition';
 import { cellSpacing, doorWidth, halfRoom } from './workshopLayout';
@@ -5,7 +6,7 @@ import { cellSpacing, doorWidth, halfRoom } from './workshopLayout';
 /** Local origin is the player's end of the collar. Positive along points out into space. */
 export class BoardingPort {
   readonly length = cellSpacing - 2 * halfRoom;
-  readonly cabinDepth = 5.6;
+  readonly cabinDepth = boardingShipConfig.cabinDepthMeters;
   readonly across: Vector3;
   readonly yaw: number;
 

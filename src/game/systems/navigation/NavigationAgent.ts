@@ -1,3 +1,4 @@
+import { navigationConfig as cfg } from './config';
 import { Vector3 } from '@babylonjs/core';
 import type { NavigationArea } from './NavigationChanges';
 import type { NavigationCell, NavigationGrid } from './NavigationGrid';
@@ -49,7 +50,7 @@ export class NavigationAgent {
     scope?:NavigationScope): 'moving'|'arrived'|'blocked'|'waiting'|'queued' {
     if (this.scope!==scope) { this.invalidate(); this.scope=scope; }
     const needsPlan=!this.goal || this.canBreach!==canBreach || this.routeChanged(pos) ||
-      Vector3.DistanceSquared(this.goal,goal)>(this.route.length ? 0.09 : 0.0025);
+      Vector3.DistanceSquared(this.goal,goal)>(this.route.length ? cfg.replanMeters**2 : cfg.blockedReplanMeters**2);
     const queued=needsPlan && this.builds!==undefined && !this.builds.tryAcquire(this);
     if (!needsPlan) {
       this.revision = this.grid.revision;
@@ -77,8 +78,8 @@ export class NavigationAgent {
     let travel=speed*dt;
     while (this.route.length) {
       // A detour may already have carried us past a shared intermediate waypoint.
-      if(this.route.length>1 && this.shortcutIn<=0 && Vector3.DistanceSquared(pos,this.route[0])<1.5**2) {
-        this.shortcutIn=0.2;
+      if(this.route.length>1 && this.shortcutIn<=0 && Vector3.DistanceSquared(pos,this.route[0])<cfg.shortcutMeters**2) {
+        this.shortcutIn=cfg.shortcutIntervalSeconds;
         // Aim just beyond the corner. Neighbours need not all touch the same grid point.
         const corner=this.route[0], following=this.route[1], span=Vector3.Distance(corner,following);
         const exit=span<=1 ? following : Vector3.Lerp(corner,following,1/span);
@@ -108,7 +109,7 @@ export class NavigationAgent {
       this.skipVisibleWaypoints(pos);
     }
     if(queued)return 'queued';
-    return !this.door && Vector3.DistanceSquared(pos,goal)<0.04 ? 'arrived' : 'blocked';
+    return !this.door && Vector3.DistanceSquared(pos,goal)<cfg.arrivalMeters**2 ? 'arrived' : 'blocked';
   }
 
   private skipVisibleWaypoints(pos: Vector3): void {

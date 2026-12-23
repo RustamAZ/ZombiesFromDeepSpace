@@ -23,7 +23,7 @@ interface Handlers {
 const interactions:Record<NonNullable<InteractionActions['e']>,ActionId>={
   open:'openDoor',close:'close',cleanup:'collect',take:'take',launch:'launch',unload:'unload',
   buy:'buy',buyWall:'buy',buyAmmo:'buy',takeWall:'take',takeAmmo:'take',takePrize:'take',drink:'buy',
-  harvest:'harvest',replant:'fix',ingredient:'add',station:'use',navigate:'navigate'
+  harvest:'harvest',replant:'fix',ingredient:'add',sellBurger:'sell',station:'use',navigate:'navigate'
 };
 
 export class MobileControls {

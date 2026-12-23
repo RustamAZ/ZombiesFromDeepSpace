@@ -1,4 +1,3 @@
-import { playerConfig } from '../../player/config';
 import type { EnemyConfig } from '../Enemy';
 
 export const zombieImportedVisualConfig = {
@@ -31,12 +30,12 @@ export type VoxelZombieConfig = Readonly<EnemyConfig & {width:number; depth:numb
 }>;
 
 export const zombieConfig: VoxelZombieConfig = {
-  material:'hard', maxHealth:180, damage:10,
+  material:'hard', shatterWhenFrozen:true, maxHealth:180, damage:10,
   hitSlowSeconds:0.15, hitSlowFactor:0.25,
   attackLean:Math.PI/7,
   deathFallSeconds:0.34, deathFallLean:-Math.PI*0.42,
   personalSpaceRadius:0.55, collisionPadding:0.06,
-  chaseSpeed:playerConfig.runSpeed*0.7,
+  chaseSpeed:4.06,
   sightRange:32, sightAngle:160, proximityAwarenessRadius:3, alertedHearingRadius:7, attackRange:1.3,
   windup:0.2, recovery:1.1, attackVisualRecovery:0.2, wait:0.9, thinkInterval:0.2,
   headTurnLimit:Math.PI/4, headTurnSpeed:5, headRetargetAngle:Math.PI/180,

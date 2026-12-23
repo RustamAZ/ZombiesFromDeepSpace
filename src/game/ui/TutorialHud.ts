@@ -1,5 +1,6 @@
 import { Vector3, type Camera } from '@babylonjs/core';
 import type { TutorialScenario, TutorialStep } from '../levels/tutorial/TutorialScenario';
+import { tutorialRules } from '../levels/tutorial/rules';
 import type { WaveCleanup } from '../systems/cleanup/WaveCleanup';
 import type { shipAssistant } from './components/PlayerNotices';
 import './tutorial.css';
@@ -17,7 +18,7 @@ const quests:Record<TutorialStep,[string,string]>={
   unload:['Направь пылесос внутрь шлюза и выгрузи мусор.','Aim inside the airlock and empty the vacuum.'],
   close:['Отойди от проёма и дай шлюзу закрыться.','Step back and let the airlock close.'],
   eject:['А теперь смело жми кнопку «Сброс»!','Now press the Eject button!'],
-  buyAmmo:['Держи 13 монет. Купи ящик патронов для нашей турели.','Here are 13 coins. Buy an ammo crate for our turret.'],
+  buyAmmo:[`Монеты на припасы (+${tutorialRules.supplyCoins}). Купи ящик патронов для нашей турели.`,`Here are ${tutorialRules.supplyCoins} coins. Buy an ammo crate for our turret.`],
   takeAmmo:['Подними ящик с патронами.','Pick up the ammo crate.'],
   deliver:['Отнеси ящик к первой турели и положи рядом с ней.','Carry the crate to your first turret and set it down beside it.'],
   buyTurret:['Давай купим и установим вторую турель!','Let’s buy and install another turret!'],

@@ -5,7 +5,8 @@ import { heldItemSwitchConfig } from './view/heldItemSwitch/config';
 type SwitchPhase = 'idle' | 'lowering' | 'raising';
 
 export class PlayerEquipment {
-  readonly slots: readonly WeaponSlot[];
+  private readonly ordered:WeaponSlot[];
+  get slots():readonly WeaponSlot[]{return this.ordered;}
   private selected: WeaponSlot;
   private visibleSlot: WeaponSlot;
   private switchPhase: SwitchPhase = 'idle';
@@ -22,11 +23,17 @@ export class PlayerEquipment {
       if (orders.has(slot.order)) throw new Error(`Duplicate equipment slot order: ${slot.order}`);
       ids.add(slot.id); orders.add(slot.order);
     }
-    this.slots = [...slots].sort((a, b) => a.order - b.order);
+    this.ordered = [...slots].sort((a, b) => a.order - b.order);
     const selected = this.slots.find(slot => slot.id === initialSlotId);
     if (!selected) throw new Error(`Initial equipment slot is missing: ${initialSlotId}`);
     this.selected = selected;
     this.visibleSlot = selected;
+  }
+
+  add(slot:WeaponSlot){
+    if(this.ordered.some(s=>s.id===slot.id || s.order===slot.order))throw new Error('Duplicate slot '+slot.id);
+    this.ordered.push(slot);
+    this.ordered.sort((a,b)=>a.order-b.order);
   }
 
   get switching(){return this.switchPhase!=='idle';}

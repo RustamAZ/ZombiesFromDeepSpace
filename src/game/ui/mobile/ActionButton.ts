@@ -8,6 +8,7 @@ const actions={
   refill:['cartridge','cyan'],
   upgrade:['upgrade','gold'],
   buy:['cart','gold'],
+  sell:['burger','gold'],
   harvest:['pumpkin','cyan'],
   take:['lift','cyan'],
   close:['openDoor','cyan'],

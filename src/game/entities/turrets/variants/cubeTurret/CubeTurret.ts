@@ -75,7 +75,7 @@ export class CubeTurret extends Turret {
     const difference=Math.atan2(Math.sin(desired-current),Math.cos(desired-current));
     const step=Math.max(-this.config.turnRadiansPerSecond*dt,Math.min(this.config.turnRadiansPerSecond*dt,difference));
     this.visual.setYaw(current+step);
-    if (this.config.autoFire && Math.abs(difference)<0.08 && timeSeconds>=this.nextShotAt) {
+    if (this.config.autoFire && Math.abs(difference)<this.config.fireToleranceRadians && timeSeconds>=this.nextShotAt) {
       const visible=confirmed ? true : this.targeting.canSee(target);
       if(visible===true)this.tryFire(timeSeconds);
       else if(visible===false) this.targeting.forget();
@@ -133,7 +133,12 @@ export class CubeTurret extends Turret {
     if(restored>0)this.visual.playBoost();
     return restored;
   }
-  reload(amount: number): number { if (amount<=0) return 0; const loaded=Math.min(amount,this.maxAmmo-this.currentAmmo); this.currentAmmo+=loaded; return loaded; }
+  reload(amount: number): number {
+    if (amount<=0) return 0;
+    const loaded=Math.min(amount,this.maxAmmo-this.currentAmmo);
+    this.currentAmmo+=loaded;
+    return loaded;
+  }
   rebuildEmpty():void {
     const wasDestroyed = this.destroyed;
     this.currentHealth=this.maxHealth;

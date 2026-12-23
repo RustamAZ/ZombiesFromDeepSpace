@@ -57,12 +57,12 @@ export class GreenhouseRoom implements RoomModule {
   action(ray:Ray,buying:boolean):InteractionActions|undefined {
     if (this.ctx.carry.item) return;
     if (buying && this.soda.available && Vector3.DistanceSquared(this.button,ray.origin)<=cfg.reach**2 &&
-        this.ctx.aiming.at(ray,this.button,.6))
+        this.ctx.aiming.at(ray,this.button,cfg.soda.aimRadiusMeters))
       return {e:'drink',ePosition:this.button,buyCost:this.soda.price,eLabel:'Лимонад +'+cfg.soda.bonusPercent+'% урона'};
     for (const bed of this.objectives) {
       if (bed.stage!=='ripe' && (bed.isAlive || !buying)) continue;
-      const point=bed.isAlive ? bed.eyes : bed.feet.add(new Vector3(0,.42,0));
-      if (Vector3.DistanceSquared(point,ray.origin)>cfg.reach**2 || !this.ctx.aiming.at(ray,point,1.04)) continue;
+      const point=bed.isAlive ? bed.eyes : bed.feet.add(new Vector3(0,cfg.planter.repairHeightMeters,0));
+      if (Vector3.DistanceSquared(point,ray.origin)>cfg.reach**2 || !this.ctx.aiming.at(ray,point,cfg.planter.aimRadiusMeters)) continue;
       return bed.isAlive ? {e:'harvest',ePosition:bed.eyes} :
         {e:'replant',ePosition:bed.eyes,buyCost:cfg.planter.repairPrice};
     }

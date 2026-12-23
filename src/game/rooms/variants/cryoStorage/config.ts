@@ -4,8 +4,8 @@ export const cryoConfig={
   kind:'cryoStorage',model:'cryo-storage.glb?v=a171383d',inspectionWindow:true,
   width:20,narrowWidth:11,length:20,height:5.5,exitHeight:0,turretLimit:4,
   reach:3.2,
-  generator:{health:150,repairPrice:8,priority:10,halfWidth:1.81,height:2.8,visualRadiusMeters:4},
-  frostCola:{price:15,waves:3,bonusPercent:30},
+  generator:{health:150,repairPrice:8,priority:10,approachGapMeters:.1,halfWidth:1.81,height:2.8,visualRadiusMeters:4},
+  frostCola:{price:15,waves:3,bonusPercent:30,dispenseSeconds:57/24,aimRadiusMeters:.6},
   // Exposure thresholds are measured from entry into the active room.
   enemies:{lightSeconds:1,mediumSeconds:2,iceSeconds:3,lightSpeed:.75,mediumSpeed:.45,
     frozenSeconds:2,thawedSeconds:1},

@@ -39,8 +39,9 @@
 .nav-compass {color:#ffd05c;font-size:3cqw;text-shadow:0 0 1cqw #ff8e27}
 .nav-frame h2,.nav-frame h3 {margin:0; font-size:2.55cqw; font-weight:900;text-transform:uppercase;letter-spacing:.06cqw}
 .nav-frame h2 strong {color:var(--nav-cyan);padding-left:.6cqw}
-.nav-location {margin-left:auto;color:#a6c5d3}
-.nav-location b {color:#ffce5f;margin:0 1.5cqw 0 .45cqw}
+.nav-heading {display:flex;flex-direction:column;margin-right:auto;line-height:1.15;gap:.22cqw}
+.nav-location {color:#a6c5d3}
+.nav-location b {color:#ffce5f;margin-left:.45cqw}
 .nav-frame .nav-close {width:4.85cqw;height:4.85cqw;background:#132636;padding:1.04cqw;clip-path:polygon(16% 0,84% 0,100% 16%,100% 84%,84% 100%,16% 100%,0 84%,0 16%)}
 .nav-frame .nav-close:hover,.nav-frame .nav-close:focus-visible {background:#c95229}
 .nav-chart {
@@ -68,14 +69,11 @@
 .nav-node.exit {width:5.7cqw;height:5.7cqw}
 .nav-node.exit span {top:104%;color:#ffd170;font-size:1.22cqw}
 .nav-node.exit small {top:138%;color:#74ffe2;font-size:1.05cqw}
-.nav-row strong.nav-league {font-size:1.42cqw;gap:.45cqw}
-.nav-rank {display:inline-flex}
-.nav-rank.wood {--face:#e39a60;--edge:#ae6139}
-.nav-rank.silver {--face:#e4efff;--edge:#889db9}
-.nav-rank.gold {--face:#ffe046;--edge:#ef9424}
-.nav-rank.diamond {--face:#60fff9;--edge:#368bff;transform:scale(1.23);margin:0 .2cqw}
-.nav-rank path[fill="#fff5e3"] {fill:var(--face)}
-.nav-rank path[fill="#c3b9dd"] {fill:var(--edge)}
+.nav-threat {display:inline-flex;--face:#fff5e3;--edge:#c3b9dd}
+.nav-trial {color:#ffd170}
+.nav-threat.diamond {--face:#60fff9;--edge:#368bff;transform:scale(1.23);margin:0 .2cqw}
+.nav-threat path[fill="#fff5e3"] {fill:var(--face)}
+.nav-threat path[fill="#c3b9dd"] {fill:var(--edge)}
 .nav-node[aria-pressed=true]::before,.nav-node[aria-current]::before {
   content:'';position:absolute;inset:7%;border:.25cqw solid #ffca43;box-shadow:0 0 1cqw #ffb21785;border-radius:50%;pointer-events:none;
 }
@@ -100,7 +98,23 @@
 .nav-row svg:last-child {margin-right:.46cqw}
 .nav-contract,.nav-warning {margin:.3cqw 0 1cqw;padding:1.08cqw 1.25cqw;background:#0c2032;border-left:.38cqw solid #42e7ea}
 .nav-contract small {display:block;color:#78eaf4;margin-bottom:.45cqw;font-size:1.26cqw}
+.nav-transmission {display:block;font-size:1.46cqw;line-height:1.36}
+.nav-forces,.nav-tactic {display:block;font-size:1.24cqw;line-height:1.25;margin-top:.32cqw}
+.nav-forces {color:#ffd472}
+.nav-tactic {color:#c6e4ed}
+.nav-frame aside:has(.nav-quest-reward,.nav-trial) {min-height:0;overflow-y:auto}
+.nav-frame aside:has(.nav-quest-reward,.nav-trial) .nav-profile canvas {width:6cqw;height:6cqw}
+.nav-frame aside:has(.nav-quest-reward,.nav-trial) .nav-contract {padding:.6cqw 1cqw;margin-bottom:.5cqw}
+.nav-quest-reward {background:linear-gradient(105deg,#175263,#112b3f 75%)}
+.nav-quest-reward .nav-row {height:auto;border:0;font-size:1.48cqw}
+.nav-quest-reward strong {white-space:nowrap}
 .nav-extra {gap:.65cqw;margin-bottom:.4cqw;font-size:1.48cqw}
+.nav-room-reward {display:flex;align-items:center;justify-content:space-between;color:#a3d8e6;font-size:1.35cqw;padding-bottom:.9cqw}
+.nav-room-reward .nav-extra {color:#78eaf4;margin:0}
+.nav-discovery {font-size:1.26cqw;line-height:1.25;color:#ffe1a0;margin-bottom:.75cqw}
+.nav-frame aside:has(.nav-discovery) {overflow-y:auto;min-height:0}
+.nav-frame aside:has(.nav-discovery) .nav-profile canvas {width:6.4cqw;height:6.4cqw}
+.nav-frame aside:has(.nav-discovery) .nav-contract {padding:.6cqw 1cqw;margin-bottom:.55cqw}
 .nav-signal {color:#190f37;background:#d690ff;border-radius:50%;display:grid;place-items:center;line-height:1;font-size:1em}
 .nav-warning {border-color:#ffb12b;color:#ffdf94;font-size:1.78cqw;line-height:1.45;margin-top:3cqw}
 .nav-frame .nav-jump {margin-top:auto;min-height:5.48cqw;background:#ffbd36;color:#172733;box-shadow:inset 0 -.5cqw #db7720,inset 0 .23cqw #ffe591;
@@ -117,4 +131,9 @@
 .nav-frame .nav-end {background:#132636;color:#ffce5f;font-size:1.28cqw;padding:1cqw;margin-right:.85cqw;border-radius:.5cqw}
 .nav-frame .nav-end[data-confirm] {background:#a13c3f;color:white}
 .nav-frame .nav-end:disabled {color:#b4c8d3;cursor:default}
+.nav-node > .nav-signal {
+  position:absolute;right:-12%;top:-10%;width:2.55cqw;height:2.55cqw;
+  font-size:1.9cqw;border: .16cqw solid white;box-shadow:0 0 .8cqw #a156ff;
+}
+.nav-node > .delivery-marker {background:#6bfff5;box-shadow:0 0 .8cqw #33fff6}
 .nav-node small.nav-done {color:var(--nav-cyan);font-size:1.55cqw}

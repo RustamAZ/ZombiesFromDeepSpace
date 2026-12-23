@@ -1,3 +1,4 @@
+import { spawnConfig } from '../../systems/waves/config';
 import { Scene, Vector3 } from '@babylonjs/core';
 import { VoxelDebrisController } from '../../systems/destruction/VoxelDebrisController';
 import { NavigationGrid } from '../../systems/navigation/NavigationGrid';
@@ -57,21 +58,21 @@ export class ZombiePopulation {
     private readonly grid: NavigationGrid, private readonly debris: VoxelDebrisController,
     obstacleBreaker: ZombieObstacleBreaker, private readonly damage: WorldDamageTargets,
     private readonly coreTarget: EnemyTarget, readonly enemies: ZombieActor[], private readonly defenses: TurretDeployment,
-    private readonly cleanupButtons: readonly CleanupButton[], private readonly reward: (position: Vector3) => void,
+    private readonly cleanupButtons: readonly CleanupButton[], private readonly reward: (position: Vector3,elite:boolean) => void,
     private readonly appearance: ZombieAppearance, private readonly profiler?: FrameMetrics,
-    mechanisms?:MechanismsIn,private readonly visibility?:RoomVisibility) {
+    mechanisms?:MechanismsIn,private readonly visibility?:RoomVisibility,delivery?:readonly EnemyTarget[]) {
     this.zombieVisualMode = appearance.mode;
     this.zombieDestructionEnabled = appearance.destructionEnabled;
     const { level } = layout;
     const { rooms } = level;
     this.shots=new EnemyShots(scene);
-    this.spacing=Math.max(zombieConfig.personalSpaceRadius,flyZombieConfig.personalSpaceRadius)*2+.3;
+    this.spacing=Math.max(zombieConfig.personalSpaceRadius,flyZombieConfig.personalSpaceRadius)*2+spawnConfig.spacingMarginMeters;
     if (level.maxPathBuildsPerFrame !== undefined)
       this.pathBuilds = new PathBuildQueue(level.maxPathBuildsPerFrame);
     this.world = {
       grid, debris, obstacleBreaker, core: coreTarget, crowd: new CrowdIndex(),
       passages: new RoomPassages(layout, 'core', grid.radius),
-      mechanisms, turretsIn: id => this.defenses.inRoom(id),
+      mechanisms, delivery, turretsIn: id => this.defenses.inRoom(id),
       pathBuilds: this.pathBuilds, profiler
     };
     this.spawnRooms = (level.spawnRoomIds ?? (layout.boarding ? [] : ['spawn'])).map(id => {
@@ -91,6 +92,10 @@ export class ZombiePopulation {
     this.zombieDestructionEnabled = enabled;
     for (const enemy of [...this.enemies, ...this.mannequins])
       if (!enemy.deathComplete) enemy.setDestructionEnabled(enabled);
+  }
+
+  refreshPassages(){
+    this.world.passages=new RoomPassages(this.layout,'core',this.grid.radius);
   }
 
   private prepare(kind = this.layout.level.waveEnemy, elite=false) {
@@ -119,12 +124,20 @@ export class ZombiePopulation {
     if (this.profiler) this.profiler.addZombie('prepare', this.profiler.stamp() - started);
   }
 
+  spawnResident(position:Vector3,hp?:number){
+    const enemy=this.create(position,false,this.prepare('Zombie'));
+    if(hp!==undefined)enemy.restoreHp(hp);
+    return enemy;
+  }
+
   spawn(kind?: EnemyKind, elite=false, door?:SlidingDoor, nextPack=false): Enemy | undefined {
     const started = this.profiler?.stamp() ?? 0;
     const port=this.layout.boarding;
     if(port && door && !boardingClearance(port,door.position,door.passage.passable,this.enemies,nextPack))return;
     const position = this.zombieSpawnPosition();
-    if (!position) return undefined;
+    if (!position) {
+      return undefined;
+    }
     const zombie = this.create(position, false, this.prepared.shift() ?? this.prepare(kind,elite));
     if (this.profiler) this.profiler.addZombie('spawn', this.profiler.stamp() - started);
     return zombie;
@@ -133,12 +146,15 @@ export class ZombiePopulation {
   private boardingSpawnPosition(): Vector3 | undefined {
     const port = this.layout.boarding!;
     const spacing = this.spacing;
-    for (let i=0;i<9;i++) {
-      const spot = (this.spawnCursor+i)%9;
-      const p = port.point((spot%3-1)*1.22,port.length+1.18+Math.floor(spot/3)*spacing);
+    const {columns,rows,columnStepMeters,firstRowMeters}=spawnConfig.boarding;
+    const count=columns*rows;
+    for (let i=0;i<count;i++) {
+      const spot = (this.spawnCursor+i)%count;
+      const x=(spot%columns-(columns-1)/2)*columnStepMeters;
+      const p = port.point(x,port.length+firstRowMeters+Math.floor(spot/columns)*spacing);
       if (this.grid.passable(p,p) && this.enemies.every(e =>
         e.state==='dead' || Vector3.DistanceSquared(e.position,p)>=spacing*spacing)) {
-        this.spawnCursor=(spot+1)%9;
+        this.spawnCursor=(spot+1)%count;
         return p;
       }
     }
@@ -147,7 +163,7 @@ export class ZombiePopulation {
   private create(position:Vector3, stationary:boolean, prepared?:ZombieSpawnModels|FlyZombieSpawnModels):ZombieActor {
     const models=stationary ? undefined : prepared ?? this.prepare();
     const options={visualMode:this.zombieVisualMode, destructionEnabled:this.zombieDestructionEnabled,
-      onDefeated:stationary ? ()=>{} : this.reward};
+      onDefeated:stationary ? ()=>{} : (point:Vector3)=>this.reward(point,!!models?.config.elite)};
     let zombie:ZombieActor;
     if(models instanceof FlyZombieSpawnModels)zombie=new FlyZombie(this.scene,position,this.world,options,models,this.shots);
     else {
@@ -168,16 +184,16 @@ export class ZombiePopulation {
     const room = this.spawnRooms[this.spawnCursor];
     this.spawnCursor = (this.spawnCursor + 1) % this.spawnRooms.length;
     const {x: centerX, z: centerZ} = this.layout.center(room);
-    const inset = this.grid.radius + 0.5, extent = this.layout.radius(room) - inset;
+    const inset = this.grid.radius + spawnConfig.room.wallInsetMeters, extent = this.layout.radius(room) - inset;
     const minDistance = this.spacing ** 2;
     const available = (position: Vector3): boolean =>
       this.layout.contains(room, position, inset) &&
       this.grid.passable(position, position) &&
-      this.defenses.turrets.every(turret => Vector3.DistanceSquared(position, turret.position) > 1.6 ** 2) &&
+      this.defenses.turrets.every(turret => Vector3.DistanceSquared(position, turret.position) > spawnConfig.room.turretClearanceMeters ** 2) &&
       this.enemies.every(enemy => enemy.state === 'dead' ||
         Vector3.DistanceSquared(position, enemy.position) >= minDistance) &&
       this.cleanupButtons.every(button => Vector3.DistanceSquared(position, button.position) > minDistance);
-    for (let attempt = 0; attempt < 48; ++attempt) {
+    for (let attempt = 0; attempt < spawnConfig.room.randomAttempts; ++attempt) {
       const position = new Vector3(centerX + (Math.random() * 2 - 1) * extent, 0, centerZ + (Math.random() * 2 - 1) * extent);
       if (available(position)) return position;
     }

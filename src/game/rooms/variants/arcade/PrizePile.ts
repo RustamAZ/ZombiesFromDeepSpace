@@ -33,7 +33,7 @@ export class PrizePile {
     panel(cfg.chuteX+.375,1.61,.4,.04,.77,.77);
     panel(cfg.chuteX,1.61,.008,.74,.77,.04);
     // Stagger the drops so repeated types settle in different orientations.
-    const kinds=[...plushKinds,...plushKinds,...plushKinds];
+    const kinds=Array.from({length:cfg.pile.copiesPerKind},()=>plushKinds).flat();
     for(let i=0;i<kinds.length;i++){
       const j=i+Math.floor(Math.random()*(kinds.length-i));
       [kinds[i],kinds[j]]=[kinds[j],kinds[i]];
@@ -49,7 +49,7 @@ export class PrizePile {
   private body(mesh:Mesh,dynamic:boolean){
     mesh.computeWorldMatrix(true);
     const agg=new PhysicsAggregate(mesh,dynamic?PhysicsShapeType.CONVEX_HULL:PhysicsShapeType.BOX,
-      {mass:dynamic ? .32 : 0,restitution:.15,friction:.64},mesh.getScene());
+      {mass:dynamic ? cfg.pile.massKg : 0,restitution:cfg.pile.restitution,friction:cfg.pile.friction},mesh.getScene());
     agg.shape.filterMembershipMask=agg.shape.filterCollideMask=prizeGroup;
     return agg;
   }
@@ -60,7 +60,7 @@ export class PrizePile {
     const offset=Vector3.TransformNormal(mesh.getBoundingInfo().boundingBox.center,mesh.computeWorldMatrix(true));
     mesh.position.copyFrom(this.view.at('Star_Catcher',x,y,z)).subtractInPlace(offset);
     const body=this.body(mesh,true);
-    body.body.setAngularDamping(.56);
+    body.body.setAngularDamping(cfg.pile.angularDamping);
     this.toys.push({kind,mesh,body});
   }
   local(toy:Prize){
@@ -86,10 +86,10 @@ export class PrizePile {
       if(toy===winner)continue;
       const p=this.local(toy);
       const distance=Math.hypot(p.x-x,p.z-z);
-      if(distance>.54)continue;
+      if(distance>cfg.pile.pushRadiusMeters)continue;
       const push=toy.mesh.position.subtract(this.view.at('Star_Catcher',x,p.y,z));
-      push.y=.15;
-      toy.body.body.applyImpulse(push.normalize().scale(.11),toy.mesh.position);
+      push.y=cfg.pile.pushLiftMeters;
+      toy.body.body.applyImpulse(push.normalize().scale(cfg.pile.impulse),toy.mesh.position);
     }
     if(!winner)return;
     this.toys.splice(this.toys.indexOf(winner),1);

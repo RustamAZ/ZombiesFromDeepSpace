@@ -1,4 +1,5 @@
 export const navigationComputerConfig = {
+  targetHeightMeters:1.8, targetDepthMeters:1.06,
   reachMeters:3.3, aimRadiusMeters:1.55,
   screen:{width:3.12,height:1.56,y:2.035,z:.657},
   // Metres from the back of the cabinet.

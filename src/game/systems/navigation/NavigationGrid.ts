@@ -1,3 +1,4 @@
+import { navigationConfig } from './config';
 import { Vector3 } from '@babylonjs/core';
 import createGraph from 'ngraph.graph';
 import { NavigationRoutes, type NavigationEdge, type NavigationScope } from './NavigationRoutes';
@@ -206,6 +207,8 @@ export class NavigationGrid {
 
   build(): void {
     this.clearPaths();
+    this.graph.clear();
+    this.geometry.nodes.clear();
     for (const [k, solids] of this.geometry.columns) {
       const [x,z] = k.split(':').map(Number);
       const ids: string[] = [];
@@ -219,7 +222,7 @@ export class NavigationGrid {
     this.graph.forEachNode(n => {
       for (const [dx,dz] of [[1,0],[0,1],[1,1],[-1,1]]) {
         for (const id of this.geometry.nodes.get(key(n.data.x+dx,n.data.z+dz)) ?? []) {
-          if (Math.abs(this.graph.getNode(id)!.data.y-n.data.y) <= 0.55) this.routes.connect(n.id, id);
+          if (Math.abs(this.graph.getNode(id)!.data.y-n.data.y) <= navigationConfig.maxStepMeters) this.routes.connect(n.id, id);
         }
       }
     });
@@ -327,13 +330,14 @@ export class NavigationGrid {
     if (forward.lengthSquared()<0.01) return [];
     forward.normalize();
     const side=new Vector3(forward.z,0,-forward.x);
-    const laneSpacing=this.radius*2+0.05;
+    const {breach}=navigationConfig;
+    const laneSpacing=this.radius*2+breach.laneGapMeters;
     let anchor=planned;
-    if (!anchor || Vector3.DistanceSquared(from,anchor.min.add(anchor.max).scaleInPlace(0.5))>25) {
+    if (!anchor || Vector3.DistanceSquared(from,anchor.min.add(anchor.max).scaleInPlace(0.5))>breach.anchorRangeMeters**2) {
       anchor=undefined;
       for (const offset of [0,-laneSpacing,laneSpacing]) {
         const origin=from.add(side.scale(offset));
-        anchor=this.breakableAhead(origin,origin.add(forward),4.5);
+        anchor=this.breakableAhead(origin,origin.add(forward),breach.searchRangeMeters);
         if (anchor) break;
       }
     }
@@ -343,7 +347,7 @@ export class NavigationGrid {
       // Approach the near face of a wide obstacle. Its length is not the striking distance.
       const wideX=anchor.max.x-anchor.min.x>=anchor.max.z-anchor.min.z;
       const axis=wideX?'x':'z', face=wideX?'z':'x';
-      const edge=from[face]>center[face] ? anchor.max[face]+this.radius+.08 : anchor.min[face]-this.radius-.08;
+      const edge=from[face]>center[face] ? anchor.max[face]+this.radius+breach.standOffMeters : anchor.min[face]-this.radius-breach.standOffMeters;
       const spots=[];
       for (const offset of [0,-laneSpacing,laneSpacing]) {
         const position=center.clone();
@@ -356,13 +360,13 @@ export class NavigationGrid {
       return spots;
     }
     const cellSize=Math.max(anchor.max.x-anchor.min.x,anchor.max.z-anchor.min.z);
-    const standOff=this.radius+cellSize/2+0.08;
+    const standOff=this.radius+cellSize/2+breach.standOffMeters;
     const spots: {position:Vector3;cell:NavigationCell}[]=[];
     for (const offset of [0,-laneSpacing,laneSpacing,-laneSpacing*2,laneSpacing*2]) {
       const lane=center.add(side.scale(offset));
       const position=lane.subtract(forward.scale(standOff)); position.y=from.y;
       if (!this.passable(position,position)) continue;
-      const cell=this.breakableAhead(position,lane,standOff+0.35);
+      const cell=this.breakableAhead(position,lane,standOff+breach.probeExtensionMeters);
       if (cell) spots.push({position,cell});
     }
     return spots;

@@ -1,4 +1,5 @@
 import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF';
+import { repairGeometry } from './TurretRepairPreview';
 import {
   type AnimationGroup, AssetContainer, LoadAssetContainerAsync, type Node, type Scene, type Skeleton
 } from '@babylonjs/core';
@@ -8,10 +9,12 @@ export interface ImportedTurretInstance {
   readonly animations: readonly AnimationGroup[];
   readonly skeletons: readonly Skeleton[];
   readonly prefix: string;
+  repairModel():ReturnType<typeof repairGeometry>;
 }
 
 export class ImportedTurretAsset {
   private nextId=0;
+  private repairData?:ReturnType<typeof repairGeometry>;
   private constructor(private readonly container:AssetContainer) {}
 
   static async load(scene:Scene):Promise<ImportedTurretAsset> {
@@ -29,7 +32,7 @@ export class ImportedTurretAsset {
     // indicator power and damage state otherwise.
     const instance=this.container.instantiateModelsToScene(name=>`${prefix}${name}`,false);
     return {roots:instance.rootNodes,animations:instance.animationGroups,
-      skeletons:instance.skeletons,prefix};
+      skeletons:instance.skeletons,prefix,repairModel:()=>this.repairData??=repairGeometry(this.container)};
   }
 
   dispose():void {

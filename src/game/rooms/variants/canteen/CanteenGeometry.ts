@@ -29,6 +29,9 @@ export function canteenGeometry({scene,grid,center}:RoomMount,visual:CanteenVisu
     box(local.x,counter.height/2,local.z,counter.width,counter.height,counter.depth);
   }
   box(4.392,1.53,-10.46,2.2,3.06,1.48);
+  const kiosk=canteenConfig.kiosk;
+  box((width-kiosk.depthMeters)/2,kiosk.heightMeters/2,visual.anchor('Kiosk_Use').z-center.z,
+    kiosk.depthMeters,kiosk.heightMeters,kiosk.widthMeters);
   for (const [left,right,z] of [[5.55,8.5,-10.19],[-7.96,-3.38,-10.19],[3.38,7.96,10.19],[-8.8,-3.38,10.19]])
     box((left+right)/2,.53,z,right-left,1.06,1.18);
   return ()=>{for (const mesh of solids) mesh.dispose();};

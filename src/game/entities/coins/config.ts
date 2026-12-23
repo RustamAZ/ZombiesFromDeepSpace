@@ -1,7 +1,10 @@
 export const coinConfig={
   size:0.38,
   pickupRadius:0.55,
+  pickupHeight:0.65,
   spawnHeight:0.65,
+  boardingThresholdMeters:.32,
+  boardingDropInsetMeters:.9,
   magnetRadius:2.5,
   magnetSpeed:5,
   bobHeight:0.08,

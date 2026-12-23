@@ -50,10 +50,10 @@ export class ConstructionShop {
   interaction(position: Vector3, aim: Ray, canPurchase: boolean): InteractionActions | undefined {
     const kit = this.kit;
     if (!this.carry.item && kit.inWorld && Vector3.Distance(position, kit.position) <= buildingConfig.kitReach &&
-      this.aiming.at(aim, kit.position, constructionKitConfig.size * 0.7)) return { e: 'take', ePosition: kit.position.clone() };
+      this.aiming.at(aim, kit.position, constructionKitConfig.size * buildingConfig.kitAimSizeFraction)) return { e: 'take', ePosition: kit.position.clone() };
     if (!this.carry.item && canPurchase &&
       Vector3.Distance(aim.origin, this.station.button) <= buildingConfig.kitReach &&
-      this.aiming.at(aim, this.station.button, 0.55)) {
+      this.aiming.at(aim, this.station.button, buildingConfig.shopButtonRadiusMeters)) {
       const shopBlock = this.shopBlock();
       return shopBlock ? { shopBlock } : { e: 'buy', ePosition: this.station.button, buyCost: this.price };
     }
@@ -139,13 +139,13 @@ export class ConstructionShop {
     const roomId = this.layout.nearestRoomId(point.x, point.z);
     const cell = this.placement.candidate(point, roomId, this.layout.center(roomId)), p = cell.position;
     if (this.placement.hasFixedSlots(roomId) && Vector3.DistanceSquared(point,p)>buildingConfig.slotSnapRadiusMeters**2) return;
-    const delta = p.add(new Vector3(0, 0.06, 0)).subtract(aim.origin), reach = delta.length();
+    const delta = p.add(new Vector3(0, buildingConfig.placementAimHeightMeters, 0)).subtract(aim.origin), reach = delta.length();
     const visible = reach <= buildingConfig.reach && !this.scene.pickWithRay(new Ray(aim.origin, delta.scale(1 / reach), reach),
       mesh => mesh.isEnabled() && (mesh.metadata?.placementBlocker ||
         mesh.isPickable && mesh.checkCollisions && !mesh.metadata?.voxelDebris))?.hit;
     const valid = visible && this.cellFits(cell, definition.footprint, this.placementBlockers()) &&
-      Vector3.Distance(p, position) > 1.3 &&
-      this.enemies.every(e => e.state === 'dead' || Vector3.Distance(p, e.position) > 1.5);
+      Vector3.Distance(p, position) > buildingConfig.playerClearanceMeters &&
+      this.enemies.every(e => e.state === 'dead' || Vector3.Distance(p, e.position) > buildingConfig.enemyClearanceMeters);
     this.candidate = { ...cell, valid };
   }
   snapshot(){

@@ -52,9 +52,9 @@ export class AmmoStorageRoom implements RoomModule {
     const pickup=this.bench.pickup(ray);
     if (pickup) return {e:'takeWall',ePosition:pickup};
     if (!buying) return;
-    if (this.soda.available && Vector3.Distance(this.button,ray.origin)<cfg.reach && this.ctx.aiming.at(ray,this.button,.6))
+    if (this.soda.available && Vector3.Distance(this.button,ray.origin)<cfg.reach && this.ctx.aiming.at(ray,this.button,cfg.soda.aimRadiusMeters))
       return {e:'drink',ePosition:this.button,buyCost:this.soda.price};
-    if (this.bench.available && Vector3.Distance(this.table,ray.origin)<cfg.reach && this.ctx.aiming.at(ray,this.table,1.12))
+    if (this.bench.available && Vector3.Distance(this.table,ray.origin)<cfg.reach && this.ctx.aiming.at(ray,this.table,cfg.bench.aimRadiusMeters))
       return {e:'buyWall',ePosition:this.table,buyCost:cfg.bench.price};
   }
   interact(action:InteractionActions) {
@@ -67,7 +67,7 @@ export class AmmoStorageRoom implements RoomModule {
   drop(position:Vector3) { return this.bench.drop(position); }
   private canRepair(ray:Ray,reach:number) {
     return !this.conveyor.isAlive && Vector3.Distance(this.conveyor.eyes,ray.origin)<reach &&
-      this.ctx.aiming.at(ray,this.conveyor.eyes,.85);
+      this.ctx.aiming.at(ray,this.conveyor.eyes,cfg.conveyor.aimRadiusMeters);
   }
   repair(ray:Ray,reach:number) {
     return this.canRepair(ray,reach) && this.conveyor.repair(this.ctx.spend);
