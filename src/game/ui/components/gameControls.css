@@ -74,6 +74,7 @@
   display:grid; gap:1.18em; font-weight:650;
 }
 .gc-body footer { display:grid; grid-template-columns:1fr 1.25fr; gap:1em; margin:.25em 0 .36em }
+.gc-body [data-unstuck] { grid-column:1/-1 }
 .gc-body p { margin:0 }
 .gc-range { display:grid; grid-template-columns:1fr auto; gap:.3em }
 .gc-range output { font-weight:850; color:#8bf9f1 }
@@ -105,6 +106,8 @@
   .gc-body { gap:.7em; padding:.85em }
   .gc-body:has(.gc-range) { grid-template-columns:1fr 1fr; column-gap:1.7em }
   .gc-body footer { grid-column:1/-1 }
+  .gc-body footer:has([data-unstuck]) { grid-template-columns:1fr 1fr 1.25fr }
+  .gc-body [data-unstuck] { grid-column:auto }
 }
 @media (prefers-reduced-motion:reduce) {
   .gc-dialog[open] { animation:none }

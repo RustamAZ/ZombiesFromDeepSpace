@@ -1,4 +1,5 @@
-import type { Vector3 } from '@babylonjs/core';
+import { Vector3 } from '@babylonjs/core';
+import { interactionConfig } from '../../systems/interaction/config';
 
 export interface TurretUpgrade {
   readonly level: number;
@@ -15,6 +16,9 @@ export abstract class Turret {
   abstract readonly maxAmmo: number;
   abstract readonly isDestroyed: boolean;
   abstract readonly position: Readonly<Vector3>;
+  isWithinHammerRange(feet: Vector3): boolean {
+    return Vector3.DistanceSquared(feet, this.position) <= interactionConfig.hammerFixtureRangeMeters ** 2;
+  }
   abstract update(dt: number, timeSeconds: number): void;
   abstract tryFire(timeSeconds: number): boolean;
   abstract takeDamage(amount: number): void;

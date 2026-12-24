@@ -1,4 +1,4 @@
-import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
+import { Color3, Mesh, MeshBuilder, type Ray, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import type { SlidingDoorState } from '../doors/SlidingDoor';
 import { airlockDoorConfig as config } from './config';
 
@@ -12,8 +12,9 @@ export class AirlockDoor {
   private progress=0;
   private locked=false;
 
-  constructor(scene:Scene,readonly position:Vector3,readonly yaw:number,width:number,
-    private readonly lift?:(progress:number)=>void,target?:Vector3) {
+  constructor(scene:Scene,readonly position:Vector3,readonly yaw:number,private readonly width:number,
+    private readonly lift?:(progress:number)=>void,target?:Vector3,
+    private readonly opening:{floor:number;height:number}={floor:0,height:config.heightMeters}) {
     const axis=new Vector3(Math.cos(yaw),0,-Math.sin(yaw));
     this.interactionTarget=target ?? position.add(new Vector3(0,config.heightMeters/2,0));
     const count=Math.ceil(width/(2*config.blockerRadiusMeters));
@@ -43,6 +44,17 @@ export class AirlockDoor {
   }
   inRange(point:Vector3):boolean {
     return Vector3.DistanceSquared(point,this.position)<=this.config.interactionRange**2;
+  }
+  openingHit(aim:Ray):Vector3|undefined {
+    const sin=Math.sin(this.yaw), cos=Math.cos(this.yaw);
+    const forward=aim.direction.x*sin+aim.direction.z*cos;
+    if(forward<=0)return;
+    const distance=((this.position.x-aim.origin.x)*sin+(this.position.z-aim.origin.z)*cos)/forward;
+    if(distance<0 || distance>aim.length)return;
+    const hit=aim.origin.add(aim.direction.scale(distance));
+    const across=(hit.x-this.position.x)*cos-(hit.z-this.position.z)*sin;
+    const aboveSill=hit.y-this.position.y-this.opening.floor;
+    if(Math.abs(across)<=this.width/2 && aboveSill>=0 && aboveSill<=this.opening.height)return hit;
   }
   tryInteract(playerPosition:Vector3):boolean {
     if(this.locked || !this.inRange(playerPosition)) return false;

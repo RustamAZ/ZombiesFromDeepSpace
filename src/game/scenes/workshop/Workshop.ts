@@ -1,3 +1,4 @@
+import { observe } from '../../shared/combatProbe';
 import { navigationConfig } from '../../systems/navigation/config';
 import { tutorialRules } from '../../levels/tutorial/rules';
 import type { ShipState } from '../../data/profile/RunCheckpoint';
@@ -161,8 +162,10 @@ export class Workshop {
 
     const aiming = new Aiming(scene);
     if(level.campaign && assets.delivery && this.layout.reactor)
-      this.delivery=new DeliveryWorld(scene,this.layout.reactor,assets.delivery,grid,this.carry,aiming,this.runProfile,
-        level.campaign.quests,this.visibility);
+      this.delivery=new DeliveryWorld(scene,this.layout,this.placedDoors,assets.delivery,grid,this.carry,aiming,this.runProfile,
+        level.campaign.quests,(point,player)=>this.zombies.spawnAmbusher(point,player),
+        player=>this.layout.contains('core',player,.2) && !this.waves.inCombat && !level.campaign?.recovery,
+        this.visibility);
     const placement = new PlacementGrid(level.turretLimits);
     for(const [id,room] of this.layout.entries){
       if(room.turretPads)placement.setSlots(id,room.turretPads.positions.map(p=>new Vector3(...p)));
@@ -246,8 +249,10 @@ export class Workshop {
       ready: () => this.scenario.requirements.complete && (!this.manualStart || this.cleanup.ready),
       completed: wave => {
         if(level.sandbox)return;
+        observe?.({kind:'beforeRecovery'});
         player.healPoints(waveRecoveryHp.player);
         this.core.healPoints(waveRecoveryHp.core);
+        observe?.({kind:'afterRecovery'});
         this.buffs.completeWave();
         this.rooms.completeWave();
         if(this.tutorial){
@@ -277,6 +282,7 @@ export class Workshop {
     this.interactions = new WorldInteractions(scene, aiming, this.carry, this.runProfile, this.shop, this.ammo,
       this.placedTurrets, this.placedDoors, this.placedCleanupButtons, this.trashAirlock, this.debris, {
       filter:level.id==='tutorial' ? action=>this.tutorial?.filter(action) ?? action : undefined,
+      isAutomaticDoor: index => this.isAutomaticDoor(index),
       canPurchase: () => this.waves.canPurchase, availableCoins: () => this.optionalPurchaseCoins,
       launched: () => {
         if(this.vacuum?.isEmpty)this.recovery?.ejected();
@@ -384,6 +390,12 @@ export class Workshop {
   get placedDoors(): readonly SlidingDoor[] { return this.doors.items; }
   get placedCleanupButtons(): readonly CleanupButton[] { return this.map.cleanupButtons; }
   get trashAirlock() { return this.map.trashAirlock; }
+  get hasTrashToEject():boolean {
+    return !!this.trashAirlock && (
+      (this.waves.status.phase==='objectives' && !this.cleanup.ready) ||
+      this.trashAirlock.storedCargo>0 || (this.vacuum?.fill ?? 0)>0 || this.debris.hasCleanupDebris
+    );
+  }
   get ammoDepot() { return this.ammo.depot; }
   get optionalPurchaseCoins(): number { return Math.max(0, this.runProfile.coins - this.scenario.reservedCoins); }
   get canMaintain(): boolean {
@@ -410,7 +422,13 @@ export class Workshop {
     for (const blocker of this.trashAirlock?.innerDoor.movementBlockers ?? []) {
       if (Vector3.DistanceSquared(blocker.position, playerPosition) < 9) blockers.push(blocker);
     }
+    this.delivery?.appendMovementBlockers(blockers, playerPosition);
     return blockers;
+  }
+
+  private isAutomaticDoor(index: number): boolean {
+    return !this.waves.inCombat && !this.tutorial &&
+      index !== this.map.boardingDoorIndex && index !== this.recovery?.pendingEntrance;
   }
 
   update(dt: number, player: EnemyTarget, timeSeconds: number, hammerSelected = false): void {
@@ -424,7 +442,7 @@ export class Workshop {
     this.recovery?.update(dt,player.feet);
     this.info?.update(timeSeconds);
     this.zombies.update(dt, player, timeSeconds);
-    this.delivery?.update(dt,player.feet);
+    this.delivery?.update(dt,player.feet,this.waves.inCombat);
     this.zombies.prepareSpawnModels(this.waves.modelsToPrepare, this.waves.enemyKindAt, this.waves.eliteAt);
     this.boarding?.update(dt);
     this.dockingShake.update(timeSeconds, this.boarding?.dockingProgress ?? 0, this.delivery?.dock.dockingProgress ?? 0);
@@ -448,14 +466,18 @@ export class Workshop {
     this.defenses.update(dt, timeSeconds);
     if(!this.tutorial || this.tutorial.step==='deliver')this.ammo.feedEmptyTurrets(this.placedTurrets,multiplier);
     const nearPlayer = (point: Vector3) => Vector3.DistanceSquared(point, player.feet) < 1.4;
-    for (const door of this.placedDoors) {
+    for (let i = 0; i < this.placedDoors.length; i++) {
+      const door = this.placedDoors[i];
       const previous = door.state;
-      door.update(dt, nearPlayer);
+      const internal=i!==this.map.boardingDoorIndex;
+      if(internal && i!==this.recovery?.pendingEntrance && this.delivery?.wantsDoor(i))door.open();
+      door.update(dt, nearPlayer, this.isAutomaticDoor(i) ? player.feet : undefined);
+      if ((previous === 'closed' || previous === 'closing') && door.state === 'opening') this.onSound('doorOpen');
       if (previous === 'open' && door.state === 'closing') this.onSound('doorClose');
     }
     const showRepairs=hammerSelected && this.canMaintain && !this.carry.item && !this.rooms.activeControl;
     this.doors.showRepairPreviews(player.feet,showRepairs);
-    this.defenses.showRepairPreviews(player.eyes,showRepairs);
+    this.defenses.showRepairPreviews(player.feet,showRepairs);
     if(this.trashAirlock && this.manualStart)
       this.trashAirlock.allowEmptyLaunch=phase==='objectives' && this.cleanup.canConfirm && this.scenario.canConfirmLaunch;
     this.trashAirlock?.update(dt, nearPlayer);

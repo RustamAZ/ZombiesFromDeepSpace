@@ -127,13 +127,7 @@ const artwork={
     <circle cx="32" cy="32" r="12" fill="#3baabd"/><circle cx="32" cy="32" r="6" fill="#15304b" stroke="none"/>`,
   exit:`<path d="M30 7H10V57H30" fill="none" stroke="#fff4dd" stroke-width="8"/><path d="M25 25H40V13L61 32 40 51V39H25Z" fill="#ffae32"/>`,
   close:`<path d="M15 15L49 49M15 49L49 15" stroke="#fffbec" stroke-width="10"/>`,
-  blaster:`<g transform="rotate(-32 32 32)">
-    <path d="M13 26H30L26 52 9 53Z" fill="#d96532"/><path d="M14 36H24L21 48H11" fill="#35405c"/>
-    <rect x="36" y="16" width="23" height="21" rx="4" fill="#eb7735"/>
-    <path d="M52 15H60V38H52Z" fill="#596681"/>
-    <path d="M5 18L13 12H40L46 18V35H10L5 30Z" fill="#fff2ce"/>
-    <path d="M6 24V18L13 12H40L46 18V23H20L16 28H5Z" fill="#1fbcb7"/>
-    <path d="M13 16H37" stroke="#7cfaff"/><path d="M26 29H37" stroke="#296583" stroke-width="6"/><path d="M25 29H38" stroke="#58ffff"/></g>`,
+  blaster:shipIcons.blaster,
   hammer:`<g transform="rotate(39 32 32)">
     <rect x="25" y="18" width="14" height="42" rx="4" fill="#ff9726"/>
     <path d="M26 35H38V51H26Z" fill="#36506b"/><path d="M27 41H37M27 46H37" stroke="#58b9cb"/>

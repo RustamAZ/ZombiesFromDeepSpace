@@ -1,4 +1,3 @@
-import { legacyAttacks } from './legacy';
 import type { EnemyKind } from '../../entities/enemies/Enemy';
 import { pack, type Pack, type Threat, type AttackKind } from './packs';
 import { armyPlans, type ArmyId } from './armies/config';
@@ -126,15 +125,7 @@ export const attacks:readonly Attack[]=[
   })
 ];
 
-// Preserve the original rank ids for existing saved wave presets.
-export const leagues=['wood','silver','gold','diamond'] as const;
-export type League=typeof leagues[number];
 export const contractConfig = {
-  get ranks(){
-    return legacyAttacks.map(({scenario},i)=>({
-      league:leagues[Math.floor(i/3)], skulls:i%3+1, waves:scenarios[scenario].waves
-    }));
-  },
   firstCountdownSeconds: 15,
   nextCountdownSeconds: 20,
   cleanupPercent: 95,

@@ -40,7 +40,11 @@ export class MobileControls {
       move:(x,y)=>handlers.move(x,y),end:()=>handlers.move(0,0)
     });
     this.fire=thumbstick('fireStick',this.events.signal,{
-      start:()=>handlers.fire(true),end:()=>handlers.fire(false),
+      start:()=>handlers.fire(true),
+      end:released=>{
+        handlers.fire(false);
+        if(released)handlers.command('primaryRelease');
+      },
       move:(_x,_y,dx,dy)=>handlers.look(dx,dy)
     });
     this.actions.className='ut-context';

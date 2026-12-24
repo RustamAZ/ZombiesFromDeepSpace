@@ -46,7 +46,10 @@ export class ReactorAirlockPanel implements AirlockPanel {
     this.sealMaterial=inner.material!.clone('airlock-retracting-seals')!;
     this.sealMaterial.clipPlane=header;
     inner.material=this.sealMaterial;outer.material=this.sealMaterial;
-    mesh('InnerGlass').material!.clipPlane=header;
+    const innerGlass=mesh('InnerGlass');
+    innerGlass.material!.clipPlane=header;
+    // The pane is parented to the lifting frame. Both leave the shot path as the door rises.
+    for (const part of [inner,innerGlass]) part.isPickable=part.checkCollisions=true;
     mesh('OuterGlass').material!.clipPlane=header;
     const lift=(leaf:AbstractMesh)=>{
       const travel=leaf.metadata?.gltf?.extras?.travelMeters;

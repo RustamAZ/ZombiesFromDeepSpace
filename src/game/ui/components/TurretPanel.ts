@@ -17,8 +17,18 @@ export function turretPanel(rooms:readonly RoomStatus[],signal:AbortSignal){
   const panel=document.createElement('section');
   panel.className='gc-turrets';
   panel.dataset.label='byRoom';
-  panel.innerHTML=`<div class="gc-turret-list" tabindex="0"></div>
+  panel.innerHTML=`<button class="gc-turret-toggle" type="button" aria-expanded="false">
+      <svg viewBox="0 0 26 34" aria-hidden="true">
+        <path fill="#142d3e" stroke="#73ced3" stroke-width="1.5" d="M27 1H8L1 8v18l7 7h19Z"/>
+        <path fill="none" stroke="currentColor" stroke-width="3.5" d="m17 10-7 7 7 7"/>
+      </svg>
+    </button>
+    <div class="gc-turret-list" tabindex="0"></div>
     <div class="gc-turret-track" aria-hidden="true" hidden><div></div></div>`;
+  const toggle=panel.querySelector<HTMLButtonElement>('.gc-turret-toggle')!;
+  toggle.addEventListener('click',()=>{
+    toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+  },{signal});
   const list=panel.querySelector('.gc-turret-list')!;
   const rows=rooms.map(({name,slots})=>{
     const row=document.createElement('section');
@@ -75,6 +85,9 @@ export function turretPanel(rooms:readonly RoomStatus[],signal:AbortSignal){
   for(const row of list.children)resize.observe(row);
   list.addEventListener('scroll',updateScroll,{passive:true,signal});
   signal.addEventListener('abort',()=>resize.disconnect(),{once:true});
-  return {element:panel,translate(t:HudText){rows.forEach(update=>update(t,true));},
+  return {element:panel,translate(t:HudText){
+    toggle.setAttribute('aria-label',t.byRoom);
+    rows.forEach(update=>update(t,true));
+  },
     refresh(t:HudText){rows.forEach(update=>update(t,false));}};
 }

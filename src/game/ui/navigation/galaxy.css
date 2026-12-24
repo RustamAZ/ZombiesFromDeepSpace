@@ -60,8 +60,9 @@
 .nav-lines .direct {stroke:var(--nav-cyan);stroke-width:5}
 .nav-lines .chosen {stroke:#ffcf56;stroke-width:6}
 .nav-node {position:absolute; width:7.8cqw; height:7.8cqw; transform:translate(-50%,-50%);border-radius:50%}
-.nav-node canvas,.nav-node.exit>svg {width:100%;height:100%}
-.nav-node:hover canvas,.nav-node.exit:hover>svg {transform:scale(1.08)}
+.nav-node img,.nav-node.exit>svg {width:100%;height:100%}
+.nav-node img {box-sizing:border-box;padding:8%;filter:drop-shadow(0 0 .45cqw #83d9ff55)}
+.nav-node:hover img,.nav-node.exit:hover>svg {transform:scale(1.08)}
 .nav-node span,.nav-node small {position:absolute;left:50%;transform:translateX(-50%);background:#09192cef;white-space:nowrap}
 .nav-node span {top:87%;font-size:1.32cqw;font-weight:900;letter-spacing:.04em;padding:.1cqw .63cqw;border-radius:.32cqw}
 .nav-node small {top:109%;justify-content:center;gap:.07cqw;border-radius:.5cqw;padding:.15cqw .29cqw}
@@ -90,7 +91,7 @@
   background:linear-gradient(150deg,#254456,#142538);border-left:.32cqw solid #3c6776;
 }
 .nav-profile {gap:.6cqw;padding-bottom:.9cqw;color:#a3d8e6;font-size:1.45cqw}
-.nav-profile canvas,.nav-profile svg {width:9cqw;height:9cqw;flex-shrink:0}
+.nav-profile img,.nav-profile svg {width:9cqw;height:9cqw;flex-shrink:0}
 .nav-profile h3 {color:#fffbef;font-size:2.48cqw;margin-bottom:.3cqw}
 .nav-row {justify-content:space-between;border-top:.13cqw solid #406071;height:4.23cqw}
 .nav-row strong {color:#ffca45;font-size:1.96cqw}
@@ -103,7 +104,7 @@
 .nav-forces {color:#ffd472}
 .nav-tactic {color:#c6e4ed}
 .nav-frame aside:has(.nav-quest-reward,.nav-trial) {min-height:0;overflow-y:auto}
-.nav-frame aside:has(.nav-quest-reward,.nav-trial) .nav-profile canvas {width:6cqw;height:6cqw}
+.nav-frame aside:has(.nav-quest-reward,.nav-trial) .nav-profile img {width:6cqw;height:6cqw}
 .nav-frame aside:has(.nav-quest-reward,.nav-trial) .nav-contract {padding:.6cqw 1cqw;margin-bottom:.5cqw}
 .nav-quest-reward {background:linear-gradient(105deg,#175263,#112b3f 75%)}
 .nav-quest-reward .nav-row {height:auto;border:0;font-size:1.48cqw}
@@ -113,7 +114,7 @@
 .nav-room-reward .nav-extra {color:#78eaf4;margin:0}
 .nav-discovery {font-size:1.26cqw;line-height:1.25;color:#ffe1a0;margin-bottom:.75cqw}
 .nav-frame aside:has(.nav-discovery) {overflow-y:auto;min-height:0}
-.nav-frame aside:has(.nav-discovery) .nav-profile canvas {width:6.4cqw;height:6.4cqw}
+.nav-frame aside:has(.nav-discovery) .nav-profile img {width:6.4cqw;height:6.4cqw}
 .nav-frame aside:has(.nav-discovery) .nav-contract {padding:.6cqw 1cqw;margin-bottom:.55cqw}
 .nav-signal {color:#190f37;background:#d690ff;border-radius:50%;display:grid;place-items:center;line-height:1;font-size:1em}
 .nav-warning {border-color:#ffb12b;color:#ffdf94;font-size:1.78cqw;line-height:1.45;margin-top:3cqw}

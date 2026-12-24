@@ -1,3 +1,4 @@
+import { sandboxLimits } from './editorConfig';
 import type { ShipState } from '../../data/profile/RunCheckpoint';
 import { storageConfig } from '../../rooms/variants/ammoStorage/config';
 import { cryoConfig } from '../../rooms/variants/cryoStorage/config';
@@ -7,6 +8,9 @@ import type { Workshop } from '../../scenes/workshop/Workshop';
 import type { PlayerCharacter } from '../../entities/player/PlayerCharacter';
 
 import type { Outcome, WaveReport } from './SandboxRun';
+import { paidShots, waveBudget } from '../../systems/economy/PlanetEconomy';
+import { economyConfig } from '../../systems/economy/config';
+import type { WaveDefinition } from '../../systems/waves/config';
 
 export class WaveMeter {
   seconds=0;
@@ -15,8 +19,14 @@ export class WaveMeter {
   damage={player:0,turrets:0,pumpkins:0};
   private readonly breached=new Set<number>();
   private readonly alreadyOpen=new Set<number>();
+  private readonly total:number;
+  private readonly hits:number;
+  private readonly predictedAmmo:number;
   constructor(private readonly world:Workshop,private readonly player:PlayerCharacter,
-    private readonly before:ShipState,private readonly total:number){
+    private readonly before:ShipState,wave:WaveDefinition,paid:number){
+    this.total=wave.enemyCount;
+    this.hits=waveBudget(wave).hits;
+    this.predictedAmmo=paidShots(this.hits,Number.isInteger(paid) && paid>=0 && paid<=sandboxLimits.maxPaidPercent?paid:economyConfig.paidAmmoPercent);
     world.zombies.onDamage=(amount,source,area)=>{
       this.damage[area?'pumpkins':source && source!==player?'turrets':'player']+=amount;
     };
@@ -50,6 +60,7 @@ export class WaveMeter {
       machines:Number(broken('ammoStorage'))+Number(broken('cryoStorage')),
       turrets:w.placedTurrets.filter((t,i)=>t.isDestroyed && start.turrets[i]?.hp>0).length,
       doors:this.breached.size,walls,beds,ammo:this.ammo,shots:this.shots,damage:this.damage,
+      hits:this.hits,predictedAmmo:this.predictedAmmo,dropped:w.drops.coins,
       coins:w.runProfile.serialize().coins-start.wallet.coins,costs};
   }
 }

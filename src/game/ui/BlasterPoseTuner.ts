@@ -4,7 +4,7 @@ type Axis = 'x' | 'y' | 'z';
 type Kind = 'rotation' | 'position';
 type Pose = { rotation: BlasterPoseValues; position: BlasterPoseValues };
 const axes: readonly Axis[] = ['z', 'y', 'x'];
-const storageKey = 'kubotseh-blaster-pose-v1';
+const storageKey = 'kubotseh-sprayer-pose-v1';
 
 export class BlasterPoseTuner {
   private readonly opener = document.createElement('button');
@@ -21,13 +21,13 @@ export class BlasterPoseTuner {
 
     this.opener.type = 'button';
     this.opener.className = 'vacuum-pose-opener blaster-pose-opener';
-    this.opener.textContent = 'Бластер · F6';
+    this.opener.textContent = 'Спрей · F6';
     this.opener.addEventListener('click', onOpen);
 
     this.root.className = 'vacuum-pose-tuner blaster-pose-tuner';
     this.root.hidden = true;
     const title = document.createElement('strong');
-    title.textContent = 'Положение бластера';
+    title.textContent = 'Положение спрея';
     this.root.append(title);
     this.heading('Поворот относительно камеры · градусы');
     for (const axis of axes) this.axis('rotation', axis);
@@ -130,7 +130,7 @@ export class BlasterPoseTuner {
 
   private async copy(): Promise<void> {
     const r = this.values.rotation, p = this.values.position;
-    const value = `Бластер — углы: X ${this.format(r.x, 'rotation')}°, Y ${this.format(r.y, 'rotation')}°, Z ${this.format(r.z, 'rotation')}°; ` +
+    const value = `Спрей — углы: X ${this.format(r.x, 'rotation')}°, Y ${this.format(r.y, 'rotation')}°, Z ${this.format(r.z, 'rotation')}°; ` +
       `положение: X ${this.format(p.x, 'position')}, Y ${this.format(p.y, 'position')}, Z ${this.format(p.z, 'position')}`;
     try {
       await navigator.clipboard.writeText(value);

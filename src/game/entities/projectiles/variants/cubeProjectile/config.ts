@@ -1,6 +1,7 @@
 import type { ProjectileConfig } from '../../Projectile';
 
 export const cubeProjectileConfig: ProjectileConfig = {
+  visual: 'bubble',
   damage: 12, speedUnitsPerSecond: 14, range: 40, cubeSize: 0.14,
   impactRadius: 0.8, penetration: 2
 };

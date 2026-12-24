@@ -1,3 +1,4 @@
+import { observe } from '../../../../shared/combatProbe';
 import type { AbstractMesh } from '@babylonjs/core';
 import { Weapon, type ShotContext } from '../../Weapon';
 import { cubeBlasterConfig } from './config';
@@ -23,6 +24,7 @@ export class CubeBlaster extends Weapon<typeof cubeBlasterConfig> {
     if (context.timeSeconds < this.nextShotTime) return false;
     if (!this.spawner.spawn(context.aimRay, this.config.createProjectile, requireTarget)) return false;
     this.nextShotTime = context.timeSeconds + this.config.shotIntervalSeconds;
+    observe?.({kind:'heroShot'});
     this.view.fired();
     return true;
   }

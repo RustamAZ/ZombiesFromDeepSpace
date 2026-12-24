@@ -54,6 +54,7 @@ export class PumpkinBed implements EnemyTarget {
   snapshot(){return {age:this.age,hp:this.health.current};}
   restoreState(data:{age:number;hp:number}){
     this.age=0;
+    this.health.heal();
     this.health.takeDamage(this.health.maximum-data.hp);
     this.age=data.age;
     this.pendingBurst=false;

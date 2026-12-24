@@ -1,3 +1,4 @@
+import { observe } from '../../shared/combatProbe';
 import { type AssetContainer, PhysicsAggregate, PhysicsShapeType, Quaternion, type Scene, type TransformNode, Vector3 } from '@babylonjs/core';
 import type { CarryItem } from '../carry/CarrySlot';
 import { AmmoCrateVisual } from './AmmoCrateVisual';
@@ -24,14 +25,17 @@ export class AmmoCrate implements CarryItem {
     this.aggregate?.dispose();
     this.aggregate = undefined;
     this.visual.hold(anchor);
+    observe?.({kind:'crate',crate:this,action:'taken'});
   }
 
   place(floor: Vector3, yaw = 0): void {
     this.placeBody(floor.add(new Vector3(0, this.config.height / 2, 0)), yaw);
+    observe?.({kind:'crate',crate:this,action:'placed'});
   }
 
   eject(outlet: Vector3, forward: Vector3): void {
     this.placeBody(outlet, Math.atan2(forward.x, forward.z)).body.setLinearVelocity(forward.scale(ammoCratePhysics.ejectionSpeed));
+    observe?.({kind:'crate',crate:this,action:'dispensed'});
   }
 
   private placeBody(center: Vector3, yaw: number): PhysicsAggregate {

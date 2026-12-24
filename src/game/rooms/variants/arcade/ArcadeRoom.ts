@@ -14,6 +14,7 @@ import type {EnemyTarget} from '../../../entities/enemies/Enemy';
 
 export class ArcadeRoom implements RoomModule,RoomControl {
   readonly turretSlots;
+  readonly activityAnchors;
   private readonly view;
   private readonly geometry;
   private readonly prizes;
@@ -42,6 +43,10 @@ export class ArcadeRoom implements RoomModule,RoomControl {
     this.claw=new ClawMachine(ctx,this.view,this.hud);
     this.seat=ctx.center.add(new Vector3(0,1.14,0));
     this.booth=this.view.at('Star_Catcher',0,1.6,1.52);
+    this.activityAnchors={
+      pilot:ctx.center.add(new Vector3(0,2.52,0)),
+      claw:this.view.at('Star_Catcher',0,4.52,1.08)
+    };
   }
   action(ray:Ray,buying:boolean):InteractionActions|undefined{
     if(this.mode)return;

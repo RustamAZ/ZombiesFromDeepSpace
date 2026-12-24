@@ -1,3 +1,5 @@
+import { interactionConfig } from '../../systems/interaction/config';
+
 export interface SlidingDoorConfig {
   readonly autoCloseSeconds:number;
   readonly slideDurationSeconds:number;
@@ -14,7 +16,7 @@ export const slidingDoorConfig:SlidingDoorConfig = {
   autoCloseSeconds: 3,
   slideDurationSeconds: 0.45,
   interactionRange: 2.4,
-  repairRangeMeters: 4,
+  repairRangeMeters: interactionConfig.hammerFixtureRangeMeters,
   maxDestroyedFractionToOpen: 0.8,
   slideDistance: 2.2,
   voxelLayers: 3,

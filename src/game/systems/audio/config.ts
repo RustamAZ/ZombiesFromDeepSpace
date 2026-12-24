@@ -1,13 +1,15 @@
 export type GameSound = keyof typeof audioConfig.sounds;
 
 export const audioConfig = {
-  storageKey: 'kubotseh-volume',
+  legacyVolumeKey: 'kubotseh-volume',
+  soundVolumeKey: 'kubotseh-sound-volume',
+  musicVolumeKey: 'kubotseh-music-volume',
   defaultVolume: 0.55,
   music: {
     tracks: { lobby: 'assets/audio/menu-and-lobby.mp3', attack: 'assets/audio/action-music-1.mp3' },
     gain: 0.24, menuMultiplier: 0.7, fadeSeconds: 0.35, switchFadeSeconds: 0.16
   },
-  footsteps: { sample: 'assets/audio/test/cozy/step-3.wav', gain: 0.25, fadeOutSeconds: 0.05 },
+  footsteps: { sample: 'assets/audio/footsteps.wav', gain: 0.25, fadeOutSeconds: 0.05 },
   vacuum: {
     start: 'assets/audio/vacuum/start.wav', stop: 'assets/audio/vacuum/stop.wav',
     loopStartSeconds: 1, gain: 0.5, stopGain: 0.78, fadeOutSeconds: 0.06

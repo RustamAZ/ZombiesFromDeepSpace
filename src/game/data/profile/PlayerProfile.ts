@@ -10,6 +10,7 @@ export class PlayerProfile {
   }
   private experienceValue: number;
   private tutorialCompletedValue:boolean;
+  private incubatorQuestCompletedValue:boolean;
   private awards:NonNullable<PlayerProfileData['trophies']>={slots:[],pending:null};
   get trophies() { return {slots:[...this.awards.slots],pending:this.awards.pending}; }
   setTrophies(slots:readonly (string|null)[],pending:string|null) {
@@ -21,6 +22,7 @@ export class PlayerProfile {
     this.goldValue=Number.isFinite(data.gold)?Math.max(0,data.gold):0;
     this.experienceValue=Number.isFinite(data.experience)?Math.max(0,data.experience):0;
     this.tutorialCompletedValue=data.tutorialCompleted===true;
+    this.incubatorQuestCompletedValue=data.incubatorQuestCompleted===true;
     const saved=data.trophies;
     if (Array.isArray(saved?.slots)) this.setTrophies(
       saved.slots.map(id=>typeof id==='string'?id:null),
@@ -28,6 +30,8 @@ export class PlayerProfile {
   }
   get tutorialCompleted():boolean { return this.tutorialCompletedValue; }
   completeTutorial():void { this.tutorialCompletedValue=true; }
+  get incubatorQuestCompleted():boolean { return this.incubatorQuestCompletedValue; }
+  completeIncubatorQuest():void { this.incubatorQuestCompletedValue=true; }
   get gold(): number { return this.goldValue; }
   get experience(): number { return this.experienceValue; }
   addExperience(amount: number): void { this.experienceValue+=Math.max(0,amount); }
@@ -35,6 +39,7 @@ export class PlayerProfile {
     return {
       version: playerProfileVersion, gold: this.goldValue, experience: this.experienceValue,
       tutorialCompleted: this.tutorialCompletedValue, trophies: this.trophies,
+      ...(this.incubatorQuestCompletedValue ? {incubatorQuestCompleted:true} : {}),
       level: this.level, unlockedModules: [...this.modules]
     };
   }

@@ -1,3 +1,4 @@
+import { observe } from '../../../shared/combatProbe';
 import { Scene, Vector3 } from '@babylonjs/core';
 import { RunProfile } from '../../../data/profile/RunProfile';
 import { CoinPickup } from '../CoinPickup';
@@ -14,6 +15,7 @@ export class CoinPickups {
 
   spawn(position: Vector3): void {
     this.coins.push(new CoinPickup(this.scene, position.add(new Vector3(0, coinConfig.spawnHeight, 0))));
+    observe?.({kind:'coin',coin:this.coins[this.coins.length-1],amount:economyConfig.coinsPerZombie});
   }
 
   dispose(): void {
@@ -25,7 +27,8 @@ export class CoinPickups {
     for (let i = this.coins.length - 1; i >= 0; --i) {
       this.coins[i].update(dt, position);
       if (!this.coins[i].canPickUp(position)) continue;
-      this.runProfile.addCoins(economyConfig.coinsPerZombie);
+      this.runProfile.addCoins(economyConfig.coinsPerZombie,'pickup');
+      observe?.({kind:'pickedUp',coin:this.coins[i]});
       this.onCollected();
       this.coins[i].dispose(); this.coins.splice(i, 1);
     }

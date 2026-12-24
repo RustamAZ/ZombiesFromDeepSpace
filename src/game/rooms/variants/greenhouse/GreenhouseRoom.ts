@@ -13,6 +13,7 @@ import type { EnemyTarget } from '../../../entities/enemies/Enemy';
 
 export class GreenhouseRoom implements RoomModule {
   readonly turretSlots;
+  readonly activityAnchors;
   readonly objectives;
   readonly throwable;
   readonly soda;
@@ -22,17 +23,21 @@ export class GreenhouseRoom implements RoomModule {
   snapshot(){return {beds:this.objectives.map(b=>b.snapshot()),pumpkins:this.throwable.count};}
   restoreState(s:RoomState){
     s.beds?.forEach((bed,i)=>this.objectives[i]?.restoreState(bed));
+    this.visual.update(0);
     this.ctx.inventory.set('pumpkin',s.pumpkins ?? 0);
   }
   constructor(private readonly ctx:RoomMount) {
     this.visual=new GreenhouseVisual(ctx.scene,ctx.asset,ctx.center);
     this.soda=new OrangeSoda(ctx.buffs,this.visual);
     this.button=this.visual.part('Soda_Button').getAbsolutePosition().clone();
+    this.activityAnchors={drink:this.button.add(new Vector3(.55,1.63,0))};
     this.turretSlots=Array.from({length:cfg.turretLimit},(_,i)=>this.visual.anchor('TurretSlot_0'+(i+1)));
-    this.objectives=cfg.planter.initialAges.map((age,i)=>{
+    const ages=ctx.recovering ? cfg.planter.dockedAges : cfg.planter.initialAges;
+    this.objectives=ages.map((age,i)=>{
       const position=this.visual.anchor('PlantSlot_0'+(i+1));
       const inward=position.x>ctx.center.x ? -1 : 1;
-      const bed=new PumpkinBed(position,inward,age);
+      const bed=new PumpkinBed(position,inward,age ?? 0);
+      if(age===null)bed.restoreState({age:0,hp:0});
       this.visual.plant(bed,inward);
       return bed;
     });

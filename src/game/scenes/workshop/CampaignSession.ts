@@ -1,3 +1,4 @@
+import { observe } from '../../shared/combatProbe';
 import type { RoomKind } from '../../systems/contracts/config';
 import type { Campaign } from '../../systems/run/Campaign';
 import type { Workshop } from './Workshop';
@@ -76,6 +77,7 @@ export class CampaignSession implements CampaignActions {
   };
   evacuate=()=>{
     if(this.campaign.escape(this.world.snapshot(this.player.health))){
+      observe?.({kind:'escaped'});
       this.reload();
     }
   };
@@ -112,6 +114,7 @@ export class CampaignSession implements CampaignActions {
     if(delivery?.checkpointNeeded){
       delivery.checkpointNeeded=false;
       this.save();
+      if(this.campaign.quests.state.incubatorCompleted)this.saveProfile();
     }
     if(delivery?.requestOffer){
       delivery.requestOffer=false;
@@ -130,7 +133,8 @@ export class CampaignSession implements CampaignActions {
     const result=this.campaign.complete();
     if(!result)return;
     this.world.delivery?.sync();
-    this.world.runProfile.addCoins(result.coins);
+    this.world.runProfile.addCoins(result.coins,'planet');
+    observe?.({kind:'won'});
     this.save();
     this.saveProfile();
     const pending=this.campaign.recovery;

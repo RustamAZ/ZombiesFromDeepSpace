@@ -8,7 +8,6 @@ import { TurretVisualVisibility } from '../../entities/turrets/variants/cubeTurr
 import { TurretSightBudget } from '../../entities/turrets/variants/cubeTurret/services/TurretSightBudget';
 import type { ImportedTurretAsset } from '../../entities/turrets/variants/cubeTurret/view/ImportedTurretAsset';
 import { cubeTurretConfig } from '../../entities/turrets/variants/cubeTurret/config';
-import { hammerAim, hammerConfig } from '../../entities/weapons/variants/hammer/config';
 import { PlacementGrid, type PlacementCell } from '../../systems/building/PlacementGrid';
 import { TurretAmmoZoneVisual } from '../../entities/ammo/TurretAmmoZoneVisual';
 import { ammoCrateConfig } from '../../entities/ammo/config';
@@ -163,11 +162,10 @@ export class TurretDeployment {
     return turret;
   }
 
-  showRepairPreviews(eye:Vector3,enabled:boolean):void {
+  showRepairPreviews(feet:Vector3,enabled:boolean):void {
     for(const turret of this.turrets){
-      const p=turret.position;
       turret.visual.setRepairPreview(enabled && turret.health<turret.maxHealth &&
-        (p.x-eye.x)**2+(p.y+hammerAim.turret.height-eye.y)**2+(p.z-eye.z)**2<=hammerConfig.meleeRange**2);
+        turret.isWithinHammerRange(feet));
     }
   }
 

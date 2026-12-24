@@ -13,6 +13,7 @@ import type { EnemyTarget } from '../../../entities/enemies/Enemy';
 
 export class CanteenRoom implements RoomModule {
   readonly turretSlots;
+  readonly activityAnchors;
   readonly consumable;
   private readonly visual;
   private readonly clearGeometry;
@@ -36,6 +37,7 @@ export class CanteenRoom implements RoomModule {
     this.kiosk=new BurgerKiosk(ctx,this.visual,this.consumable);
     this.soda=new CherryCola(ctx.buffs,this.visual);
     this.button=this.visual.anchor('CherryCola_Button');
+    this.activityAnchors={drink:this.button.add(new Vector3(-.616,2.06,0))};
     this.stations=ingredients.map(kind=>({kind,point:this.visual.anchor('Pick_'+kind).addInPlaceFromFloats(0,cfg.stationAimHeightMeters,0)}));
   }
 

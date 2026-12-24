@@ -1,3 +1,4 @@
+import { observe } from '../../shared/combatProbe';
 import type { LevelResult, RefitPose } from '../../levels/LevelResult';
 import { simulationConfig } from './config';
 import { CampaignSession } from './CampaignSession';
@@ -51,6 +52,8 @@ import { HammerPoseTuner } from '../../ui/HammerPoseTuner';
 import type { ZombieVisualMode } from '../../entities/enemies/view/ZombieVisualMode';
 
 const handPressActions = new Set(['cleanup', 'open', 'close', 'buy', 'launch', 'buyAmmo', 'drink']);
+// Keep separate DEV experiments and their hotkeys out of the control series.
+const devTools = import.meta.env.DEV && !new URLSearchParams(globalThis.location?.search).has('a1');
 
 export class FirstPersonGame {
   private readonly events = new AbortController();
@@ -75,7 +78,7 @@ export class FirstPersonGame {
     sun.onDisposeObservable.addOnce(graphicsSettings.subscribe(simplified => sun.setEnabled(!simplified)));
     let game: FirstPersonGame | undefined;
     try {
-      const experimentEnabled = (import.meta.env.DEV && !level.sandbox) || new URLSearchParams(location.search).has('zombieExperiment');
+      const experimentEnabled = (devTools && !level.sandbox) || new URLSearchParams(location.search).has('zombieExperiment');
       const assets = await WorkshopAssets.load(scene, level);
       game = new FirstPersonGame(canvas, engine, scene, audio, level, profile, onResult, onMenu, saveProgress,
         assets, experimentEnabled);
@@ -179,6 +182,7 @@ export class FirstPersonGame {
       return true;
     });
     if(this.workshop.navigation) {
+      this.environment.followOrbit(this.workshop.navigation.travel, this.workshop.layout.center('core'));
       const resume=()=>{void this.play(this.pausedFromTouch).catch(()=>this.settings.open());};
       if(level.campaign){
         this.campaign=new CampaignSession(level.campaign,this.workshop,this.player,saveProgress,()=>{
@@ -195,11 +199,11 @@ export class FirstPersonGame {
       }
       this.galaxyMap=new GalaxyMap(this.workshop.navigation.travel,resume,this.campaign);
     }
-    if ((import.meta.env.DEV && !level.sandbox) || new URLSearchParams(location.search).has('turretDebug'))
+    if ((devTools && !level.sandbox) || new URLSearchParams(location.search).has('turretDebug'))
       this.turretVisibilityHud = new TurretVisibilityHud(this.workshop.defenses);
     if (experimentEnabled)
       this.zombieExperimentHud = new ZombieExperimentHud(engine, scene, this.workshop.zombies, this.workshop.statistics, initialZombieMode, true);
-    if (import.meta.env.DEV && level.id!=='tutorial' && !level.sandbox) {
+    if (devTools && level.id!=='tutorial' && !level.sandbox) {
       const tuning = this.tuning = new PoseTuningController({
         playing: () => this.playing,
         canOpen: () => !this.defeat && !this.settings.isOpen && !(this.galaxyMap?.isOpen || this.campaign?.isOpen),
@@ -328,8 +332,9 @@ export class FirstPersonGame {
     this.settings.open(exit);
   }
 
-  start(): void {
+  start(onReady?:(world:Workshop,player:PlayerCharacter,session:CampaignSession)=>void): void {
     this.campaign?.start();
+    if(import.meta.env.DEV && this.campaign)onReady?.(this.workshop,this.player,this.campaign);
     this.engine.runRenderLoop(() => {
       // The modal owns the screen. Keep the last 3D frame until play resumes.
       if ((this.galaxyMap?.isOpen || this.campaign?.isOpen)) return;
@@ -372,6 +377,7 @@ export class FirstPersonGame {
         }
         const confirm=this.input.consume('confirm');
         const interact=this.input.consume('interact');
+        if(control || !interact)observe?.({kind:'step',dt});
         if (control) {
           control.control(dt,{dx:look.x,dy:look.y,x:this.input.moveX,z:this.input.moveZ,
             primary:this.input.primaryAction || presses>0,confirm,exit:interact});
@@ -387,6 +393,7 @@ export class FirstPersonGame {
             profiler?.endFrame();
             return;
           }
+          observe?.({kind:'step',dt});
           const interacted=this.workshop.interactions.tryInteract(this.player.feet, aim, this.player.equipment.selectedSlot.item);
           if (interacted && action.e==='ingredient') this.player.selectEquipment('consumable',this.input.primaryAction);
           if (interacted && action.e && handPressActions.has(action.e) && this.handView) {
@@ -408,6 +415,7 @@ export class FirstPersonGame {
         started = profiler?.stamp() ?? 0;
         this.handView?.update(dt);
         this.heldItemMotion.update(dt, this.player.movementSpeedRatio, environment?.shiver);
+        this.player.bodyView.update(dt,this.heldItemMotion.walkPhase,!busy);
         this.workshop.carry.item?.updateCarry?.(dt, this.player.movementSpeedRatio);
         if (profiler) profiler.add('heldItem', profiler.stamp() - started);
         started = profiler?.stamp() ?? 0;
@@ -416,7 +424,7 @@ export class FirstPersonGame {
         started = profiler?.stamp() ?? 0;
         const used = this.player.updatePrimaryAction(this.input.primaryAction,
           !busy && !this.workshop.carry.item && !this.handView?.isShowing && (this.workshop.tutorial?.canUseItem ?? true), this.time, dt,
-          presses, this.input.allowAutoFire && this.damage.hasActors);
+          presses, this.input.allowAutoFire && this.damage.hasActors, this.input.consume('primaryRelease'));
         if (used && this.player.equipment.selectedId === 'primary') this.audio.play('shot');
         if (profiler) profiler.add('heldItem', profiler.stamp() - started);
         const playerHealth = this.player.health;
@@ -501,6 +509,7 @@ export class FirstPersonGame {
     this.vacuumHandView?.dispose();
     this.environment.dispose();
     this.workshop.dispose();
+    this.projectiles.dispose();
     this.heldItemMotion.dispose();
     this.assets.dispose();
     this.engine.dispose();
@@ -511,6 +520,7 @@ export class FirstPersonGame {
     if (this.defeat) return;
     this.settings.close();
     this.tuning?.hide();
+    observe?.({kind:'lost'});
     if(!this.workshop.tutorial)this.level.campaign?.end();
     this.audio.setMusicMode('lobby');
     this.audio.play('lose');

@@ -37,7 +37,11 @@ export class DesktopInput extends GameInput {
         this.primaryActionValue=true;
       }
     },options);
-    window.addEventListener('mouseup',event=>{ if (event.button===0) this.primaryActionValue=false; },options);
+    window.addEventListener('mouseup',event=>{
+      if(event.button!==0 || !this.primaryActionValue)return;
+      this.primaryActionValue=false;
+      this.commands.add('primaryRelease');
+    },options);
   }
   get moveX():number { return Number(this.down('KeyD','ArrowRight'))-Number(this.down('KeyA','ArrowLeft')); }
   get moveZ():number { return Number(this.down('KeyW','ArrowUp'))-Number(this.down('KeyS','ArrowDown')); }

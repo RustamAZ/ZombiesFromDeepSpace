@@ -51,12 +51,16 @@ export class PlayerEquipment {
   }
 
   updatePrimaryAction(pressed: boolean, enabled: boolean, context: HandItemActionContext,
-    primaryPresses=0, allowAutoFire=false): boolean {
+    primaryPresses=0, allowAutoFire=false, primaryReleased=false): boolean {
+    const wasBlocked=this.blockActionUntilRelease;
     if (!pressed) this.blockActionUntilRelease = false;
     if (!enabled || this.blockActionUntilRelease || this.switchPhase !== 'idle') {
       this.finishAction();
       if (pressed) this.blockActionUntilRelease = true;
       return false;
+    }
+    if(this.selected.item.primaryTrigger === 'release') {
+      return primaryReleased && !wasBlocked && this.selected.item.startPrimaryAction(context);
     }
     if(this.selected.item.primaryTrigger === 'press') {
       this.finishAction();

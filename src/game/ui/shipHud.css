@@ -162,7 +162,7 @@
     --item-size:48px;
     .ut-player,.ut-wave { width:25% }
     .ut-wave { font-size:.83em }
-    .ut-player .gc-meter,.ut-wave .gc-meter { font-size:12px }
+    .ut-player .gc-heart,.ut-wave .gc-meter { font-size:12px }
     .gc-effects button { border-width:2px }
     .ut-wave-row strong { padding-inline:.62em }
     .ut-enemies { padding-inline:.5em }

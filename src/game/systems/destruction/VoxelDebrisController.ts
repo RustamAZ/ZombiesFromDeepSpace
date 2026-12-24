@@ -32,6 +32,8 @@ type DebrisEntry = {
 
 export type DebrisHandle = Readonly<Pick<DebrisEntry, 'vacuum'>>;
 
+const isCleanupDebris=(entry:DebrisEntry)=>!entry.optional && !!entry.position && !!entry.move;
+
 export type DebrisStats = {
   total:number;
   physical:number;
@@ -130,9 +132,10 @@ export class VoxelDebrisController {
     return count;
   }
 
+  get hasCleanupDebris(){return this.queue.some(isCleanupDebris);}
   get cleanupCount(){
     let count=0;
-    for(const entry of this.queue)if(!entry.optional && entry.position && entry.move)++count;
+    for(const entry of this.queue)if(isCleanupDebris(entry))++count;
     return count;
   }
   snapshot(excludeOwner?:object):[number,number,number][] {

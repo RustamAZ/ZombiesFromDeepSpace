@@ -30,7 +30,9 @@ export class HammerStrike {
       const offset = center.subtract(ray.origin);
       const along = Vector3.Dot(offset, ray.direction);
       if (along <= 0) return;
-      if (fixture.kind === 'door' && fixture.target.isDamaged) {
+      if (fixture.kind === 'turret') {
+        if (!fixture.target.isWithinHammerRange(playerFeet)) return;
+      } else if (fixture.target.isDamaged) {
         if (!fixture.target.isWithinRepairRange(playerFeet)) return;
       } else if (along > reach) return;
       if (offset.lengthSquared() - along * along > radius * radius || !this.aiming.at(ray, center, radius)) return;

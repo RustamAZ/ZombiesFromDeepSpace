@@ -1,6 +1,8 @@
+import { observe } from '../../shared/combatProbe';
 import { AbstractMesh, Color3, Mesh, MeshBuilder, Ray, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import type { Projectile, ProjectileImpactContext } from '../../entities/projectiles/Projectile';
 import { ProjectileEffects } from '../../entities/projectiles/ProjectileEffects';
+import { BubbleVisual } from '../../entities/projectiles/variants/cubeProjectile/BubbleVisual';
 
 type Flight = {
   mesh: Mesh;
@@ -12,6 +14,9 @@ export class ProjectileSystem {
   private readonly active: Flight[] = [];
   private readonly material: StandardMaterial;
   private readonly effects: ProjectileEffects;
+  private bubbles?: BubbleVisual;
+
+  private get soap() { return this.bubbles ??= new BubbleVisual(this.scene); }
   private readonly impactContext: ProjectileImpactContext;
 
   constructor(private readonly scene: Scene, world: Omit<ProjectileImpactContext,'burst'>,
@@ -57,21 +62,29 @@ export class ProjectileSystem {
     if (!hit?.pickedMesh || !hit.pickedPoint) return false;
     const normal = hit.getNormal(true, false) ?? ray.direction.negate();
     if (Vector3.Dot(normal, ray.direction) > 0) normal.negateInPlace();
+    observe?.({kind:'impact',projectile,source:projectile.source});
     projectile.onImpact({mesh:hit.pickedMesh,point:hit.pickedPoint,direction:ray.direction,normal}, this.impactContext);
+    observe?.({kind:'impactEnd'});
+    if (projectile.config.visual === 'bubble') this.soap.pop(hit.pickedPoint, normal);
     this.onImpact();
     return true;
   }
 
   launch(origin: Vector3, projectile: Projectile): void {
-    const mesh = MeshBuilder.CreateBox('cube-charge', { size: projectile.config.cubeSize }, this.scene);
+    const bubble = projectile.config.visual === 'bubble';
+    const mesh = bubble
+      ? this.soap.launch(origin, projectile.direction, projectile.config.cubeSize)
+      : MeshBuilder.CreateBox('cube-charge', { size: projectile.config.cubeSize }, this.scene);
     mesh.position.copyFrom(origin);
-    mesh.material = this.material;
+    if (!bubble) mesh.material = this.material;
     mesh.isPickable = false;
+    observe?.({kind:'launch',projectile,source:projectile.source});
     this.active.push({ mesh, remaining: projectile.config.range, projectile });
   }
 
   update(dt: number): void {
     this.effects.update(dt);
+    this.bubbles?.update(dt);
     for (let i = this.active.length - 1; i >= 0; i--) {
       const shot = this.active[i];
       const { projectile } = shot;
@@ -79,12 +92,19 @@ export class ProjectileSystem {
       const ray = new Ray(shot.mesh.position, projectile.direction, distance);
       if (!this.impactAlong(ray, projectile) && shot.remaining > distance) {
         shot.mesh.position.addInPlace(projectile.direction.scale(distance));
-        shot.mesh.rotation.z += dt * 6;
+        if (projectile.config.visual !== 'bubble') shot.mesh.rotation.z += dt * 6;
         shot.remaining -= distance;
         continue;
       }
       shot.mesh.dispose();
       this.active.splice(i, 1);
     }
+  }
+
+  dispose(): void {
+    for (const shot of this.active) shot.mesh.dispose();
+    this.active.length = 0;
+    this.bubbles?.dispose();
+    this.material.dispose();
   }
 }

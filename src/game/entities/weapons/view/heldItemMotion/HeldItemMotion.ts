@@ -4,6 +4,7 @@ import { heldItemMotionConfig as config, shiverConfig, type Shiver } from './con
 export class HeldItemMotion {
   readonly anchor:TransformNode;
   private phase=0;
+  get walkPhase():number { return this.phase; }
   private amount=0;
   private shiverTime=-shiverConfig.initialDelaySeconds;
 

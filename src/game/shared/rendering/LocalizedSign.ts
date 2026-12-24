@@ -1,49 +1,32 @@
-import { Color3, DynamicTexture, MeshBuilder, StandardMaterial, type Mesh, type TransformNode } from '@babylonjs/core';
+import { Color3, Mesh, StandardMaterial, type TransformNode } from '@babylonjs/core';
 import { signTexts, type SignId } from '../../data/localization/signTexts';
 import { languageSettings } from '../../data/settings/LanguageSettings';
+import { bubbleLetters } from './BubbleLetters';
 
 export function mountLocalizedSign(anchor: TransformNode, id: SignId): Mesh {
   const scene = anchor.getScene();
-  const name = id + '-header-text';
-  const face = MeshBuilder.CreatePlane(name, { width: 2.32, height: 0.58 }, scene);
+  const face = new Mesh(id + '-header-text', scene);
   face.parent = anchor;
   face.isPickable = false;
-  face.freezeWorldMatrix();
 
-  const width = 512, height = 128;
-  const texture = new DynamicTexture(name, { width, height }, scene, true);
-  texture.hasAlpha = true;
   const material = new StandardMaterial(id + '-header-ink', scene);
   material.backFaceCulling = false;
   material.disableLighting = true;
   material.emissiveColor = Color3.White();
-  material.diffuseTexture = texture;
-  material.useAlphaFromDiffuseTexture = true;
   face.material = material;
 
-  const ctx = texture.getContext() as CanvasRenderingContext2D;
-  if (id !== 'airlock') {
-    ctx.shadowColor = 'rgba(255, 178, 71, 0.8)';
-    ctx.shadowBlur = 5;
-  }
+  // Imported GLB anchors have a mirrored Z axis. The cargo sign is native to Babylon.
+  const outward = id === 'cargo' ? -1 : 1;
   const unsubscribe = languageSettings.subscribe(language => {
     const { title, subtitle } = signTexts[language][id];
-    ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = id === 'passage' ? '#ffbb48' : '#fff1df';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = subtitle ? 'bold 54px sans-serif' : 'bold 74px sans-serif';
-    ctx.fillText(title, width / 2, subtitle ? 34 : height/2, width - 8);
-    if (subtitle) {
-      ctx.font = 'bold 38px sans-serif';
-      ctx.fillText(subtitle, width / 2, 98, width - 8);
-    }
-    texture.update();
+    // Applying new geometry recreates the bounds in local space.
+    face.unfreezeWorldMatrix();
+    bubbleLetters(title, subtitle, outward).applyToMesh(face);
+    face.freezeWorldMatrix();
   });
   face.onDisposeObservable.addOnce(() => {
     unsubscribe();
     material.dispose();
-    texture.dispose();
   });
   return face;
 }

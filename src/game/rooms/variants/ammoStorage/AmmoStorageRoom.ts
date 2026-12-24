@@ -13,6 +13,7 @@ import type { EnemyTarget } from '../../../entities/enemies/Enemy';
 
 export class AmmoStorageRoom implements RoomModule {
   readonly turretSlots;
+  readonly activityAnchors;
   readonly objectives;
   readonly conveyor;
   readonly bench;
@@ -37,6 +38,10 @@ export class AmmoStorageRoom implements RoomModule {
     this.soda=new AmmoSoda(ctx.buffs,this.visual);
     this.button=origin.add(new Vector3(-5.935,1.36,-6.714));
     this.table=origin.add(new Vector3(6.54,1.32,-5.36));
+    this.activityAnchors={
+      drink:origin.add(new Vector3(-6.34,3.05,-6.38)),
+      workbench:this.table.add(new Vector3(0,2.3,0))
+    };
   }
   prebuildDefenses() { this.bench.fillSlots(); }
   supplies(position:Vector3) {

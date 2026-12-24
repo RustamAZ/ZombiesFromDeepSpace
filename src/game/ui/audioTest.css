@@ -15,7 +15,7 @@
   [data-clip=close] svg { transform:scaleX(-1) }
   .audio-options { display:flex; align-items:center; gap:1em; margin:.74em 0 1.15em }
   [data-bank][aria-pressed=true] { color:#102332; background:#73f6ed; box-shadow:inset 0 -.19em #35a6a4 }
-  [role=group] { display:flex; gap:.3em; flex:none }
+  [role=group] { display:flex; flex-wrap:wrap; gap:.3em; flex:none; max-width:100% }
   p { color:#bcd8de; font-weight:500; margin:0 }
   button {
     border:0; color:inherit; font:inherit; padding:.64em 1em; background:#385466;

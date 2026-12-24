@@ -1,3 +1,4 @@
+import { observe } from '../../../shared/combatProbe';
 import { Scene, Vector3 } from '@babylonjs/core';
 import { SlidingDoor } from '../../../entities/doors/SlidingDoor';
 import type { PassageDoorSkin } from '../../../entities/doors/PassageDoorSkin';
@@ -123,6 +124,7 @@ export class WorkshopDoors {
   private openPassage(door: SlidingDoor): void {
     for (const target of door.targets) this.unregisterLeaf(target);
     door.passage.passable = true;
+    observe?.({kind:'passable',door});
     this.grid.trackBreach(door.passage, false);
     this.notifyMovement(door);
   }
@@ -141,6 +143,7 @@ export class WorkshopDoors {
     removed: readonly number[], detached: readonly number[][]): void {
     const cells = this.obstacles.get(target);
     if (!cells) return;
+    if(removed.length || detached.length)observe?.({kind:'doorHit',door});
     const passage = door.passage;
     let clearedStack = false;
     const remove = (id: number) => {
@@ -160,6 +163,7 @@ export class WorkshopDoors {
     this.grid.doorGeometryChanged(passage.bounds);
     if (!passage.passable && this.canCross(door)) {
       passage.passable = true;
+      observe?.({kind:'passable',door});
       this.grid.trackBreach(passage, true);
       this.grid.doorPassageChanged(passage, passage.bounds);
     }

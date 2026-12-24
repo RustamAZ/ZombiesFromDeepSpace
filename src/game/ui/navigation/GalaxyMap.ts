@@ -4,7 +4,7 @@ import { moduleGuide } from './moduleGuide';
 import { CampaignDialogs, roomNames } from './CampaignDialogs';
 import { languageSettings } from '../../data/settings/LanguageSettings';
 import { galaxyConfig, type PlanetType } from '../../systems/galaxy/config';
-import { planetArt } from '../../shared/rendering/planetArt';
+import { planetArtUrl } from '../../shared/rendering/planetArt';
 import { economyRole, type Destination, type GalaxyTravel, type Planet } from '../../systems/galaxy/GalaxyTravel';
 import { icon } from '../components/gameIcons';
 import { labels } from './labels';
@@ -43,7 +43,7 @@ export class GalaxyMap {
   private selected:Destination;
   private flight?:Animation;
   private iris?:HTMLDialogElement;
-  private readonly sprites=new Map<PlanetType,HTMLCanvasElement>();
+  private readonly sprites=new Map<PlanetType,HTMLImageElement>();
   private readonly entries=new Map<Destination,{button:HTMLButtonElement;card:HTMLElement}>();
   private idle?:number;
   private confirming=false;
@@ -67,7 +67,10 @@ export class GalaxyMap {
   private sprite(type:PlanetType){
     let art=this.sprites.get(type);
     if(!art){
-      art=planetArt(type,320);
+      art=new Image();
+      art.src=planetArtUrl(type);
+      art.alt='';
+      art.draggable=false;
       this.sprites.set(type,art);
     }
     return art;
@@ -115,8 +118,6 @@ export class GalaxyMap {
 
   private render() {
     const {system,current}=this.travel,t=this.t;
-    // Drop the link from cached canvases to cards and callbacks of the old sector.
-    for(const art of this.sprites.values())art.remove();
     this.entries.clear();
     const routes=system.routes.map(([a,b])=>
       `<line x1="${a.x}%" y1="${a.y}%" x2="${b.x}%" y2="${b.y}%"/>`);
@@ -176,11 +177,8 @@ export class GalaxyMap {
       btn.innerHTML=`<span>${node.name}</span>`;
       if(node.kind==='planet'){
         const art=this.sprite(node.type);
-        card.firstElementChild!.prepend(art);
-        const thumbnail=document.createElement('canvas');
-        thumbnail.width=thumbnail.height=192;
-        thumbnail.getContext('2d')!.drawImage(art,0,0,192,192);
-        btn.prepend(thumbnail);
+        card.firstElementChild!.prepend(art.cloneNode());
+        btn.prepend(art.cloneNode());
         const run=this.actions?.campaign;
         const reward=run ? run.reward(node.name) : node.module;
         btn.insertAdjacentHTML('beforeend',run?.cleared.has(node.name) || !node.attack ? '<small class="nav-done">✓</small>' :
@@ -277,7 +275,9 @@ export class GalaxyMap {
     }
     if(this.actions?.campaign.quests.busy){
       jump.disabled=true;
-      jump.textContent=t===labels.ru?'К грузовому шлюзу':'Visit the cargo hatch';
+      jump.textContent=this.actions.campaign.quests.inAmbush
+        ? (t===labels.ru?'Отбей засаду':'Defeat the ambush')
+        : (t===labels.ru?'К грузовому шлюзу':'Visit the cargo hatch');
       return;
     }
     if(this.actions?.campaign.active){
@@ -303,7 +303,7 @@ export class GalaxyMap {
     const body=p.kind==='planet' && (run ? run.quests.state.signal===p.name : p.signal)
       ? `<div class="nav-extra">${signal}${t.signal}</div>
         <div class="nav-contract"><small>${ru?'Мирная орбита · грузовой челнок':'Peaceful orbit · courier shuttle'}</small>
-          <span class="nav-transmission">${signalStory(p.seed,languageSettings.language)}</span>
+          <span class="nav-transmission">${signalStory(p.seed,languageSettings.language,run?.quests.kindForSignal(p.seed))}</span>
         </div>`
       : p.kind==='exit'
       ? `<div class="nav-warning">${t.warning}</div>${p.bonus?`<div class="nav-contract">${recovery(p.bonus,ru)}</div>`:''}`

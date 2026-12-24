@@ -1,4 +1,6 @@
+import { observe } from '../../shared/combatProbe';
 import { spawnConfig } from '../../systems/waves/config';
+import { barrelQuestConfig } from '../../systems/quests/config';
 import { Scene, Vector3 } from '@babylonjs/core';
 import { VoxelDebrisController } from '../../systems/destruction/VoxelDebrisController';
 import { NavigationGrid } from '../../systems/navigation/NavigationGrid';
@@ -130,12 +132,36 @@ export class ZombiePopulation {
     return enemy;
   }
 
+  spawnAmbusher(origin:Vector3,player:Vector3){
+    // A player or a turret may now occupy the original cargo position.
+    const available=(point:Vector3)=>Vector3.DistanceSquared(point,player)>=barrelQuestConfig.playerClearanceMeters**2 &&
+      this.grid.passable(point,point) &&
+      this.defenses.turrets.every(t=>Vector3.DistanceSquared(t.position,point)>=spawnConfig.room.turretClearanceMeters**2) &&
+      this.enemies.every(e=>e.state==='dead' || Vector3.DistanceSquared(e.position,point)>=this.spacing**2);
+    // Cargo may have been dropped on a prop outside the navigation grid.
+    // In that case use a free spot on the reactor deck near the player.
+    for(const center of [origin,player])for(const radius of barrelQuestConfig.spawnRadiiMeters){
+      for(let i=0;i<(radius ? 12 : 1);i++){
+        const angle=i*Math.PI/6;
+        const point=center.add(new Vector3(radius*Math.sin(angle),0,radius*Math.cos(angle)));
+        if(center===player){
+          if(!this.layout.contains('core',point,this.grid.radius))continue;
+          point.y=this.layout.level.rooms.core.height ?? 0;
+        }
+        if(!available(point))continue;
+        const actor=this.spawnResident(point);
+        if(actor instanceof Zombie)return actor;
+      }
+    }
+  }
+
   spawn(kind?: EnemyKind, elite=false, door?:SlidingDoor, nextPack=false): Enemy | undefined {
     const started = this.profiler?.stamp() ?? 0;
     const port=this.layout.boarding;
     if(port && door && !boardingClearance(port,door.position,door.passage.passable,this.enemies,nextPack))return;
     const position = this.zombieSpawnPosition();
     if (!position) {
+      observe?.({kind:'blocked',reason:'noSpace'});
       return undefined;
     }
     const zombie = this.create(position, false, this.prepared.shift() ?? this.prepare(kind,elite));
@@ -226,7 +252,9 @@ export class ZombiePopulation {
       this.profiler?.noteZombieUpdate(animate);
       const visualBefore = this.profiler?.value('zombieVisual') ?? 0;
       started = this.profiler?.stamp() ?? 0;
+      observe?.({kind:'acting',enemy});
       enemy.update(dt, player, animate, playerRoom);
+      observe?.({kind:'acted',enemy});
       if (this.profiler) this.profiler.add('zombieLogic',
         this.profiler.stamp() - started - (this.profiler.value('zombieVisual') - visualBefore));
     }

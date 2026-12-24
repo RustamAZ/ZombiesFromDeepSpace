@@ -12,7 +12,7 @@ export interface HandItemActionContext {
 }
 
 export abstract class HandItem<C extends HandItemConfig = HandItemConfig> {
-  readonly primaryTrigger: 'press' | 'hold' = 'hold';
+  readonly primaryTrigger: 'press' | 'hold' | 'release' = 'hold';
   get count():number|undefined { return undefined; }
   get selectable():boolean { return this.count !== 0; }
   get slotLabel() { return this.config.displayName+(this.count===undefined ? "" : " ×"+this.count); }

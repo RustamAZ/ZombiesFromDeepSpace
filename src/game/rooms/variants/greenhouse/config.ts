@@ -6,6 +6,8 @@ export const greenhouseConfig = {
     health:20, priority:10, repairPrice:6,
     // Completed waves since planting, in PlantSlot order.
     initialAges:[2,1,0,2,1,0],
+    // From the core looking outward, each side is indexed far to near. Null means broken.
+    dockedAges:[null,0,null, 1,null,2],
     formingAfter:1, ripeAfter:2,
     visibilityHeight:1.6, visibilityRadius:.8, targetHeight:.96, approachMeters:1.65,
     repairHeightMeters:.42, aimRadiusMeters:1.04,

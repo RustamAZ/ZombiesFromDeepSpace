@@ -1,3 +1,4 @@
+import { observe } from '../../shared/combatProbe';
 import type { Vector3 } from '@babylonjs/core';
 import type { BoardingPort } from '../../levels/layout/BoardingPort';
 import type { Enemy } from '../../entities/enemies/Enemy';
@@ -13,6 +14,7 @@ export function boardingClearance(port:BoardingPort,doorPosition:Vector3,passabl
   for(const enemy of enemies){
     if(enemy.state==='dead' || port.along(enemy.position)<threshold)continue;
     if(++waiting>allowed){
+      observe?.({kind:'blocked',reason:!passable?'closedDoor':nextPack?'nextPack':'passage'});
       return false;
     }
   }

@@ -1,3 +1,4 @@
+import { observe } from '../../shared/combatProbe';
 export const runProfileVersion = 1;
 export type RunProfileData = {
   version: typeof runProfileVersion;
@@ -20,11 +21,16 @@ export class RunProfile {
   }
   unlimited=false;
   get coins(): number { return this.unlimited ? 999999 : this.coinsValue; }
-  addCoins(amount:number): void { this.coinsValue+=Math.max(0,Math.floor(amount)); }
-  spendCoins(amount:number): boolean {
+  addCoins(amount:number,reason='other'): void {
+    const delta=Math.max(0,Math.floor(amount));
+    this.coinsValue+=delta;
+    if(delta)observe?.({kind:'wallet',delta,after:this.coinsValue,reason});
+  }
+  spendCoins(amount:number,reason='other'): boolean {
     if(this.unlimited)return amount>=0;
     if (amount<0 || this.coinsValue<amount) return false;
     this.coinsValue-=amount;
+    if(amount)observe?.({kind:'wallet',delta:-amount,after:this.coinsValue,reason});
     return true;
   }
 }

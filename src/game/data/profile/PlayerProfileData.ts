@@ -12,6 +12,7 @@ export type PlayerProfileData = Omit<PlayerProfileV1, 'version'> & {
   version: typeof playerProfileVersion;
   level: number;
   unlockedModules: string[];
+  incubatorQuestCompleted?: boolean;
 };
 
 function upgradeV1(data: PlayerProfileV1): PlayerProfileData {
@@ -48,12 +49,13 @@ export function readPlayerData(value: unknown): PlayerProfileData | undefined {
       if ('level' in data || 'unlockedModules' in data) return;
       return upgradeV1(base);
     case playerProfileVersion: {
-      const { level, unlockedModules } = data;
+      const { level, unlockedModules, incubatorQuestCompleted } = data;
       if (data.gold === undefined || data.experience === undefined ||
+          (incubatorQuestCompleted !== undefined && typeof incubatorQuestCompleted !== 'boolean') ||
           typeof level !== 'number' || !Number.isSafeInteger(level) || level < 1 ||
           !Array.isArray(unlockedModules) ||
           !unlockedModules.every(id => typeof id === 'string' && id.length > 0)) return;
-      return { ...base, version: playerProfileVersion, level, unlockedModules };
+      return { ...base, version: playerProfileVersion, level, unlockedModules, incubatorQuestCompleted };
     }
     default:
       return;

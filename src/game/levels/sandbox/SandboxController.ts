@@ -152,7 +152,7 @@ export class SandboxController {
     this.launch(this.run.baseline);
   }
   private launch(trial:Trial){
-    this.meter=new WaveMeter(this.world,this.player,trial.ship,trial.wave.enemyCount);
+    this.meter=new WaveMeter(this.world,this.player,trial.ship,trial.wave,this.run.budget.paid);
     this.world.waves.startContract([trial.wave]);
   }
   update(dt:number){

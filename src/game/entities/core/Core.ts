@@ -1,3 +1,4 @@
+import { observe } from '../../shared/combatProbe';
 import type { Vector3 } from '@babylonjs/core';
 import { CoreVisual } from './CoreVisual';
 import { coreConfig } from './config';
@@ -25,6 +26,7 @@ export class Core {
   takeDamage(amount: number): void {
     if (this.invulnerable || this.destroyed || amount<=0) return;
     this.currentHealth=Math.max(0,this.currentHealth-amount);
+    observe?.({kind:'damage',target:this,after:this.currentHealth});
     if (this.currentHealth!==0) return;
     this.destroyed=true; this.visual.setDestroyed(true); this.onDestroyed?.();
   }

@@ -99,6 +99,9 @@ export class RecoveryWorld {
     restoreDebris(this.scene,this.debris,s.scrap ?? [],s);
   }
 
+  // Opening the newly docked module for the first time starts its encounter.
+  get pendingEntrance(){return this.residents ? undefined : this.doorIndex;}
+
   update(dt:number,feet:Vector3){
     const door=this.doors[this.doorIndex];
     if(!this.residents){

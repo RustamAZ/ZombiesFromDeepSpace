@@ -1,11 +1,12 @@
 import type { Point3, ShipState } from '../../data/profile/RunCheckpoint';
 import { cellSpacing, type Room } from '../../levels/layout/workshopLayout';
 import type { RoomKind } from '../contracts/config';
-import type { Delivery } from '../quests/QuestSystem';
+import type { Delivery, ManifestItem } from '../quests/QuestSystem';
 import { connectRooms } from './connectRooms';
 
 // Mutate a fresh checkpoint only. The live scene keeps its old world coordinates until disposal.
-export function reorderShip(rooms:Readonly<Record<string,Room>>, order:readonly RoomKind[], ship:ShipState, job?:Delivery) {
+export function reorderShip(rooms:Readonly<Record<string,Room>>, order:readonly RoomKind[], ship:ShipState,
+  job?:Delivery, incubators:readonly ManifestItem[]=[], petPoint?:Point3) {
   const previous=Object.keys(rooms).filter(id=>rooms[id].module);
   if(order.length!==previous.length || new Set(order).size!==order.length ||
     !order.every(id=>previous.includes(id)) || ship.doors.length!==1+2*order.length)return false;
@@ -33,6 +34,8 @@ export function reorderShip(rooms:Readonly<Record<string,Room>>, order:readonly 
     room.toys?.forEach(toy=>move(toy.position));
   }
   for(const item of job?.items ?? [])if(!item.held)move(item.point);
+  for(const item of incubators)if(!item.held)move(item.point);
+  move(petPoint);
   const doors=ship.doors;
   ship.doors=[doors[0],...order.flatMap(id=>{
     const entry=1+2*previous.indexOf(id);

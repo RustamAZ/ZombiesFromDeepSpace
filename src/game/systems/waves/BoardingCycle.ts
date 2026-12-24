@@ -1,3 +1,4 @@
+import { observe } from '../../shared/combatProbe';
 import { boardingShipConfig as config } from '../../entities/boardingShip/config';
 
 interface TransportView {
@@ -78,6 +79,7 @@ export class BoardingCycle {
           this.phase = 'departing';
         } else {
           this.phase = 'open';
+          observe?.({kind:'transportReady'});
         }
         this.fraction = 0;
         break;

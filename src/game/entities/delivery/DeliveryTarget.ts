@@ -1,13 +1,15 @@
-import { type Mesh, Vector3 } from '@babylonjs/core';
+import { type TransformNode, Vector3 } from '@babylonjs/core';
 import type { ManifestItem } from '../../systems/quests/QuestSystem';
 import type { EnemyTarget } from '../enemies/Enemy';
 
 export abstract class DeliveryTarget implements EnemyTarget {
   readonly feet: Vector3;
+  readonly movementBlocker: { position: Vector3; radius: number };
   private disposed=false;
-  constructor(protected readonly mesh:Mesh, readonly item:ManifestItem, readonly visibilityRadius:number,
+  constructor(protected readonly mesh:TransformNode, readonly item:ManifestItem, readonly visibilityRadius:number,
     readonly visibilityHeight:number) {
     this.feet=Vector3.FromArray(item.point);
+    this.movementBlocker={position:this.feet,radius:visibilityRadius};
     this.mesh.position.copyFrom(this.feet);
   }
   get eyes(){ return this.feet.add(new Vector3(0,this.visibilityHeight*.6,0)); }

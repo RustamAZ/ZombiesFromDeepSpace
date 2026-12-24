@@ -5,13 +5,11 @@ import { ReactorColumn } from './ReactorColumn';
 
 export class CoreVisual {
   readonly root: TransformNode;
-  readonly labelPosition: Vector3;
   private readonly column?: ReactorColumn;
 
   constructor(scene: Scene, position: Vector3, model?: AssetContainer) {
     this.root=new TransformNode('defense-core',scene);
     this.root.position.copyFrom(position);
-    this.labelPosition = position.add(new Vector3(0, model ? 0.72 : 2.15, 0));
     if (model) {
       this.column=new ReactorColumn(this.root,model);
       return;

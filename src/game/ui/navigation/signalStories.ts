@@ -2,6 +2,13 @@ import type { Language } from '../../data/settings/LanguageSettings';
 import { signalKind, type DeliveryKind } from '../../systems/quests/QuestSystem';
 
 const stories:Record<DeliveryKind,Record<Language,string>[]> = {
+  alien:[
+    {ru:'«◈ △ ∿ ✧» Переводчик молчит. Пришелец машет рукой и показывает на инкубатор.',en:'“◈ △ ∿ ✧” The translator is silent. An alien waves and points at an incubator.'},
+    {ru:'«⊙ ◇ ⊙» Из челнока передали рисунок корабля, пассажира и пятнистого яйца.',en:'“⊙ ◇ ⊙” The shuttle sent a sketch of a ship, a passenger and a spotted egg.'},
+    {ru:'«△ ✧ ○» Переводчик узнал одно слово. Кажется, это «подвезёте»!',en:'“△ ✧ ○” The translator caught one phrase. Sounds like “Got room?”'},
+    {ru:'«✧ ∆ ≋» В эфире свист. В иллюминаторе пришелец обнимает инкубатор.',en:'“✧ ∆ ≋” A whistle comes over the radio. An alien hugs an incubator in the window.'},
+    {ru:'«⊕ ○ ◈» К нам летит челнок. На стекле кто-то нарисовал яйцо и стрелку.',en:'“⊕ ○ ◈” A shuttle approaches. Someone drew an egg and an arrow on the glass.'}
+  ],
   cargo:[
     {
       ru:'На шахтёрской станции сегодня праздник. Торт уже там, а весь ужин застрял у нас на складе!',
@@ -23,6 +30,13 @@ const stories:Record<DeliveryKind,Record<Language,string>[]> = {
       ru:'Повар с орбитальной стройки заказал обед на всю бригаду. А у нашего курьера опять села батарейка.',
       en:'The orbital construction crew ordered lunch for everyone. Our delivery bot just ran out of juice. Again.'
     }
+  ],
+  barrels:[
+    {ru:'На станции закончился сироп для лимонада. Переправите бочки соседям?',en:'The station ran out of lemonade syrup. Can you take these drums over?'},
+    {ru:'У нас целая партия краски для нового ангара. Заберёте бочки?',en:'We have paint for the new hangar. Can you pick up the drums?'},
+    {ru:'В оранжерее ждут питательную смесь. Бочки уже на борту челнока.',en:'The greenhouse needs plant food. The drums are on the shuttle.'},
+    {ru:'Лунное кафе заказало какао в бочках. Видимо, у них большие кружки!',en:'The moon café ordered cocoa by the barrel. Those must be some big mugs!'},
+    {ru:'Нужен попутный корабль для партии бочек. Поможете с доставкой?',en:'We need a ship to transport some drums. Can you help?'}
   ],
   passenger:[
     {
@@ -48,7 +62,7 @@ const stories:Record<DeliveryKind,Record<Language,string>[]> = {
   ]
 };
 
-export function signalStory(seed:number,language:Language){
-  const variants=stories[signalKind(seed)];
+export function signalStory(seed:number,language:Language,kind=signalKind(seed)){
+  const variants=stories[kind];
   return variants[(seed>>>0)%variants.length][language];
 }

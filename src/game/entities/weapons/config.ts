@@ -6,7 +6,7 @@ export interface WeaponConfig extends HandItemConfig {
 }
 
 export const defaultWeaponConfig: WeaponConfig = {
-  displayName: 'Бластер',
+  displayName: 'Спрей',
   damage: 1,
   shotIntervalSeconds: 0.25
 };

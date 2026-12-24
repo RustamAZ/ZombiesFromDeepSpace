@@ -113,9 +113,9 @@ export class CubeBlasterView implements HeldItemView {
     this.root.position.set(
       this.positionCustomized ? this.posePosition.x : Math.min(this.posePosition.x, aspect * 0.21),
       this.posePosition.y,
-      this.posePosition.z - this.kick * 0.065
+      this.posePosition.z - this.kick * 0.026
     );
-    this.root.rotation.set(this.poseRotation.x - this.kick * 0.08,
+    this.root.rotation.set(this.poseRotation.x - this.kick * 0.04,
       this.poseRotation.y, this.poseRotation.z);
     this.switchPose.apply(this.root);
   }
@@ -165,15 +165,16 @@ export class CubeBlasterView implements HeldItemView {
       mesh.isPickable = false;
       return mesh;
     };
-    part('#244353', 0, -0.09, 0, 0.15, 0.24, 0.18);
-    part('#268F91', 0, 0, 0.07, 0.23, 0.18, 0.43);
-    part('#EFD98F', 0, 0.073, 0.04, 0.24, 0.06, 0.26);
-    const barrel = part('#DB603F', 0, 0.01, 0.31, 0.2, 0.18, 0.12);
-    const muzzle = new TransformNode('cube-blaster-muzzle', scene);
-    muzzle.parent = barrel;
-    muzzle.position.z = barrel.getBoundingInfo().boundingBox.maximum.z;
-    part('#244353', 0, 0.1, 0.2, 0.065, 0.06, 0.075);
-    part('#FFE15A', 0, 0.135, 0.2, 0.04, 0.02, 0.05);
+    part('#36425a', 0, -0.18, -0.1, 0.086, 0.26, 0.1).rotation.x = 0.36;
+    part('#ffe9d4', 0, 0, 0.02, 0.15, 0.14, 0.36);
+    part('#098a9a', 0, 0, 0.23, 0.105, 0.1, 0.1);
+    part('#ff9020', 0, 0, 0.3, 0.11, 0.11, 0.05);
+    part('#ff9020', 0, -0.095, 0.13, 0.19, 0.05, 0.19);
+    part('#00c9ec', 0, -0.205, 0.13, 0.18, 0.17, 0.18);
+    part('#36425a', 0, -0.3, 0.13, 0.19, 0.03, 0.19);
+    const muzzle = new TransformNode(config.muzzleNode, scene);
+    muzzle.parent = this.content;
+    muzzle.position.z = 0.34;
     return muzzle;
   }
 }

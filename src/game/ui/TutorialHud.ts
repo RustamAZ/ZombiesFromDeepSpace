@@ -10,7 +10,7 @@ const quests:Record<TutorialStep,[string,string]>={
   shop:['Я подготовил турель для защиты ядра. Подойди к магазину турелей.','I’ve prepared a turret to defend the core. Go to the turret shop.'],
   takeKit:['Забери бесплатный комплект турели.','Pick up the free turret kit.'],
   install:['Наведи на жёлтую площадку и установи турель для защиты ядра.','Aim at a yellow pad and place the turret to defend the core.'],
-  prepare:['Турель на месте! Готовь бластер. Корабль зомби уже близко.','Turret ready! Get your blaster out. The zombies are approaching.'],
+  prepare:['Турель на месте! Готовь спрей. Корабль зомби уже близко.','Turret ready! Get your bubble sprayer out. The zombies are approaching.'],
   fight:['Защищай ядро! Стреляй по зомби вместе с турелью.','Defend the core! Help your turret shoot the zombies.'],
   selectVacuum:['Сколько же тут хлама! Выбери пылесос в третьем слоте.','What a mess! Select the vacuum in slot 3.'],
   collect:['Отлично! Теперь собери мусор. Удерживай кнопку стрельбы.','Great! Hold fire to vacuum up the debris.'],

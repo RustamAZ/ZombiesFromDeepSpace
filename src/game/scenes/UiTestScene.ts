@@ -1,3 +1,7 @@
+import { storageConfig } from '../rooms/variants/ammoStorage/config';
+import { greenhouseConfig } from '../rooms/variants/greenhouse/config';
+import { cryoConfig } from '../rooms/variants/cryoStorage/config';
+import { canteenConfig } from '../rooms/variants/canteen/config';
 import { gameDialogs } from '../ui/components/GameDialogs';
 import { coreConfig } from '../entities/core/config';
 import { languages, type Language } from '../data/settings/LanguageSettings';
@@ -70,8 +74,10 @@ export class UiTestScene {
     let timer=window.setInterval(nextMessage,9000);
     this.events.signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
     const effects=effectBar([
-      {id:'ammoSoda',waves:3},{id:'orangeSoda',waves:2},{id:'frostCola',waves:1},
-      {id:'cola',waves:3},{id:'frost'}
+      {id:'ammoSoda',waves:3,bonus:storageConfig.soda.bonusPercent},
+      {id:'orangeSoda',waves:2,bonus:greenhouseConfig.soda.bonusPercent},
+      {id:'frostCola',waves:1,bonus:cryoConfig.frostCola.bonusPercent},
+      {id:'cola',waves:3,bonus:canteenConfig.cola.bonusPercent},{id:'frost'}
     ],this.events.signal);
     const turrets=turretPanel([
       {name:'reactor',slots:[1,.75,.32,.6,0,'locked']},
@@ -101,7 +107,7 @@ export class UiTestScene {
     select(0);
     slots.forEach((slot,i)=>bindInventorySlot(slot,()=>select(i)));
 
-    const {settings,exit}=gameDialogs(root.classList.contains('touch'),75,80,true);
+    const {settings,exit}=gameDialogs(root.classList.contains('touch'),{sound:75,music:55,sensitivity:80},true);
     settings.querySelector<HTMLButtonElement>('[data-continue]')!.onclick=()=>settings.close();
     settings.querySelector<HTMLButtonElement>('[data-menu]')!.onclick=()=>{ settings.close(); exit.showModal(); };
     exit.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>exit.close();

@@ -1,10 +1,6 @@
+import { snailSkin } from '../../passengerAppearance';
 import { voxelModel } from '../../PassengerVisual';
 
-const skins=[
-  {body:'#eb4149',shadow:'#b72846',light:'#ff7862',spot:'#922655'},
-  {body:'#288de8',shadow:'#2a52b8',light:'#55d0ff',spot:'#5739aa'},
-  {body:'#b2d62f',shadow:'#7aad21',light:'#e0f847',spot:'#ab449a'}
-];
 const purple='#823783',plum='#482152',pink='#b24c9b',ivory='#ffe4c1';
 const gold='#ffa019',lamp='#fff752',cyan='#50fff9',ink='#381d34';
 export const footParts=['tail','heel','back','mid','front','toe','tip'] as const;
@@ -13,7 +9,7 @@ export type SnailPart=typeof footParts[number]|'face'|'eyes'|'tongue'|'shell'|'l
 export function snailModel(seed:number){
   const model=voxelModel<SnailPart>();
   const {box}=model;
-  const {body,shadow,light,spot}=skins[(seed>>>0)%skins.length];
+  const {body,shadow,light,spot}=snailSkin(seed);
   // Overlapping sections lift in sequence while the neighbouring pads stay planted.
   const widths=[10,14,16,17,18,17.4,14], heights=[2.6,4.2,5.3,6.1,6.5,5.4,3.2];
   footParts.forEach((part,i)=>{

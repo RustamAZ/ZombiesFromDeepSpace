@@ -1,6 +1,5 @@
 import { TutorialHud } from './TutorialHud';
-import { leagueLabel } from './navigation/leagueLabels';
-import { contractConfig } from '../systems/contracts/config';
+import { threatLabel } from './navigation/attackLabels';
 import { TutorialScenario } from '../levels/tutorial/TutorialScenario';
 import type { Vector3 } from '@babylonjs/core';
 import type { Core } from '../entities/core/Core';
@@ -16,6 +15,7 @@ import { assistantConfig } from './config';
 import { languageSettings } from '../data/settings/LanguageSettings';
 import { hudTexts } from '../data/localization/hudTexts';
 import { effectBar,shipAssistant,type Effect } from './components/PlayerNotices';
+import { passengerHealth } from './components/PassengerHealth';
 import { healthBar } from './components/GameControls';
 import { hudLayout,translateHud } from './components/HudLayout';
 
@@ -41,6 +41,7 @@ export class RunHud {
   private readonly events=new AbortController();
   readonly root=hudLayout(document.querySelector('#workshop')!,this.events.signal);
   private readonly player=healthBar('heart','player',0,1);
+  private readonly passenger=passengerHealth();
   private readonly core=healthBar('core','core',0,1);
   private readonly coins=this.root.querySelector('.ut-wallet b')!;
   private readonly xp=this.root.querySelector('.ut-wallet span:last-child b')!;
@@ -78,7 +79,9 @@ export class RunHud {
     this.frost.className='frost-edges';
     this.frost.setAttribute('aria-hidden','true');
     document.querySelector('#game-canvas')!.after(this.frost);
-    this.root.querySelector('.ut-player')!.prepend(this.player.element);
+    const playerPanel=this.root.querySelector('.ut-player')!;
+    playerPanel.prepend(this.player.element);
+    playerPanel.append(this.passenger.element);
     this.root.querySelector('.ut-wave')!.prepend(this.core.element);
     this.dropHint.className='held-kit-action';
     this.dropHint.hidden=true;
@@ -106,6 +109,7 @@ export class RunHud {
     setText(this.xp,String(profile.experience));
     const s=waves.status,t=this.t,range=waves.totalWaves===0;
     const run=this.level.campaign;
+    this.passenger.update(run?.quests.current);
     this.training=scenario instanceof TutorialScenario && scenario.step ? scenario : undefined;
     const safe=run?.safe && !this.training?.combat;
     const ru=t===hudTexts.ru;
@@ -161,10 +165,9 @@ export class RunHud {
     if(run?.sessionOnly)messages.push(ru?'Сохранение доступно только до закрытия вкладки.':'This run is saved only until the tab closes.');
     if(test){
       messages.length=0;
-      const rank=contractConfig.ranks[test.danger-1];
       const pack=waves.landingNumber;
       const group=pack?(ru?' · Пачка ':' · Pack ')+pack+'/'+test.packs.length:'';
-      messages.push(leagueLabel(rank.league,ru)+' '+'☠'.repeat(rank.skulls)+group+' · '+test.total+(ru?' врагов · Боссы ':' enemies · Bosses ')+test.bosses+
+      messages.push(threatLabel(test.attack,ru)+group+' · '+test.total+(ru?' врагов · Боссы ':' enemies · Bosses ')+test.bosses+
         (ru?' · Tab открывает стенд':' · Tab opens sandbox'));
     }
     if(messages.length!==this.messages.length || messages.some((value,i)=>value!==this.messages[i])){

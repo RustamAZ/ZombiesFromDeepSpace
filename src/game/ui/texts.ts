@@ -25,7 +25,6 @@ export const texts={
   mannequinRange:'Полигон',
   mannequinRangeHint:'Тестовые манекены',
   enemiesRemaining:(enemies:number)=>`Осталось: ${enemies} врагов`,
-  defendMe:'Защищай меня',
   objective:'Отбивай волны зомби. Не дай им уничтожить ядро. Между волнами ремонтируй двери и пополняй патроны турелей.',
   interactE:{sellBurger:'Продать бургер',navigate:'Карта системы',station:'Использовать',cleanup:'Убрать мусор',open:'Открыть',close:'Закрыть',buy:'Купить комплект',take:'Взять',
     unload:'Выгрузить бак',launch:'Выбросить мусор',buyAmmo:'Купить ящик',takeAmmo:'Взять ящик',takePrize:'Взять игрушку',
@@ -34,8 +33,6 @@ export const texts={
   interactR:{drop:'Положить комплект',upgrade:'Улучшить'},
   shopBlock:{full:'Установлено макс. турелей',noSpace:'Нет места для установки',kitPending:'Сначала установи комплект'},
   turretLevel:(level:number)=>`Ур. ${level}`,
-  worldPrompts:{hammerRepair:'Ремонт молотком',hammerRestore:'Восстанови молотком',ammo:'Патроны',
-    ammoCrate:'Принеси ящик',cleanup:'Убери'},
   defeat:'Оборона разрушена',
   restart:'Начать заново'
 } as const;

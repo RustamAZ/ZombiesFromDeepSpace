@@ -1,11 +1,14 @@
+import { observe } from '../../shared/combatProbe';
 import { FreeCamera, TransformNode, Scene, Vector3 } from '@babylonjs/core';
 import { CharacterSupportedState, PhysicsCharacterController } from '@babylonjs/core/Physics/v2/characterController';
 import type { PlayerEquipment } from '../weapons/PlayerEquipment';
 import type { EquipmentSlotId } from '../weapons/WeaponSlot';
 import { playerConfig as config } from './config';
+import { PlayerBodyView } from './view/PlayerBodyView';
 
 export class PlayerCharacter {
   readonly camera: FreeCamera;
+  readonly bodyView:PlayerBodyView;
   readonly visibilityHeight = config.bodyHeight;
   readonly visibilityRadius = config.bodyRadius;
   health: number = config.maxHealth;
@@ -31,6 +34,7 @@ export class PlayerCharacter {
     this.camera.minZ = config.nearClipMeters;
     this.camera.fov = config.fovRadians;
     this.camera.inputs.clear();
+    this.bodyView=new PlayerBodyView(this.body,this.camera);
   }
 
   look(dx: number, dy: number): void {
@@ -61,6 +65,7 @@ export class PlayerCharacter {
   invulnerable=false;
   takeDamage(amount: number): void { if(!this.invulnerable){
     this.health=Math.max(0,this.health-amount);
+    observe?.({kind:'damage',target:this,after:this.health});
   } }
 
   get equipment(): PlayerEquipment {
@@ -78,6 +83,7 @@ export class PlayerCharacter {
   }
 
   stopMovement():void {
+    this.bodyView.reset();
     this.horizontalVelocity.setAll(0);
     this.movementSpeed=0;
     this.movementSpeedRatioValue=0;
@@ -114,11 +120,22 @@ export class PlayerCharacter {
     const support = this.controller.checkSupport(dt, Vector3.Down());
     const vy = support.supportedState === CharacterSupportedState.SUPPORTED
       ? 0 : this.controller.getVelocity().y + this.gravity.y * dt;
-    this.controller.setVelocity(new Vector3(
-      this.horizontalVelocity.x,
-      vy,
-      this.horizontalVelocity.z
-    ));
+    const velocity = new Vector3(this.horizontalVelocity.x, vy, this.horizontalVelocity.z);
+    // Keep tangential movement and let Havok resolve the slide against nearby walls.
+    for (const blocker of blockers) {
+      const dx=this.body.position.x-blocker.position.x;
+      const dz=this.body.position.z-blocker.position.z;
+      const inward=-(dx*velocity.x+dz*velocity.z);
+      if (inward<=0) continue;
+      const distance=Math.hypot(dx,dz);
+      const gap=distance-config.bodyRadius-blocker.radius-config.blockerGapMeters;
+      const excess=inward-distance*Math.max(0,gap)/dt;
+      if (excess<=0) continue;
+      const correction=excess/(distance*distance);
+      velocity.x+=dx*correction;
+      velocity.z+=dz*correction;
+    }
+    this.controller.setVelocity(velocity);
     this.controller.integrate(dt, support, this.gravity);
     const next=this.controller.getPosition().clone();
     for (const blocker of blockers) {
@@ -129,10 +146,9 @@ export class PlayerCharacter {
       const moveZ=next.z-this.body.position.z;
       const movementSquared=moveX*moveX+moveZ*moveZ;
       const startSquared=startX*startX+startZ*startZ;
-      // Stop at the first intersection of the expanded enemy circle. This also
-      // prevents crossing the whole collider between two frames.
+      // Guard against tunnelling if physics redirected the movement.
       if(startSquared>=minimumDistance*minimumDistance && movementSquared>0.0000001 &&
-        startX*moveX+startZ*moveZ<0) {
+        startX*moveX+startZ*moveZ < -1e-8) {
         const b=2*(startX*moveX+startZ*moveZ);
         const c=startSquared-minimumDistance*minimumDistance;
         const discriminant=b*b-4*movementSquared*c;
@@ -159,16 +175,17 @@ export class PlayerCharacter {
       Math.hypot(next.x-this.body.position.x,next.z-this.body.position.z)/(dt*config.runSpeed)
     );
     this.movementSpeedRatioValue=actualSpeedRatio<config.movementThresholdRatio ? 0 : actualSpeedRatio;
+    this.bodyView.trackMotion(next.x-this.body.position.x,next.z-this.body.position.z,dt,support.averageSurfaceNormal);
     this.controller.setPosition(next);
     this.body.position.copyFrom(next);
   }
 
   updatePrimaryAction(pressed: boolean, enabled: boolean, timeSeconds: number, deltaSeconds: number,
-    primaryPresses=0, allowAutoFire=false): boolean {
+    primaryPresses=0, allowAutoFire=false, primaryReleased=false): boolean {
     this.camera.getViewMatrix(true);
     const ray = this.camera.getForwardRay(undefined, undefined, this.camera.globalPosition);
     return this.equipment.updatePrimaryAction(pressed, enabled,
-      { aimRay: ray, timeSeconds, deltaSeconds }, primaryPresses, allowAutoFire);
+      { aimRay: ray, timeSeconds, deltaSeconds }, primaryPresses, allowAutoFire, primaryReleased);
   }
 
   cancelPrimaryAction(): void { this.equipmentValue?.cancelPrimaryAction(); }

@@ -1,7 +1,13 @@
 import type { SandboxController, TurretAction } from '../../levels/sandbox/SandboxController';
-import { sandboxLimits } from '../../levels/sandbox/SandboxWaveStore';
-import { roomKinds, type RoomKind, leagues, contractConfig, enemyKinds } from '../../systems/contracts/config';
-import { leagueLabel } from '../navigation/leagueLabels';
+import { sandboxLimits } from '../../levels/sandbox/editorConfig';
+import { roomKinds, type RoomKind, attacks, baseAttacks, scenarios, enemyKinds } from '../../systems/contracts/config';
+import { packStarts } from '../../systems/contracts/packs';
+import { economyLabel, threatLabel, attackLabel } from '../navigation/attackLabels';
+import { armyBriefing, patternTitle } from '../navigation/armyLabels';
+import { GalaxyMap } from '../navigation/GalaxyMap';
+import { GalaxyTravel } from '../../systems/galaxy/GalaxyTravel';
+import { galaxyConfig } from '../../systems/galaxy/config';
+import { forecast, type Budget } from '../../systems/economy/PlanetEconomy';
 import { roomNames } from '../navigation/CampaignDialogs';
 import { languageSettings } from '../../data/settings/LanguageSettings';
 import { storageConfig } from '../../rooms/variants/ammoStorage/config';
@@ -20,6 +26,7 @@ export class SandboxPanel {
   private room='core';
   private order:RoomKind[]=[];
   private touched=false;
+  private preview?:GalaxyMap;
   get isOpen(){return this.root.classList.contains('expanded');}
   get editingRoom(){return this.isOpen && this.c.canEdit && this.tab==='defense'?this.room:undefined;}
 
@@ -56,7 +63,7 @@ export class SandboxPanel {
     if(c.active)this.hide();
     else this.open();
   }
-  dispose(){this.events.abort();this.actions.clear();this.root.remove();}
+  dispose(){this.preview?.dispose();this.events.abort();this.actions.clear();this.root.remove();}
   open(){
     this.root.classList.add('expanded');
     this.pause();
@@ -86,13 +93,13 @@ export class SandboxPanel {
     this.actions.set(id,()=>{
       const el=this.root.querySelector<HTMLInputElement>(`input[data-cmd="${id}"]`)!;
       set(el.value===''?NaN:el.valueAsNumber);
-      this.c.run.saveWave();
+      if(this.tab!=='economy')this.c.run.saveWave();
       this.validation();
     });
     const delta=(amount:number)=>{
       const n=this.root.querySelector<HTMLInputElement>('input[data-cmd="'+id+'"]')!.valueAsNumber;
       set(clamp((Number.isFinite(n)?n:min)+amount));
-      this.c.run.saveWave();
+      if(this.tab!=='economy')this.c.run.saveWave();
     };
     return this.row(label,this.edit(id+'-','−',()=>delta(-step))+
       `<input type="number" aria-label="${label}" data-cmd="${id}" min="${min}" max="${max}" step="${step}" value="${Number.isFinite(value)?value:''}">`+
@@ -100,6 +107,12 @@ export class SandboxPanel {
   }
   private validation(){
     const run=this.c.run;
+    const output=this.root.querySelector<HTMLElement>('.sb-forecast');
+    if(output)output.innerHTML=this.root.querySelector('.sb-scroll input:invalid')?
+      t('Проверь параметры','Check the inputs'):this.forecast();
+    const times=this.root.querySelector<HTMLElement>('.sb-times');
+    if(times)times.textContent=run.valid?
+      t('По плану, с · ','Planned, s · ')+packStarts(run.packs).join(' / '):'';
     const total=this.root.querySelector<HTMLElement>('.sb-total');
     if(total)total.textContent=run.valid?t('Всего врагов','Enemies')+'  '+run.total+' / '+sandboxLimits.enemies:
       t('Проверь числа и количество боссов','Check values and boss count');
@@ -111,18 +124,59 @@ export class SandboxPanel {
     if(note)note.textContent=run.sessionOnly?t('Только на время сессии','Session only'):
       run.hasDraft(run.number)?t('Сохранено в браузере','Saved in browser'):t('Базовая волна','Default wave');
   }
+  private forecast(){
+    const run=this.c.run,waves=run.budgets,b=run.budget;
+    if(!waves)return t('Исправь состав волн сценария','Fix invalid scenario waves');
+    if(!Object.values(b).every(Number.isFinite))return t('Заполни все поля','Fill in all fields');
+    const f=forecast(waves,b);
+    const net=(v:number)=>`<strong class="${v<0?'loss':'gain'}">${v>0?'+':''}${v.toFixed(1)}</strong>`;
+    const headers=['№',t('Попад.','Hits'),t('БК','Ammo'),t('Ящ.','Boxes'),t('Ср. монет','Avg. coins'),'±'];
+    return this.row(t('Итог с наградой','Net incl. reward'),net(f.net))+
+      this.row(t('Резерв при среднем дропе','Reserve at average drops'),'<strong>'+f.reserve+'</strong>')+
+      '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
+      f.rows.map((r,i)=>`<tr class="${run.number===i+1?'current':''}"><td>${i+1}</td><td>${r.hits}</td><td>${r.shots}</td><td>${r.boxes}</td><td>${r.coins}</td><td>${net(r.net)}</td></tr>`).join('')+
+      '</tbody></table>'+
+      this.row(t('Ящиков / расход БК','Boxes / ammo used'),f.crates+' / '+f.ammo)+
+      this.row(t('Средняя добыча + награда','Avg. drops + reward'),f.income+' + '+b.reward)+
+      this.row(t('Патроны + ремонт','Ammo + repairs'),f.ammoCost.toFixed(1)+' + '+b.repairs);
+  }
+  private economy(){
+    const run=this.c.run,ru=languageSettings.language==='ru';
+    const input=(key:keyof Budget,label:string,max:number,min=0)=>
+      this.field('budget-'+key,label,run.budget[key],n=>run.budget[key]=n,min,max);
+    return '<h4>'+threatLabel(run.attack,ru)+' · '+t('Прогноз','Forecast')+'</h4>'+
+      '<div class="sb-flex">'+run.offers.map(role=>this.edit('offer-'+role,economyLabel(role,ru),
+        ()=>run.selectOffer(role),role===run.offer.role?'active':'')).join('')+'</div>'+
+      '<div class="sb-forecast"></div><p>'+t('Только расчёт. Волны берутся из редактора. Награда за базовый состав',
+        'Preview only. Uses edited waves. Base roster reward')+' '+run.offer.min+'–'+run.offer.max+'.</p>'+
+      input('reward',t('За зачистку','Clear reward'),10000)+
+      input('drop',t('Шанс монеты, %','Coin chance, %'),100)+
+      input('paid',t('Расход от попаданий, %','Paid ammo / hits, %'),sandboxLimits.maxPaidPercent)+
+      input('repairs',t('Ремонт за планету','Total repairs'),10000)+
+      input('price',t('Цена ящика','Box price'),1000)+input('size',t('Патронов в ящике','Ammo per box'),1000,1)+
+      input('stock',t('Запас патронов','Starting ammo'),10000)+
+      '<div class="sb-grid">'+this.edit('shipAmmo',t('Из турелей','From turrets'),()=>{
+        run.budget.stock=this.c.world.placedTurrets.reduce((n,t)=>n+(t.isDestroyed||t.infiniteAmmo?0:t.ammo),0);
+      })+this.edit('resetBudget',t('Сбросить','Reset'),()=>run.resetBudget())+'</div>'+
+      '<p>'+t('Попадания рассчитаны для MK 1. В итоге учтена стоимость всех потраченных патронов. Стартовый резерв учитывает запас, закупку целых ящиков до каждой волны и сбор всех монет после неё. Ремонт распределён по волнам. Боссы всегда дают монету.',
+        'Hits assume MK 1. Net includes all ammo spent. Reserve uses pooled stock, whole boxes bought before each wave and all drops collected afterwards. Repairs are spread across waves. Bosses always drop a coin.')+'</p>';
+  }
   private wave(){
     const run=this.c.run, labels=foes();
-    const {ranks}=contractConfig, current=ranks[run.danger-1], pack=run.selected;
-    const divisions=leagues.map(l=>this.edit('league-'+l,leagueLabel(l,languageSettings.language==='ru'),
-      ()=>run.select(ranks.findIndex(r=>r.league===l)+1,1),l===current.league?'active':'')).join('');
-    const skulls=ranks.map((rank,i)=>rank.league===current.league?
-      this.edit('rank'+(i+1),'☠'.repeat(rank.skulls),()=>run.select(i+1,1),run.danger===i+1?'active':''):'').join('');
+    const pack=run.selected;
+    const ru=languageSettings.language==='ru';
+    const preset=scenarios[run.attack.scenario];
+    const pattern='patterns' in preset?patternTitle(preset.patterns[run.number-1],ru):attackLabel(run.attack,ru);
+    const variants=attacks.map(a=>a.danger===run.attack.danger?
+      this.edit('army-'+a.scenario,armyBriefing(a,ru).title,()=>run.select(a.scenario,1),run.attack===a?'active':''):'').join('');
+    const skulls=baseAttacks.map(({danger,scenario},i)=>this.edit('rank'+(i+1),danger==='diamond'?'◆':danger+' ☠',
+      ()=>run.select(scenario,1),run.attack.danger===danger?'active':'')).join('');
     const groups=run.packs.map((_,i)=>this.edit('pack'+i,String(i+1),()=>run.selectPack(i),
       run.packIndex===i?'active':'')).join('');
-    const waves=run.presets.map((_,i)=>this.edit('wave'+i,String(i+1),()=>run.select(run.danger,i+1),
+    const waves=run.presets.map((_,i)=>this.edit('wave'+i,String(i+1),()=>run.select(run.scenario,i+1),
       (run.number===i+1?'active':'')+(run.hasDraft(i+1)?' modified':''))).join('');
-    return '<div class="sb-grid">'+divisions+'</div>'+this.row(t('Ранг','Rank'),skulls)+this.row(t('Волна','Wave'),waves)+
+    return '<div class="sb-flex">'+skulls+'</div><div class="sb-flex">'+variants+'</div>'+
+      this.row(t('Волна','Wave'),waves)+'<h4>'+pattern+'</h4><p class="sb-times"></p>'+
       '<p class="sb-save"></p><h4 class="sb-total"></h4>'+
       this.row(t('Пачки','Packs'),groups)+
       this.row(t('Порядок','Order'),this.edit('prevPack','←',()=>run.movePack(-1),'',!run.packIndex)+
@@ -154,8 +208,15 @@ export class SandboxPanel {
         flags[k]=!flags[k];this.c.applyFlags();
       },flags[k]?'active':'')).join('')+'</div>';
   }
+  private showSector(forceDiamond:boolean){
+    const travel=new GalaxyTravel(Math.random,undefined,this.order.length+1,{signal:true,forceDiamond});
+    this.preview?.dispose();
+    this.preview=new GalaxyMap(travel,()=>{this.preview?.dispose();this.preview=undefined;});
+    this.preview.open();
+  }
   private ship(){
     const c=this.c, order=this.order;
+    const tier=galaxyConfig.difficultyByRooms[order.length];
     const move=(i:number,j:number)=>{[order[i],order[j]]=[order[j],order[i]];};
     return '<h4>'+t('От ядра к шлюзу','Core to airlock')+'</h4>'+
       order.map((k,i)=>this.row((i+1)+' · '+name(k),
@@ -163,6 +224,11 @@ export class SandboxPanel {
         this.edit('remove'+k,'×',()=>order.splice(i,1),'danger'))).join('')+
       '<div class="sb-grid">'+roomKinds.filter(k=>!order.includes(k)).map(k=>
         this.edit('add'+k,'+ '+name(k),()=>order.push(k))).join('')+'</div>'+
+      '<h4>'+t('Угрозы на карте','Map threats')+' · '+(order.length+1)+'</h4>'+
+      '<p>'+t('Передышка','Rest')+' '+tier.rest.join('–')+' · '+t('Основные','Main')+' '+tier.main.join('–')+
+        ' · '+t('Риск','Risk')+' '+tier.risk.join('–')+'</p>'+
+      '<div class="sb-grid">'+this.button('previewMap',t('Карта','Map'),()=>this.showSector(false))+
+        this.button('previewDiamond',t('С алмазом','With diamond'),()=>this.showSector(true),'',!tier.diamond)+'</div>'+
       '<p>'+t('Пересборка сбросит оборону и имущество стенда. Основной забег сохранён.','Rebuild resets sandbox defenses and inventory. Campaign saves are separate.')+'</p>'+
       this.button('rebuild',t('Пересобрать корабль','Rebuild ship'),()=>c.changeShip(order),'wide')+
       this.flags();
@@ -245,6 +311,9 @@ export class SandboxPanel {
       stat(t('Турели','Turrets'),Math.round(r.damage.turrets))+
       stat(t('Тыквы','Pumpkins'),Math.round(r.damage.pumpkins))+
       stat(t('Выстрелы турелей / расход БК','Turret shots / ammo used'),r.shots+' / '+r.ammo)+
+      stat(t('Прогноз БК на волну','Predicted ammo for wave'),r.predictedAmmo)+
+      (r.outcome==='won'?stat(t('Расход от попаданий MK 1','Ammo / MK 1 hits'),Math.round(100*r.ammo/r.hits)+'%'):'')+
+      stat(t('Выпало монет','Coin drops'),r.dropped)+
       stat(t('Изменение баланса','Coin change'),r.coins)+
       stat(t('Запасные ящики и ремонт*','Ammo and repairs*'),r.costs)+
       '<p>'+t('* Оценка в монетах за патроны, баррикады, грядки, генератор и конвейер.','* Estimated coins for ammo, barricades, beds, generator and conveyor.')+'</p>'+
@@ -267,11 +336,11 @@ export class SandboxPanel {
       (report?'':this.button('close','×',resume))+'</header>';
     let body,footer;
     if(c.canEdit){
-      const tabs={wave:t('Волна','Wave'),defense:t('Оборона','Defense'),ship:t('Корабль','Ship')};
+      const tabs={wave:t('Волна','Wave'),defense:t('Оборона','Defense'),ship:t('Корабль','Ship'),economy:t('Экономика','Economy')};
       head+='<nav>'+Object.entries(tabs).map(([k,label])=>this.button(k,label,()=>{
         this.tab=k;this.render();
       },this.tab===k?'active':'')).join('')+'</nav>';
-      body=this.tab==='wave'?this.wave():this.tab==='ship'?this.ship():this.defenses();
+      body=this.tab==='wave'?this.wave():this.tab==='ship'?this.ship():this.tab==='economy'?this.economy():this.defenses();
       footer=this.button('resume',t('Осмотр · Tab','Explore · Tab'),resume)+
         this.button('start',t('Запустить','Start'),()=>{c.start();resume();},'primary',!c.canStart);
     }else{

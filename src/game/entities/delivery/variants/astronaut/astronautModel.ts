@@ -1,11 +1,7 @@
+import { astronautHead } from '../../passengerAppearance';
 import { voxelModel, type BoxBuilder } from '../../PassengerVisual';
 
 // Dimensions in voxel units. The passenger faces +Z. Each group uses a local pivot.
-const heads = [
-  { style:'pilot',hair:'#339ac5',shade:'#23577f',skin:'#ffc18a',helmet:true },
-  { style:'ponytail',hair:'#6e353c',shade:'#47202c',skin:'#ffba82',helmet:false },
-  { style:'star',hair:'#ef5074',shade:'#a02c57',skin:'#ffbf94',helmet:true }
-] as const;
 const suit='#ffebd4',boot='#613b67',dark='#392744',light='#69fff7';
 const cream='#fff4dc',ink='#352435', sides=[-1,1];
 
@@ -17,7 +13,7 @@ export function astronautModel(seed:number){
   const model=voxelModel<Part>();
   const {box}=model;
   addSuit(box);
-  const head=heads[(seed>>>0)%heads.length];
+  const head=astronautHead(seed);
   addHead(box,head);
   return {...model,helmet:head.helmet};
 }
@@ -73,7 +69,7 @@ function addSuit(box:Box){
   body(trim,-4.5,5.6,4.93,1.23,.56,.23,-.14);
 }
 
-function addHead(box:Box,{style,hair,shade,skin}:typeof heads[number]){
+function addHead(box:Box,{style,hair,shade,skin}:ReturnType<typeof astronautHead>){
   const head=box('head'),eyes=box('eyes');
   // Sculpted silhouette around the face. The eyes sit just in front of the glasses.
   head(skin,0,-1.05,0,12.6,11.4,10.7);

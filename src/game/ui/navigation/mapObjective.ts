@@ -8,16 +8,20 @@ function objective(actions:CampaignActions,ru:boolean){
   const job=quests.current;
   if(tutorialDestination)return {title:ru?'Обучение':'Training',detail:ru?'Первый перелёт':'First flight',target:tutorialDestination.name};
   if(job){
-    const cargo=job.kind==='cargo';
-    const title=cargo?(ru?'Доставка груза':'Cargo delivery')+' × '+job.count:(ru?'Пассажир':'Passenger');
+    if(quests.inAmbush)return {title:ru?'Засада':'Ambush',detail:ru?'Уничтожь зомби из бочек':'Defeat the zombies from the barrels'};
+    const cargo=job.kind==='barrels'?(ru?'бочки':'barrels'):(ru?'ящики':'crates');
+    const title=job.kind==='barrels'?(ru?'Доставка бочек':'Barrel delivery')+' × '+job.count
+      :job.kind==='alien'?(ru?'Пришелец и инкубатор':'Alien and incubator')
+      :job.kind==='cargo'?(ru?'Доставка груза':'Cargo delivery')+' × '+job.count:(ru?'Пассажир':'Passenger');
     const count=' · '+transferCount+'/'+job.count;
     const goal=job.hops ? (ru?'Выход ':'Gate ')+job.target+' · '+job.hops+
       (ru?(job.hops===1?' прыжок':' прыжка'):(job.hops===1?' jump':' jumps'))
       : (ru?'Планета ':'Planet ')+job.target;
     const detail={
       offer:ru?'Предложение у грузового шлюза':'Visit the cargo hatch for an offer',
-      boarding:cargo?(ru?'Погрузи ящики':'Load crates')+count:(ru?'Впусти пассажира':'Let the passenger board'),
-      unloading:cargo?(ru?'Выгрузи ящики':'Unload crates')+count:(ru?'Открой шлюз для высадки':'Open the hatch for disembarkation'),
+      boarding:job.kind==='alien'?(ru?'Прими обоих на борт':'Bring both aboard')+count:
+        job.kind==='passenger'?(ru?'Впусти пассажира':'Let the passenger board'):(ru?'Погрузи ':'Load ')+cargo+count,
+      unloading:job.kind==='passenger'||job.kind==='alien'?(ru?'Пропусти пассажира в челнок':'Let the passenger leave'):(ru?'Выгрузи ':'Unload ')+cargo+count,
       transit:goal
     }[job.phase];
     return {title,detail,target:job.phase==='transit'?job.target:undefined,reward:job.reward};

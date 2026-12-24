@@ -1,3 +1,4 @@
+import { observe } from '../../../shared/combatProbe';
 import { type AssetContainer, Ray, Scene, Vector3 } from '@babylonjs/core';
 import type { Turret } from '../../turrets/Turret';
 import { RunProfile } from '../../../data/profile/RunProfile';
@@ -37,7 +38,7 @@ export class AmmoSupply {
   buy(availableCoins: number): boolean {
     if (!this.depot || this.depot.visual.dispensing) return false;
     const cost = this.depot.config.price;
-    if (this.carry.item || availableCoins < cost || !this.runProfile.spendCoins(cost)) return false;
+    if (this.carry.item || availableCoins < cost || !this.runProfile.spendCoins(cost,'crate')) return false;
     this.depot.visual.begin();
     return true;
   }
@@ -77,6 +78,7 @@ export class AmmoSupply {
           Vector3.DistanceSquared(b.position, turret.position))[0];
       if (!crate) continue;
       turret.reload(Math.round(crate.config.ammo*multiplier));
+      observe?.({kind:'crate',crate,action:'triggered',turret});
       const index = this.ammoCrates.indexOf(crate);
       if (index >= 0) this.ammoCrates.splice(index, 1);
       crate.dispose();

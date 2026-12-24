@@ -1,7 +1,7 @@
 import { type AssetContainer, Color3, DynamicTexture, MeshBuilder, PBRMaterial, type Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import { languageSettings, type Language } from '../../data/settings/LanguageSettings';
 import { mountLocalizedSign } from '../../shared/rendering/LocalizedSign';
-import { planetArt } from '../../shared/rendering/planetArt';
+import { planetArtUrl } from '../../shared/rendering/planetArt';
 import type { NavigationComputer } from './NavigationComputer';
 import { navigationComputerConfig as config } from './config';
 
@@ -9,6 +9,7 @@ export class NavigationComputerVisual {
   private readonly screen;
   private readonly sign;
   private readonly texture:DynamicTexture;
+  private readonly planet=new Image();
   private readonly unsubscribeLanguage;
   private readonly unsubscribeTravel;
   private readonly unsubscribeRender;
@@ -39,6 +40,7 @@ export class NavigationComputerVisual {
     screen.material=material;
     // Several jumps may occur before the next 3D frame. Upload only the final orbit.
     let dirty=false;
+    this.planet.onload=()=>{dirty=true;};
     this.unsubscribeTravel=computer.travel.subscribe(()=>{dirty=true;});
     // The initial upload must precede scene.whenReadyAsync().
     this.unsubscribeLanguage=languageSettings.subscribe(lang=>{this.language=lang;this.draw();});
@@ -65,7 +67,9 @@ export class NavigationComputerVisual {
     }
     c.strokeStyle='#4de6e7a1';c.lineWidth=3;
     c.beginPath();c.arc(252,256,210,0,Math.PI*2);c.stroke();
-    c.drawImage(planetArt(current.type,512),-4,0);
+    const url=planetArtUrl(current.type);
+    if(this.planet.getAttribute('src')!==url)this.planet.src=url;
+    if(this.planet.complete && this.planet.naturalWidth)c.drawImage(this.planet,32,36,440,440);
     c.fillStyle='#58fff2';c.font='bold 34px sans-serif';
     c.fillText(this.language==='ru'?'ТЕКУЩАЯ ОРБИТА':'CURRENT ORBIT',526,117);
     c.fillStyle='#fff7da';c.font='900 96px sans-serif';c.fillText(current.name,521,232,464);
@@ -78,6 +82,7 @@ export class NavigationComputerVisual {
   }
 
   dispose() {
+    this.planet.onload=null;
     this.unsubscribeTravel();this.unsubscribeLanguage();this.unsubscribeRender();
     this.sign.dispose();
     this.screen.dispose(false,true);

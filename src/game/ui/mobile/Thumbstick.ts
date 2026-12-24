@@ -4,7 +4,7 @@ import { icon } from '../components/gameIcons';
 interface StickEvents {
   start?():void;
   move(x:number,y:number,dx:number,dy:number):void;
-  end():void;
+  end(released:boolean):void;
 }
 
 export function thumbstick(label:'moveStick'|'fireStick',signal:AbortSignal,events?:StickEvents){
@@ -64,19 +64,19 @@ export function thumbstick(label:'moveStick'|'fireStick',signal:AbortSignal,even
     move(event);
   };
   surface.onpointermove=move;
-  const reset=()=>{
+  const reset=(event?:Event)=>{
     if(pointer===undefined)return;
     const id=pointer;
     pointer=undefined;
     if(surface.hasPointerCapture(id))surface.releasePointerCapture(id);
-    if(!looking)events?.end();
+    if(!looking)events?.end(event?.type==='pointerup');
     looking=false;
     pad.classList.remove('active');
     pad.style.transform='';
     knob.style.transform='';
   };
   surface.onpointerup=surface.onpointercancel=surface.onlostpointercapture=event=>{
-    if(event.pointerId===pointer)reset();
+    if(event.pointerId===pointer)reset(event);
   };
   window.addEventListener('resize',reset,{signal});
   signal.addEventListener('abort',reset,{once:true});

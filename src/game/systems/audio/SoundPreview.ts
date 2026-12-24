@@ -11,7 +11,7 @@ export const clips = {
   death:   { count: 3, interval: 1.57, variation: .065 }
 };
 export type Clip = keyof typeof clips;
-export type SoundBank = 'original' | 'soft';
+export type SoundBank = 'original' | 'soft' | 'cozy';
 export const clipIds = Object.keys(clips) as Clip[];
 export const takes = [1,2,3] as const;
 export type Take = typeof takes[number];
@@ -43,7 +43,8 @@ export class SoundPreview {
   }
 
   private load(context: AudioContext,bank: SoundBank,id: Clip,take: Take) {
-    const key = (bank === 'soft' ? 'soft/' : '') + id + '-' + take;
+    const folder = bank === 'cozy' && id !== 'open' && id !== 'step' ? 'soft' : bank;
+    const key = (folder === 'original' ? '' : folder + '/') + id + '-' + take;
     let data = this.cache.get(key);
     if (!data) {
       data = fetch(import.meta.env.BASE_URL+'assets/audio/test/'+key+'.wav',{signal:this.abort.signal})
@@ -85,10 +86,12 @@ export class SoundPreview {
         this.output.connect(context.destination);
       }
       const resume=context.resume();
+      const loop = bank === 'cozy' && id === 'step' && exact !== undefined;
       const groups=(id?[id]:clipIds).map(key=>{
         const count = id ? clips[key].count : Math.max(takes.length, clips[key].count);
-        const numbers = exact ? [exact] : this.sequence(key, count);
-        return numbers.map(take=>({id:key,take,data:this.load(context,bank,key,take)}));
+        const audition = bank === 'cozy' && (key === 'open' || key === 'step');
+        const numbers = exact ? [exact] : audition ? takes : this.sequence(key, count);
+        return numbers.map(take=>({id:key,take,audition,data:this.load(context,bank,key,take)}));
       });
       await Promise.all([resume,...groups.flat().map(entry=>entry.data)]);
       if (token!==this.request) return;
@@ -102,7 +105,8 @@ export class SoundPreview {
           const buffer=await entry.data;
           const source=context.createBufferSource();
           source.buffer=buffer;
-          const speed=exact?1:1+(Math.random()*2-1)*clip.variation;
+          source.loop=loop;
+          const speed=exact || entry.audition ? 1 : 1+(Math.random()*2-1)*clip.variation;
           source.playbackRate.value=speed;
           const duration=buffer.duration/speed;
           events.push({id:key,take,start,duration,buffer});
@@ -114,17 +118,19 @@ export class SoundPreview {
           source.start(start);
           this.sources.add(source);
           end=Math.max(end,start+duration);
-          start += clip.interval * (key === 'step' ? .97 + Math.random() * .06 : 1);
+          if (key === 'step' && entry.audition) start=end+.6;
+          else start += clip.interval * (key === 'step' ? .97 + Math.random() * .06 : 1);
         }
         start=end+.34;
       }
       let index=0;
       const tick=()=>{
         const now=context.currentTime;
-        if (now>=end) {this.stop();return;}
+        if (!loop && now>=end) {this.stop();return;}
         while (index+1<events.length && now>=events[index+1].start) index++;
         const event=events[index];
-        this.update(event,Math.max(0,Math.min(1,(now-event.start)/event.duration)));
+        const progress=Math.max(0,(now-event.start)/event.duration);
+        this.update(event,loop ? progress%1 : Math.min(1,progress));
         this.frame=requestAnimationFrame(tick);
       };
       tick();

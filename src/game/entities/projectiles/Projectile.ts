@@ -13,6 +13,7 @@ export interface Impact {
 }
 
 export interface ProjectileConfig extends Impact {
+  readonly visual?: 'bubble';
   readonly speedUnitsPerSecond: number;
   readonly cubeSize: number;
   readonly range: number;

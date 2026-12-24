@@ -51,7 +51,7 @@ export class Campaign {
       if(this.recovery && this.modules.at(-1)!==this.recovery.kind)throw new Error('Invalid pending module');
       for(const kind of this.modules)if(kind!==this.recovery?.kind)profile.unlockModule(kind);
     }else this.assignModules();
-    this.quests=new QuestSystem(this.travel,this.cleared,saved?.quests);
+    this.quests=new QuestSystem(this.travel,this.cleared,profile,saved?.quests);
   }
   private assignModules(){
     this.rewards={};
@@ -64,18 +64,18 @@ export class Campaign {
   reward(name:string):RoomKind|undefined {return this.rewards[name];}
   get active(){return !!this.origin;}
   get safe(){return !this.active && !this.ended;}
-  get canReorder(){return this.safe && !this.recovery && this.modules.length>1;}
+  get canReorder(){return this.safe && !this.recovery && !this.quests.inAmbush && this.modules.length>1;}
   reorder(rooms:Readonly<Record<string,Room>>,order:readonly RoomKind[],ship:ShipState){
     if(!this.canReorder || ship.hp<=0 || ship.core<=0 || order.length!==this.modules.length ||
       !order.some((id,i)=>id!==this.modules[i]) || !order.every(id=>this.modules.includes(id)))return false;
-    if(!reorderShip(rooms,order,ship,this.quests.current))return false;
+    if(!reorderShip(rooms,order,ship,this.quests.current,this.quests.state.incubators,this.quests.state.pet?.point))return false;
     this.modules.splice(0,this.modules.length,...order);
     this.checkpoint(ship);
     return true;
   }
-  get canEscape(){return this.active && this.escapes<contractConfig.freeEscapes;}
+  get canEscape(){return this.active && !this.quests.inAmbush && this.escapes<contractConfig.freeEscapes;}
   checkpoint(ship:ShipState) {
-    if(!this.safe || ship.hp<=0 || ship.core<=0)return;
+    if(!this.safe || this.quests.inAmbush || ship.hp<=0 || ship.core<=0)return;
     if(this.pendingTrophies){
       const {slots,pending}=this.pendingTrophies;
       this.profile.setTrophies(slots,pending);
@@ -98,7 +98,7 @@ export class Campaign {
       this.cleared.clear();
       this.cleared.add(planet.name);
       this.assignModules();
-      this.quests.enteredSystem(to,this.cleared);
+      this.quests.enteredSystem(to);
     }
     if(!planet.attack || this.cleared.has(planet.name) || this.quests.state.signal===planet.name){
       this.cleared.add(planet.name);

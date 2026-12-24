@@ -27,6 +27,7 @@ import { AmmoSupply } from '../../../entities/ammo/services/AmmoSupply';
 import type { RoomManager } from '../../../systems/rooms/RoomManager';
 
 interface InteractionRules {
+  isAutomaticDoor(index: number): boolean;
   filter?(action:InteractionActions):InteractionActions;
   launched():void;
   canPurchase(): boolean;
@@ -77,7 +78,7 @@ export class WorldInteractions {
     }
     if (action.e === 'take') return this.shop.take();
     if (action.e === 'buy' && action.buyCost !== undefined) {
-      if (this.rules.availableCoins() < action.buyCost || !this.runProfile.spendCoins(action.buyCost)) return false;
+      if (this.rules.availableCoins() < action.buyCost || !this.runProfile.spendCoins(action.buyCost,'build')) return false;
       this.shop.dispense();
       this.onSound('purchase');
       return true;
@@ -119,12 +120,22 @@ export class WorldInteractions {
       const atButton = Vector3.DistanceSquared(position, airlock.buttonPosition) <= airlock.config.buttonInteractionRange ** 2 &&
         this.aiming.at(aim, airlock.buttonPosition, targets.airlock.buttonRadius);
       if (atButton && airlock.ready) return { e: 'launch', ePosition: airlock.buttonPosition };
-      const canUnload = !this.carry.item && heldItem instanceof Vacuum && !heldItem.isEmpty && airlock.canLoad &&
-        Vector3.DistanceSquared(position, airlock.chamberTarget) <= airlock.config.loadInteractionRange ** 2 &&
-        this.aiming.at(aim, airlock.chamberTarget, targets.airlock.chamberRadius);
-      if (canUnload) return { e: 'unload', ePosition: airlock.chamberTarget };
       const innerDoor = airlock.innerDoor;
-      if (innerDoor.inRange(position) && this.aiming.at(aim, innerDoor.interactionTarget, targets.airlock.doorRadius)) {
+      const atDoor = innerDoor.inRange(position) && this.aiming.at(aim, innerDoor.interactionTarget, targets.airlock.doorRadius);
+      if (!this.carry.item && heldItem instanceof Vacuum && !heldItem.isEmpty) {
+        // Keep the opening gesture from reversing the door while it is still lifting.
+        if (atDoor && innerDoor.state === 'opening') return {};
+        if (airlock.canLoad) {
+          const rangeSq = airlock.config.loadInteractionRange ** 2;
+          const hit = Vector3.DistanceSquared(position, innerDoor.position) <= rangeSq && innerDoor.openingHit(aim);
+          if (atDoor || (hit && this.aiming.at(aim, hit, innerDoor.config.depthMeters / 2)) ||
+            (Vector3.DistanceSquared(position, airlock.chamberTarget) <= rangeSq &&
+              this.aiming.at(aim, airlock.chamberTarget, targets.airlock.chamberRadius))) {
+            return { e: 'unload', ePosition: airlock.chamberTarget };
+          }
+        }
+      }
+      if (atDoor) {
         const opening = innerDoor.state === 'closed' || innerDoor.state === 'closing';
         if (!innerDoor.isLocked) return { e: opening ? 'open' : 'close', ePosition: innerDoor.position.clone() };
       }
@@ -168,9 +179,9 @@ export class WorldInteractions {
     if (this.carry.item) return this.rooms.install(aim) || this.shop.install(position, aim);
     if (!this.rules.canPurchase()) return false;
     const action = this.getInteractions(position, aim);
-    if (action.q !== 'ammo' || !action.cost || !this.runProfile.spendCoins(action.cost)) return false;
+    if (action.q !== 'ammo' || !action.cost || !this.runProfile.spendCoins(action.cost,'directAmmo')) return false;
     const turret = this.nearTurret(position, aim);
-    if (!turret || turret.isDestroyed) { this.runProfile.addCoins(action.cost); return false; }
+    if (!turret || turret.isDestroyed) { this.runProfile.addCoins(action.cost,'refund'); return false; }
     turret.reload(turret.maxAmmo);
     this.onSound('purchase');
     return true;
@@ -201,9 +212,9 @@ export class WorldInteractions {
     if (this.getInteractions(position, aim).r !== 'upgrade') return false;
     const turret = this.nearTurret(position, aim);
     const upgrade = turret?.getNextUpgrade();
-    if (!turret || !upgrade || this.rules.availableCoins() < upgrade.cost || !this.runProfile.spendCoins(upgrade.cost)) return false;
+    if (!turret || !upgrade || this.rules.availableCoins() < upgrade.cost || !this.runProfile.spendCoins(upgrade.cost,'upgrade')) return false;
     if (!turret.upgrade()) {
-      this.runProfile.addCoins(upgrade.cost);
+      this.runProfile.addCoins(upgrade.cost,'refund');
       return false;
     }
     this.onSound('purchase');
@@ -211,7 +222,7 @@ export class WorldInteractions {
   }
 
   private nearDoor(position: Vector3): SlidingDoor | undefined {
-    return this.slidingDoors.filter(item => !item.accessLocked && Vector3.DistanceSquared(item.position, position) <= item.config.interactionRange ** 2)
+    return this.slidingDoors.filter((item,index) => !this.rules.isAutomaticDoor(index) && item.inReach(position))
       .sort((a, b) => Vector3.DistanceSquared(a.position, position) - Vector3.DistanceSquared(b.position, position))[0];
   }
 

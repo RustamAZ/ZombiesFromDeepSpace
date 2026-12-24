@@ -1,17 +1,18 @@
-import { contractConfig, enemyKinds, type Pack } from '../../systems/contracts/config';
+import { attacks, baseAttacks, type ScenarioId, scenarios, enemyKinds, type Pack } from '../../systems/contracts/config';
 
-export const sandboxLimits={enemies:80,minInterval:.1,maxInterval:5,maxDelay:30};
-const storageKey='kubotseh-sandbox-waves-v1';
-type Draft={packs:Pack[];seed:number;delay:number};
-type Selection={danger:number;number:number;packIndex:number};
+import { legacyAttacks } from '../../systems/contracts/legacy';
+import { sandboxDefaults, sandboxLimits } from './editorConfig';
+const storageKey='kubotseh-sandbox-waves-v2';
+const legacyKey='kubotseh-sandbox-waves-v1';
+export type Draft={packs:Pack[];seed:number;delay:number};
+type Selection={scenario:ScenarioId;number:number;packIndex:number};
 
-function preset(danger:number,number:number):Draft {
-  return {packs:structuredClone([...contractConfig.ranks[danger-1].waves[number-1]]),seed:42,delay:3};
+function preset(scenario:ScenarioId,number:number):Draft {
+  return {packs:structuredClone([...scenarios[scenario].waves[number-1]]),seed:sandboxDefaults.seed,delay:sandboxDefaults.delaySeconds};
 }
 
-function key(danger:number,number:number){
-  const rank=contractConfig.ranks[danger-1];
-  return [rank.league,rank.skulls,number].join('-');
+function key(scenario:ScenarioId,number:number){
+  return scenario+'-'+number;
 }
 
 // Keep incomplete compositions editable, but never replace a saved value with an empty numeric input.
@@ -25,39 +26,48 @@ function readable(d:Draft){
 
 export class SandboxWaveStore {
   private drafts:Record<string,Draft>={};
-  selection:Selection={danger:2,number:1,packIndex:0};
+  selection:Selection={scenario:'kitchen',number:1,packIndex:0};
   sessionOnly=false;
 
   constructor(){
-    let raw:string|null;
-    try{raw=localStorage.getItem(storageKey);}
+    let raw:string|null,legacy=false;
+    try{
+      raw=localStorage.getItem(storageKey);
+      if(!raw){legacy=true;raw=localStorage.getItem(legacyKey);}
+    }
     catch{this.sessionOnly=true;return;}
     if(!raw)return;
     try{
       const data=JSON.parse(raw);
       // Once a draft becomes the shipped preset, it no longer overrides that wave.
-      contractConfig.ranks.forEach((rank,i)=>rank.waves.forEach((_,j)=>{
-        const id=key(i+1,j+1), draft=data.drafts?.[id];
-        if(readable(draft) && JSON.stringify(draft)!==JSON.stringify(preset(i+1,j+1)))this.drafts[id]=draft;
+      const oldKeys=['wood-1','wood-2','wood-3','silver-1','silver-2','silver-3','gold-1','gold-2','gold-3','diamond-1'];
+      attacks.forEach(({scenario})=>scenarios[scenario].waves.forEach((_,j)=>{
+        const id=key(scenario,j+1);
+        const old=legacyAttacks.findIndex(a=>a.scenario===scenario);
+        const draft=data.drafts?.[legacy?oldKeys[old]+'-'+(j+1):id];
+        if(readable(draft) && JSON.stringify(draft)!==JSON.stringify(preset(scenario,j+1)))this.drafts[id]=draft;
       }));
-      const {danger,number,packIndex}=data.selection;
-      if(Number.isInteger(danger) && Number.isInteger(number) && contractConfig.ranks[danger-1]?.waves[number-1]
-        && Number.isInteger(packIndex) && packIndex>=0)this.selection={danger,number,packIndex};
+      const {number,packIndex}=data.selection;
+      // Older versions saved the position of a rank button.
+      const id=data.selection.scenario ?? (legacy?legacyAttacks:baseAttacks)[data.selection.danger-1]?.scenario;
+      const selected=attacks.find(a=>a.scenario===id);
+      if(selected && Number.isInteger(number) && scenarios[selected.scenario].waves[number-1]
+        && Number.isInteger(packIndex) && packIndex>=0)this.selection={scenario:selected.scenario,number,packIndex};
     }catch{ /* Ignore corrupted editor state without touching campaign saves. */ }
   }
 
-  load(danger:number,number:number){
-    const draft=this.drafts[key(danger,number)];
-    return draft?structuredClone(draft):preset(danger,number);
+  load(scenario:ScenarioId,number:number){
+    const draft=this.drafts[key(scenario,number)];
+    return draft?structuredClone(draft):preset(scenario,number);
   }
 
-  has(danger:number,number:number){return !!this.drafts[key(danger,number)];}
+  has(scenario:ScenarioId,number:number){return !!this.drafts[key(scenario,number)];}
 
-  save({danger,number,packIndex}:Selection,draft?:Draft){
-    this.selection={danger,number,packIndex};
+  save({scenario,number,packIndex}:Selection,draft?:Draft){
+    this.selection={scenario,number,packIndex};
     if(draft && readable(draft)){
-      const id=key(danger,number);
-      if(JSON.stringify(draft)===JSON.stringify(preset(danger,number)))delete this.drafts[id];
+      const id=key(scenario,number);
+      if(JSON.stringify(draft)===JSON.stringify(preset(scenario,number)))delete this.drafts[id];
       else this.drafts[id]=structuredClone(draft);
     }
     try{
@@ -66,8 +76,8 @@ export class SandboxWaveStore {
     }catch{this.sessionOnly=true;}
   }
 
-  reset(danger:number,number:number){
-    delete this.drafts[key(danger,number)];
-    this.save({danger,number,packIndex:0});
+  reset(scenario:ScenarioId,number:number){
+    delete this.drafts[key(scenario,number)];
+    this.save({scenario,number,packIndex:0});
   }
 }

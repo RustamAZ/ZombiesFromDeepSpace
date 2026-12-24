@@ -339,7 +339,7 @@ export class WorkshopGeometry {
       const center = wallCenter.add(across.scale(reactorAirlockConfig.across));
       this.reactorChamberColliders(center, outward, across, yaw);
       const door = new AirlockDoor(this.scene, center, yaw, reactorAirlockConfig.openingWidth,
-        p => panel.setInnerProgress(p), panel.doorTarget);
+        p => panel.setInnerProgress(p), panel.doorTarget, reactorAirlockConfig);
       return new TrashAirlock(door, new TrashAirlockVisual(this.scene, center, outward, across, panel,
         reactorAirlockConfig.width, reactorAirlockConfig.floor, panel.chamberTarget));
     }

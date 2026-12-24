@@ -44,6 +44,21 @@ export class Zombie extends ZombieActor {
   private readonly walkerV2:boolean;
   private readonly importedCell:number;
   private movingFor=0;
+  private entrance?:{seconds:number,elapsed:number,height:(progress:number)=>number,pose:Vector3};
+
+  playEntrance(seconds:number,height:(progress:number)=>number,yaw:number){
+    this.ai.yaw=yaw;
+    this.entrance={seconds,elapsed:0,height,pose:this.position.clone()};
+    this.sampleEntrance(0,true);
+  }
+
+  private sampleEntrance(dt:number,animate:boolean){
+    const entry=this.entrance!;
+    entry.elapsed+=dt;
+    if(entry.elapsed>=entry.seconds)this.entrance=undefined;
+    else entry.pose.y=this.position.y+entry.height(entry.elapsed/entry.seconds);
+    this.syncPose(animate);
+  }
   private deathLean = 0;
   private readonly ownMeshes: ReadonlySet<AbstractMesh>;
   private readonly damageMeshes: readonly AbstractMesh[];
@@ -57,7 +72,7 @@ export class Zombie extends ZombieActor {
   private disposed = false;
   private importedDamaged = false;
   aimPointToRef(out: Vector3): Vector3 {
-    const feet = this.ai.position;
+    const feet = this.entrance?.pose ?? this.ai.position;
     return out.set(feet.x, feet.y + this.config.height * this.config.cell * 0.5, feet.z);
   }
   ownsMesh(mesh: AbstractMesh): boolean { return this.ownMeshes.has(mesh) && !mesh.isDisposed(); }
@@ -186,6 +201,7 @@ export class Zombie extends ZombieActor {
 
   update(dt: number, player: EnemyTarget, animate = true, playerRoom?: NavigationRoom | null): void {
     if (this.state === 'dead') {
+      this.entrance=undefined;
       const started = this.world.profiler?.stamp() ?? 0;
       this.updateDeath(dt, animate);
       if (this.world.profiler) {
@@ -195,6 +211,7 @@ export class Zombie extends ZombieActor {
       }
       return;
     }
+    if(this.entrance)return this.sampleEntrance(dt,animate);
     if (this.chill===3) {
       if (this.poseSkipped && animate) this.syncPose();
       return;
@@ -300,7 +317,7 @@ export class Zombie extends ZombieActor {
   }
 
   private syncPose(animate = true): void {
-    const feet = this.ai.position, yaw = this.ai.yaw;
+    const feet = this.entrance?.pose ?? this.ai.position, yaw = this.ai.yaw;
     if (this.state !== 'dead') {
       const voxelVisible = this.visualMode === 'procedural' || this.importedDamaged;
       const colliderYaw = voxelVisible ? this.modelYaw(yaw) : yaw + importedCfg.glbFacingYaw;
@@ -314,7 +331,7 @@ export class Zombie extends ZombieActor {
     const recovering=this.state==='recovery' || this.wallAttack.phase==='recovery';
     const progress=this.wallAttack.phase==='idle' ? this.ai.attackLean : this.wallAttack.lean/this.config.wallBreakLean;
     const attacking=attackWindup || (recovering && (!this.walkerV2 || progress>0));
-    const walking=this.walkerV2 ? this.movingFor>0 : this.state==='chase' || this.state==='investigate';
+    const walking=!!this.entrance || (this.walkerV2 ? this.movingFor>0 : this.state==='chase' || this.state==='investigate');
     const clip:ImportedZombieAnimationState=this.state==='dead' ? 'death'
       : attacking ? 'attack' : !this.options.stationary && walking ? 'run' : 'idle';
     const newAttackWindup = attackWindup && !this.previousAttackPhase;
@@ -356,7 +373,7 @@ export class Zombie extends ZombieActor {
   }
 
   private syncFace(moved: boolean, turning: boolean, tilting: boolean, headTurn: boolean): void {
-    const feet = this.ai.position, yaw = this.ai.yaw;
+    const feet = this.entrance?.pose ?? this.ai.position, yaw = this.ai.yaw;
     const lean = (this.state === 'dead' ? this.deathLean : this.wallAttack.lean) + this.ai.attackLean * this.config.attackLean;
     this.face.setPose(feet, yaw, lean, this.sight.headYaw, this.headPivot, moved, turning, tilting, headTurn);
   }

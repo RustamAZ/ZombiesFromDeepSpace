@@ -13,6 +13,7 @@ import type { RoomVisibility } from '../../../systems/rooms/RoomVisibility';
 
 export class CryoStorageRoom implements RoomModule {
   readonly turretSlots;
+  readonly activityAnchors;
   readonly generator;
   readonly objectives;
   readonly soda;
@@ -40,6 +41,7 @@ export class CryoStorageRoom implements RoomModule {
     this.objectives=[this.generator];
     this.soda=new FrostCola(buffs,this.visual);
     this.button=this.visual.anchor('FrostCola_Button');
+    this.activityAnchors={drink:this.button.add(new Vector3(.64,2.32,0))};
   }
 
   get playerEffect() { return this.field.playerEffect; }

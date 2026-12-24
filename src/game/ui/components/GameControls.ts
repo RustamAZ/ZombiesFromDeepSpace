@@ -3,10 +3,10 @@ import { icon, type GameIcon } from './gameIcons';
 import type { HudLabel } from '../../data/localization/hudTexts';
 import './gameControls.css';
 
-export function healthBar(kind:'heart'|'core',name:HudLabel,current:number,max:number) {
+export function healthBar(kind:'heart'|'core'|'passenger',name:HudLabel,current:number,max:number) {
   const meter=document.createElement('div');
   meter.className='gc-meter gc-'+kind;
-  meter.innerHTML=`<span>${icon(kind)}</span><div role="meter" data-label="${name}" aria-valuemin="0" aria-valuemax="${max}">
+  meter.innerHTML=`<span>${kind==='passenger'?'':icon(kind)}</span><div role="meter" data-label="${name}" aria-valuemin="0" aria-valuemax="${max}">
     <i></i><strong></strong></div>`;
   const track=meter.querySelector('div')!;
   const label=meter.querySelector('strong')!;

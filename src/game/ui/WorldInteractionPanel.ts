@@ -8,7 +8,6 @@ export class WorldInteractionPanel {
   private readonly root:TransformNode;
   private readonly body:ReturnType<typeof MeshBuilder.CreateBox>;
   private readonly face:ReturnType<typeof MeshBuilder.CreatePlane>;
-  private readonly reverseFace:ReturnType<typeof MeshBuilder.CreatePlane>;
   private readonly texture:DynamicTexture;
   private readonly bodyMaterial:StandardMaterial;
   private readonly faceMaterial:StandardMaterial;
@@ -29,11 +28,6 @@ export class WorldInteractionPanel {
       {width:1,height:0.5},scene);
     this.face.parent=this.root;
     this.face.position.z=-0.037;
-    this.reverseFace=MeshBuilder.CreatePlane('world-notice-reverse-face',
-      {width:1,height:0.5},scene);
-    this.reverseFace.parent=this.root;
-    this.reverseFace.position.z=0.037;
-    this.reverseFace.rotation.y=Math.PI;
     this.texture=new DynamicTexture('door-interaction-texture',{width:512,height:256},scene,false);
     this.texture.hasAlpha=true;
     this.draw([]);
@@ -45,11 +39,8 @@ export class WorldInteractionPanel {
     this.faceMaterial.transparencyMode=Material.MATERIAL_ALPHABLEND;
     this.faceMaterial.specularColor=Color3.Black();
     this.face.material=this.faceMaterial;
-    this.reverseFace.material=this.faceMaterial;
     this.body.isPickable=this.body.checkCollisions=false;
     this.face.isPickable=this.face.checkCollisions=false;
-    this.reverseFace.isPickable=this.reverseFace.checkCollisions=false;
-    this.reverseFace.setEnabled(false);
     this.root.setEnabled(false);
   }
 
@@ -76,25 +67,11 @@ export class WorldInteractionPanel {
     this.showActions(actions);
   }
 
-  showNotice(anchor:Vector3,height:number,label:string|undefined,
-    time:number,alert=false,yaw=0):void {
-    if (!label) { this.root.setEnabled(false); return; }
-    this.root.position.copyFrom(anchor);
-    this.root.position.y=anchor.y+height+Math.sin(time*3)*0.1;
-    this.root.rotation.y=yaw;
-    this.face.scaling.y=this.body.scaling.y=this.reverseFace.scaling.y=0.55;
-    const signature=`notice:${label}:${alert}`;
-    if (signature!==this.signature) { this.signature=signature; this.drawNotice(label,alert); }
-    this.reverseFace.setEnabled(true);
-    this.root.setEnabled(true);
-  }
-
   showFacingNotice(anchor:Vector3,playerPosition:Vector3,height:number,standOff:number,label:string):void {
     if (!this.placeFacing(anchor,playerPosition,height,standOff)) return;
     this.face.scaling.y=this.body.scaling.y=0.55;
     const signature=`facing-notice:${label}`;
-    if (signature!==this.signature) { this.signature=signature; this.drawNotice(label,false); }
-    this.reverseFace.setEnabled(false);
+    if (signature!==this.signature) { this.signature=signature; this.drawNotice(label); }
     this.root.setEnabled(true);
   }
 
@@ -116,7 +93,6 @@ export class WorldInteractionPanel {
       this.root.setEnabled(false);
       return;
     }
-    this.reverseFace.setEnabled(false);
     const signature=actions.map(action=>
       `${action.key}:${action.label}:${action.cost ?? ''}:${action.affordable ?? ''}`).join('|');
     if (signature!==this.signature) { this.signature=signature; this.draw(actions); }
@@ -145,7 +121,6 @@ export class WorldInteractionPanel {
     this.texture.uScale=contentWidth/512;
     this.face.scaling.x=contentWidth/512;
     this.body.scaling.x=this.face.scaling.x;
-    this.reverseFace.scaling.x=this.face.scaling.x;
     ctx.clearRect(0,0,512,256);
     ctx.fillStyle='rgba(17,24,29,0.4)';
     ctx.fillRect(0,0,contentWidth,256);
@@ -172,15 +147,15 @@ export class WorldInteractionPanel {
     this.texture.update();
   }
 
-  private drawNotice(label:string,alert:boolean):void {
+  private drawNotice(label:string):void {
     const ctx=this.texture.getContext() as CanvasRenderingContext2D;
     const title=label.toLocaleUpperCase('ru');
     ctx.font='bold 42px system-ui';
     const contentWidth=Math.min(512,Math.max(160,Math.ceil(ctx.measureText(title).width+48)));
     this.texture.uScale=contentWidth/512;
-    this.face.scaling.x=this.body.scaling.x=this.reverseFace.scaling.x=contentWidth/512;
+    this.face.scaling.x=this.body.scaling.x=contentWidth/512;
     ctx.clearRect(0,0,512,256);
-    ctx.fillStyle=alert ? 'rgba(132,30,38,0.88)' : 'rgba(17,24,29,0.4)';
+    ctx.fillStyle='rgba(17,24,29,0.4)';
     ctx.fillRect(0,0,contentWidth,256);
     ctx.fillStyle='#f7f5ee';
     ctx.textAlign='center';

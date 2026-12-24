@@ -32,7 +32,8 @@ export interface RoomContext {
   credit:(coins:number)=>void;
   blastDoors:(point:Vector3,radius:number)=>void;
 }
-export interface RoomMount extends RoomContext {center:Vector3; asset:AssetContainer}
+export interface RoomMount extends RoomContext {center:Vector3; asset:AssetContainer; recovering:boolean}
+export const roomActivities=['drink','workbench','pilot','claw'] as const;
 export interface RoomModule {
   assistantHint?(feet:Vector3):string|undefined;
   readonly activeControl?:RoomControl;
@@ -41,6 +42,7 @@ export interface RoomModule {
   readonly consumable?:HandItem;
   completeWave?():void;
   readonly turretSlots?:readonly Vector3[];
+  readonly activityAnchors?:Partial<Record<typeof roomActivities[number],Vector3>>;
   prebuildDefenses?():void;
   readonly objectives?:readonly (EnemyTarget & {priority:number})[];
   supplies?(position:Vector3):boolean;

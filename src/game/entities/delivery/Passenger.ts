@@ -5,11 +5,12 @@ import type { ManifestItem } from '../../systems/quests/QuestSystem';
 import { DeliveryTarget } from './DeliveryTarget';
 import { AstronautVisual } from './variants/astronaut/AstronautVisual';
 import { SnailVisual } from './variants/snail/SnailVisual';
-import { passengerConfig as cfg, snailConfig } from './config';
+import { AlienVisual } from './variants/alien/AlienVisual';
+import { passengerConfig as cfg, snailConfig, alienConfig } from './config';
 
 export class Passenger extends DeliveryTarget {
   private readonly agent;
-  private readonly visual:AstronautVisual | SnailVisual;
+  private readonly visual:AstronautVisual | SnailVisual | AlienVisual;
   private readonly speed:number;
   private goal?:Vector3;
   private side=0;
@@ -19,9 +20,10 @@ export class Passenger extends DeliveryTarget {
 
   constructor(scene:Scene,item:ManifestItem,private readonly grid:NavigationGrid,yaw=0){
     const snail=item.passengerStyle==='snail';
-    const {width,height,speed}=snail ? snailConfig : cfg;
-    const visual=new (snail ? SnailVisual : AstronautVisual)(scene,item.appearanceSeed ?? 0);
-    super(visual.mesh,item,width/2,height);
+    const color=item.passengerStyle==='lime'||item.passengerStyle==='purple'?item.passengerStyle:undefined;
+    const {width,height,speed}=color ? alienConfig : snail ? snailConfig : cfg;
+    const visual=color ? new AlienVisual(scene,color) : new (snail ? SnailVisual : AstronautVisual)(scene,item.appearanceSeed ?? 0);
+    super(visual.mesh,item,width/2,height*(color==='lime'?alienConfig.limeHeightRatio:1));
     this.speed=speed;
     this.visual=visual;
     this.mesh.rotation.y=yaw;
@@ -33,7 +35,19 @@ export class Passenger extends DeliveryTarget {
     this.side=this.retry=0;
   }
   get moving(){return !!this.goal;}
+  stop(){
+    this.goal=undefined;
+    this.agent.invalidate();
+  }
+  setGreeting(active:boolean){
+    if(this.visual instanceof AlienVisual)this.visual.greeting=active;
+  }
   get speech(){return this.isAlive && this.speechLeft>0 ? this.line : undefined;}
+  get glyphs(){
+    if(!(this.visual instanceof AlienVisual))return;
+    if(this.line==='passengerHelp')return '⚡ ∆ ∆ ⊗ !!';
+    return this.item.passengerStyle==='lime'?'◈ △ ∿ ✧ ⊙ !':'⊕ ≋ ◇ ◇ ✧ !';
+  }
 
   boarded(){
     this.line='passengerThanks';
@@ -48,7 +62,7 @@ export class Passenger extends DeliveryTarget {
     }
   }
 
-  update(dt:number,player:Vector3,canMove:boolean,visible=true){
+  update(dt:number,player:Vector3,canMove:boolean,visible=true,running=false){
     if(this.speechLeft>0)this.speechLeft-=dt;
     if(!this.isAlive)return;
     if(!canMove || !this.goal){
@@ -56,7 +70,8 @@ export class Passenger extends DeliveryTarget {
       return;
     }
     const past=this.feet.clone();
-    const status=this.agent.move(this.feet,this.goal,this.speed,dt,false,(from,direct)=>{
+    const speed=this.speed*(running?cfg.retreatSpeedMultiplier:1);
+    const status=this.agent.move(this.feet,this.goal,speed,dt,false,(from,direct)=>{
       const radial=from.subtract(player);
       radial.y=0;
       const offset=direct.subtract(player);
@@ -69,7 +84,7 @@ export class Passenger extends DeliveryTarget {
       const tangent=new Vector3(-radial.z,0,radial.x).normalize();
       const side=this.side || (Vector3.Dot(tangent,direct.subtract(from))<0?-1:1);
       for(const sign of [side,-side]){
-        const next=from.add(tangent.scale(sign*this.speed*dt));
+        const next=from.add(tangent.scale(sign*speed*dt));
         if(this.grid.passable(from,next)){
           this.side=sign;
           return next;

@@ -17,8 +17,8 @@ export class DeliveryDock {
   private readonly forward;
   readonly yaw = cfg.sector*Math.PI/4;
   readonly target;
-  get ready() { return this.outer === 1; }
-  get open() { return this.inner === 1; }
+  get ready() { return this.flight === 1; }
+  get open() { return this.outer === 1 && this.inner === 1; }
   get away() { return this.flight === 0; }
 
   constructor(private readonly scene:Scene, private readonly room:ReactorRoomLayout, model:AssetContainer,
@@ -57,7 +57,7 @@ export class DeliveryDock {
 
   restoreDocked() {
     this.dockingProgress = 0;
-    this.flight = this.outer = 1;
+    this.flight = 1;
     this.visual.pose(this.flight,this.outer,this.inner);
   }
 
@@ -71,16 +71,17 @@ export class DeliveryDock {
     const duration = this.approaching ? seconds + dockingSeconds : cfg.departureSeconds;
     const step = dt/duration;
     this.dockingProgress = 0;
-    if (visit) {
-      if (this.flight < 1) {
-        this.flight = Math.min(1,this.flight+step);
-        this.dockingProgress = Math.max(0, 1 - (1 - this.flight) * duration / dockingSeconds);
-      } else if (!this.ready) this.outer = Math.min(1,this.outer+door);
-      else if (access) this.inner = Math.min(1,this.inner+door);
+    if (visit && !this.ready) {
+      this.flight = Math.min(1,this.flight+step);
+      this.dockingProgress = Math.max(0, 1 - (1 - this.flight) * duration / dockingSeconds);
+    } else if (visit && access) {
+      // Docking enables the offer. Only an accepted delivery opens both hatches.
+      this.outer = Math.min(1,this.outer+door);
+      this.inner = Math.min(1,this.inner+door);
     } else if (this.inner > 0) {
       if (this.depth(player) < -cfg.playerClearance) this.inner = Math.max(0,this.inner-door);
     } else if (this.outer > 0) this.outer = Math.max(0,this.outer-door);
-    else this.flight = Math.max(0,this.flight-step);
+    else if (!visit) this.flight = Math.max(0,this.flight-step);
     if (flight === this.flight && outer === this.outer && inner === this.inner) return;
     this.block(!this.open);
     this.visual.pose(this.flight,this.outer,this.inner,this.approaching);

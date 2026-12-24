@@ -8,6 +8,7 @@ export const boxDropConfig = {
 
 // World interaction targets, in metres above the object origin.
 export const interactionConfig = {
+  hammerFixtureRangeMeters: 4,
   cleanup: { height:.7, radius:.65, suctionHeight:.2 },
   airlock: { buttonRadius:.55, chamberRadius:1.35, doorRadius:1.05 },
   door: { height:1.5, radius:1.8 },

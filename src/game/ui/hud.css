@@ -73,6 +73,7 @@
   left:var(--pad);
   max-width:calc(50% - 2.5 * var(--item-size) - 2 * var(--item-gap) - var(--pad) - 12px);
 }
+.gc-turret-toggle { display:none }
 .game-hud>.gc-turrets {
   position:absolute; right:var(--pad);
   --start:calc(var(--pad) + var(--menu-size) + 1.15em);
@@ -226,16 +227,41 @@
   }
   .gc-effects b { font-size:9px }
   &>.gc-turrets {
+    --edge:4px;
     --slot:20px;
     --available:calc(100% - var(--start) - var(--stick-bottom) - var(--stick-size) - 10px);
     --row:calc(var(--slot) + 2em);
     --extra:calc(var(--slot) + 4px);
-    right:4px;
+    right:var(--edge);
+    z-index:1;
+    background:#102333e6;
+    border-radius:6px 0 0 6px;
+    transition:transform .18s ease-out;
     width:calc(4 * var(--slot) + 24px);
     font-size:11px;
     max-height:var(--available);
     /* Fit whole groups, including the extra line of slots in the reactor. */
     max-height:calc(var(--extra) + round(down, var(--available) - var(--extra), var(--row)));
+  }
+  &>.gc-turrets:has(.gc-turret-toggle[aria-expanded=false]) {
+    transform:translateX(calc(100% + var(--edge)));
+    visibility:hidden;
+    pointer-events:none;
+    transition:transform .18s ease-out,visibility 0s .18s;
+  }
+  .gc-turret-toggle {
+    position:absolute; top:0; right:100%; width:38px; height:42px;
+    display:grid; place-items:center end; padding:0; border:0;
+    background:transparent; color:#63fff1; cursor:pointer;
+    visibility:visible; pointer-events:auto; touch-action:manipulation;
+  }
+  .gc-turret-toggle svg { width:26px; height:34px }
+  .gc-turret-toggle:active { color:#ffbe38 }
+  .gc-turret-toggle[aria-expanded=true] path:last-child {
+    transform-origin:center; transform:scaleX(-1);
+  }
+  @media (prefers-reduced-motion:reduce) {
+    &>.gc-turrets:has(.gc-turret-toggle) { transition:none }
   }
   &>.gc-turrets:not(:has([data-state]:nth-child(5))) { --extra:0px }
   /* Reserve the track before overflow so showing it never resizes the observed list. */
@@ -253,6 +279,13 @@
 .run-hud { z-index:3; pointer-events:none; user-select:none }
 .run-hud :is(dialog,button,.gc-turrets,.ut-fire-zone,.ut-move-zone) { pointer-events:auto }
 .run-hud [hidden] { display:none!important }
+.run-hud .ut-player .gc-meter.gc-passenger { width:76%; font-size:13px; margin-top:.4em }
+.run-hud .gc-passenger:not(.critical) { --bright:#e3d6ff; --fill:#b596ff; --shadow:#7553c9 }
+.run-hud .gc-passenger>span { transform:none }
+.run-hud .gc-passenger svg { display:block; width:100%; height:100% }
+.run-hud:has(.gc-passenger:not([hidden]))>.gc-assistant { margin-top:36px }
+.run-hud.touch .ut-player .gc-meter.gc-passenger { width:84%; font-size:11px }
+.run-hud.touch:has(.gc-passenger:not([hidden]))>.gc-assistant { margin-top:24px }
 .run-hud .ut-inventory button:disabled,.ut-context button:disabled { opacity:.55; cursor:default }
 .run-hud .ut-context button:disabled b { color:#ffa49b; border-color:currentColor }
 .run-hud .ut-context button:nth-child(3) { --angle:-43deg }

@@ -1,3 +1,4 @@
+import { observe } from '../../shared/combatProbe';
 import { type AbstractMesh, type Ray, Vector3 } from '@babylonjs/core';
 import type { NavigationRoom, RoomPassages } from '../../levels/layout/RoomPassages';
 import type { FrameMetrics } from '../../systems/diagnostics/FrameMetrics';
@@ -95,6 +96,7 @@ export abstract class ZombieActor extends Enemy {
     const before=this.health;
     this.health=this.chill===3 && this.config.shatterWhenFrozen && amount>0 ? 0 : Math.max(0,this.health-amount);
     this.world.onDamage?.(before-this.health,source,area);
+    observe?.({kind:'enemyHit',enemy:this,source,before,after:this.health});
     if(this.health>0)return;
     this.ai.state='dead';
     this.body.dispose();

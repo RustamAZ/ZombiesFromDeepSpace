@@ -45,7 +45,9 @@ export class CampaignDialogs {
   }
   delivery(job:Delivery,decide:(accepted?:boolean)=>void){
     const ru=languageSettings.language==='ru';
-    const title=job.kind==='cargo'?(ru?'Перевезти груз':'Cargo delivery')+' × '+job.count
+    const title=job.kind==='barrels'?(ru?'Перевезти бочки':'Barrel delivery')+' × '+job.count
+      :job.kind==='cargo'?(ru?'Перевезти груз':'Cargo delivery')+' × '+job.count
+      :job.kind==='alien'?(ru?'Пришелец и инкубатор':'Alien and incubator')
       :(ru?'Доставить пассажира':'Passenger transfer');
     this.show(`<h2>${title}</h2>
       <p>${job.hops?(ru?'Переходов между системами':'System jumps')+' · '+job.hops+' · '+(ru?'Выход':'Gate'):(ru?'Планета':'Planet')} <strong>${job.target}</strong></p>

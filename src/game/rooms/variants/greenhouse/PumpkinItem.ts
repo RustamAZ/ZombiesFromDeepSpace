@@ -31,7 +31,7 @@ class HeldPumpkin implements HeldItemView {
 }
 
 export class PumpkinItem extends HandItem {
-  readonly primaryTrigger='press';
+  readonly primaryTrigger='release';
   readonly config=greenhouseConfig.fruit;
   readonly view;
   private readyAt=0;

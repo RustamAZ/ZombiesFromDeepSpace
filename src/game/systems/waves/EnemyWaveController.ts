@@ -1,3 +1,4 @@
+import { observe } from '../../shared/combatProbe';
 import type { Enemy, EnemyKind } from '../../entities/enemies/Enemy';
 import { maxAliveEnemiesOnMap, spawnConfig, type WaveDefinition } from './config';
 
@@ -89,7 +90,7 @@ export class EnemyWaveController {
   update(dt:number):void {
     let livingCount=0;
     for (const enemy of this.tracked) {
-      if (enemy.deathComplete) { this.tracked.delete(enemy); this.onEnemyDefeated?.(); }
+      if (enemy.deathComplete) { this.tracked.delete(enemy); observe?.({kind:'fallen',enemy}); this.onEnemyDefeated?.(); }
       else if (enemy.state!=='dead') ++livingCount;
     }
     if(!this.waves.length)return;
@@ -103,6 +104,7 @@ export class EnemyWaveController {
       this.phaseIn-=dt;
       if (this.phaseIn<=0) {
         this.phaseValue='spawning'; this.queued=this.current.enemyCount; this.spawnIn=0;
+        observe?.({kind:'phase',phase:'spawning'});
         this.progression.started(this.waveIndex+1);
         this.transport?.begin(this.waveIndex+1);
       }
@@ -110,6 +112,7 @@ export class EnemyWaveController {
     }
     if (this.phaseValue==='spawning') {
       if (this.transport && !this.transport.canSpawn) {
+        observe?.({kind:'blocked',reason:'transport'});
         this.transport.begin(this.waveIndex+1);
         return;
       }
@@ -117,6 +120,7 @@ export class EnemyWaveController {
       const wave=this.current;
       if(this.spawnIn>0)return;
       if(livingCount>=Math.min(wave.maxAlive,maxAliveEnemiesOnMap)){
+        observe?.({kind:'blocked',reason:'liveCap'});
         return;
       }
       const pack=wave.landings?.[this.packIndex];
@@ -129,6 +133,7 @@ export class EnemyWaveController {
         return;
       }
       this.tracked.add(enemy);
+      observe?.({kind:'spawn',enemy,enemyKind:enemyKind??'Zombie',queueIndex:this.landed,packIndex:this.packIndex});
       ++this.landed;
       ++livingCount;
       if(!wave.endless)--this.queued;
@@ -138,6 +143,7 @@ export class EnemyWaveController {
       }else this.spawnIn=pack?.intervalSeconds ?? wave.spawnIntervalSeconds;
       if (!wave.endless && !this.queued) {
         this.phaseValue='clearing';
+        observe?.({kind:'phase',phase:'clearing'});
       }
     }
     if (this.phaseValue==='clearing' && !livingCount) this.transport?.seal();
@@ -145,6 +151,7 @@ export class EnemyWaveController {
       this.progression.completed(this.waveIndex+1);
       if (this.finishAfterLastWave && this.waveIndex===this.waves.length-1) {
         this.phaseValue='complete';
+        observe?.({kind:'phase',phase:'complete'});
         return;
       }
       ++this.waveIndex;

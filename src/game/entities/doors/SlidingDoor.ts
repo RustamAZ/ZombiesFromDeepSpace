@@ -16,6 +16,7 @@ export class SlidingDoor {
   private stateValue: SlidingDoorState = 'closed';
   private closeIn = 0;
   private slideProgress = 0;
+  private wasInAutoOpenRange = false;
   accessLocked = false;
   damageLocked = false;
 
@@ -55,9 +56,12 @@ export class SlidingDoor {
     return Vector3.DistanceSquared(feet, this.center) <= this.config.repairRangeMeters ** 2;
   }
 
+  inReach(playerPosition: Vector3): boolean {
+    return !this.accessLocked && Vector3.DistanceSquared(playerPosition, this.center) <= this.config.interactionRange ** 2;
+  }
+
   tryInteract(playerPosition: Vector3): boolean {
-    if (this.accessLocked) return false;
-    if (Vector3.DistanceSquared(playerPosition, this.center) > this.config.interactionRange ** 2) return false;
+    if (!this.inReach(playerPosition)) return false;
     if (this.stateValue === 'closed' || this.stateValue === 'closing') {
       if (this.isJammed) return false;
       this.open();
@@ -66,7 +70,11 @@ export class SlidingDoor {
     return true;
   }
 
-  update(dt: number, occupied: (point: Vector3) => boolean): void {
+  update(dt: number, occupied: (point: Vector3) => boolean, autoOpenFor?: Vector3): void {
+    // Trigger once on approach and hold the door open while the player is nearby.
+    const nearby = !!autoOpenFor && this.inReach(autoOpenFor);
+    if (nearby && !this.wasInAutoOpenRange) this.open();
+    this.wasInAutoOpenRange = nearby;
     if (this.stateValue === 'opening') {
       this.slideProgress = Math.min(1, this.slideProgress + dt / this.config.slideDurationSeconds);
       this.visual.setOffset(this.slideProgress * this.config.slideDistance);
@@ -78,7 +86,7 @@ export class SlidingDoor {
     }
 
     if (this.stateValue === 'open') {
-      this.closeIn -= dt;
+      this.closeIn = nearby ? this.config.autoCloseSeconds : this.closeIn - dt;
       if (this.closeIn <= 0 && !occupied(this.center)) this.stateValue = 'closing';
       return;
     }

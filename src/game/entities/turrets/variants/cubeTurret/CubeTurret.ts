@@ -1,3 +1,4 @@
+import { observe } from '../../../../shared/combatProbe';
 import { TurretTargeting } from './services/TurretTargeting';
 import type { Scene, Vector3 } from '@babylonjs/core';
 import type { Enemy } from '../../../enemies/Enemy';
@@ -90,6 +91,8 @@ export class CubeTurret extends Turret {
     const level=this.config.levels[this.levelIndex];
     this.projectiles.launch(muzzle,level.createProjectile(direction,this.damageSource));
     if (!this.infiniteAmmo) --this.currentAmmo;
+    observe?.({kind:'turret',turret:this,source:this.damageSource,reason:'shot',
+      delta:this.infiniteAmmo?0:-1,after:this.currentAmmo});
     this.visual.playAttack();
     this.nextShotAt=timeSeconds+this.config.shotIntervalSeconds/(level.fireRateMultiplier*this.boostMultiplier);
     if (!this.infiniteAmmo && !this.currentAmmo) this.targeting.clear();
@@ -99,6 +102,7 @@ export class CubeTurret extends Turret {
   takeDamage(amount: number): void {
     if(this.destroyed || amount<=0)return;
     this.currentHealth=Math.max(0,this.currentHealth-amount);
+    observe?.({kind:'damage',target:this,after:this.currentHealth});
     const remaining=this.currentHealth/this.maxHealth;
     while(this.damageStage<this.config.damagePartThresholds.length &&
       remaining<=this.config.damagePartThresholds[this.damageStage]) {
@@ -120,6 +124,7 @@ export class CubeTurret extends Turret {
     if (amount<=0) return 0;
     const restored=Math.min(amount,this.maxHealth-this.currentHealth);
     this.currentHealth+=restored;
+    if(restored)observe?.({kind:'repair',target:this,after:this.currentHealth});
     const wasDestroyed=this.destroyed;
     if(this.currentHealth>0)this.destroyed=false;
     if (wasDestroyed && !this.destroyed) this.onAliveChanged?.(true);
@@ -137,11 +142,14 @@ export class CubeTurret extends Turret {
     if (amount<=0) return 0;
     const loaded=Math.min(amount,this.maxAmmo-this.currentAmmo);
     this.currentAmmo+=loaded;
+    if(loaded)observe?.({kind:'turret',turret:this,reason:'reload',delta:loaded,after:this.currentAmmo});
     return loaded;
   }
   rebuildEmpty():void {
     const wasDestroyed = this.destroyed;
     this.currentHealth=this.maxHealth;
+    observe?.({kind:'repair',target:this,after:this.currentHealth});
+    observe?.({kind:'turret',turret:this,reason:'rebuild',delta:-this.currentAmmo,after:0});
     this.currentAmmo=0;
     this.destroyed=false;
     if (wasDestroyed) this.onAliveChanged?.(true);

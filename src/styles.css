@@ -162,18 +162,6 @@ body {
 }
 .settings-open .play-button { display:none; }
 
-@media (max-width:700px), (max-height:450px) {
-  .turret-ammo { padding:2px 4px; font-size:8px; }
-  .core-world-label { padding:2px 4px; font-size:10px; }
-}
-.turret-ammo, .core-world-label {
-  position: absolute; z-index: 1; transform: translate(-50%,-100%);
-  padding: 3px 6px; background: #1c3443d9;
-  font-size: 12px; font-weight: 700; pointer-events: none;
-}
-.turret-ammo { color: #ffcb46; }
-.core-world-label { color: #ffcb46; font-size: 15px; }
-.turret-ammo[hidden], .core-world-label[hidden] { display: none; }
 .passenger-speech {
   --accent: #61f5f2;
   position: absolute; z-index: 1; pointer-events: none;

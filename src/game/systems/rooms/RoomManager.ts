@@ -31,7 +31,7 @@ export class RoomManager {
     const create=roomRegistry.get(module.kind), asset=models.get(module.model);
     if (!create || !asset) throw new Error('Unavailable room '+id);
     const start=context.scene.meshes.length,center=layout.center(id);
-    const room=create({...context,asset,center});
+    const room=create({...context,asset,center,recovering:layout.level.campaign?.recovery?.kind===module.kind});
     // Include the door reveals. Carried objects and later world effects have independent lifetimes.
     this.visibility?.track(context.scene.meshes.slice(start),center,layout.radius(id)+roomVisibilityConfig.shellOverlap);
     this.modules.set(id,room);

@@ -17,15 +17,21 @@ export class SettingsScreen {
     pause:(exit:boolean)=>void,onContinue:()=>void,onMenu:()=>void,unstuck:()=>boolean) {
     const touch=root.classList.contains('touch');
     const mode=touch?'mobile':'desktop';
-    const {settings,exit}=gameDialogs(touch,Math.round(audio.volume*100),sensitivity.percent(mode));
+    const {settings,exit}=gameDialogs(touch,{
+      sound:Math.round(audio.soundVolume*100),
+      music:Math.round(audio.musicVolume*100),
+      sensitivity:sensitivity.percent(mode)
+    });
     this.settings=settings;
     this.exit=exit;
     root.append(settings,exit);
     bindHudStyle(root,hudStyle.current,style=>hudStyle.set(style));
-    const [volume,look]=settings.querySelectorAll<HTMLInputElement>('input[type=range]');
-    volume.id='sound-volume';
-    volume.addEventListener('input',()=>audio.setVolume(volume.valueAsNumber/100));
-    volume.onchange=()=>audio.play('coin');
+    const [sound,music,look]=settings.querySelectorAll<HTMLInputElement>('input[type=range]');
+    sound.id='sound-volume';
+    sound.addEventListener('input',()=>audio.setSoundVolume(sound.valueAsNumber/100));
+    sound.onchange=()=>audio.play('coin');
+    music.id='music-volume';
+    music.addEventListener('input',()=>audio.setMusicVolume(music.valueAsNumber/100));
     look.id='look-'+mode;
     look.addEventListener('input',()=>sensitivity.setPercent(mode,look.valueAsNumber));
     const toggle=settings.querySelector<HTMLInputElement>('.gc-toggle')!;

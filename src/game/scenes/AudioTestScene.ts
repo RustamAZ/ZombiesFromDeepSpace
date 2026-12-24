@@ -49,10 +49,10 @@ export class AudioTestScene {
       <div class="audio-options">
         <div role="group" aria-label="${text('Версия звуков','Sound version')}">
           <button data-bank="original" aria-pressed="false">${text('1 · Исходная','1 · Original')}</button>
-          <button data-bank="soft" aria-pressed="true">${text('2 · Мягкая','2 · Soft')}</button>
+          <button data-bank="soft" aria-pressed="false">${text('2 · Мягкая','2 · Soft')}</button>
+          <button data-bank="cozy" aria-pressed="true">${text('3 · Корабль','3 · Ship')}</button>
         </div>
-        <p>${text('1–3 — отдельные дубли. В серии меняются порядок и скорость.',
-          '1–3 play individual takes. A series varies order and speed.')}</p>
+        <p></p>
       </div>
       <div class="audio-grid">${clipIds.map(id=>`
         <section data-clip="${id}">
@@ -73,7 +73,21 @@ export class AudioTestScene {
     this.wave=this.root.querySelector('canvas')!;
     const slider=this.root.querySelector('input')!;
     slider.oninput=()=>this.player.setVolume(slider.valueAsNumber/100);
-    let bank: SoundBank = 'soft';
+    let bank: SoundBank = 'cozy';
+    const describeBank=()=>{
+      this.root.querySelector('.audio-options p')!.textContent=bank==='cozy'
+        ? text('Бег по палубе · 1–3 по кругу до «Стоп». «Серия» проиграет все три варианта по очереди.',
+          'Running · 1–3 loop until Stop. Series plays all three versions in order.')
+        : text('1–3 — отдельные дубли. В серии меняются порядок и скорость.',
+          '1–3 play individual takes. A series varies order and speed.');
+      const stepButtons=this.root.querySelectorAll<HTMLButtonElement>('[data-clip="step"] [data-take]');
+      const names=english ? ['Soft soles','Deck','Springy boots'] : ['Мягкие','Палуба','Пружинки'];
+      stepButtons.forEach((button,i)=>{
+        button.textContent=(bank==='cozy'?'↻ ':'')+button.dataset.take;
+        button.title=bank==='cozy'?names[i]:'';
+      });
+    };
+    describeBank();
     this.root.onclick=event=>{
       const button=(event.target as Element).closest('button');
       if(!button)return;
@@ -83,7 +97,8 @@ export class AudioTestScene {
       let take=takes.find(n=>String(n)===button.dataset.take);
       if (button.dataset.bank) {
         if (button.dataset.bank === bank) return;
-        bank = button.dataset.bank === 'soft' ? 'soft' : 'original';
+        bank = button.dataset.bank === 'cozy' ? 'cozy' : button.dataset.bank === 'soft' ? 'soft' : 'original';
+        describeBank();
         this.root.querySelectorAll('[data-bank]').forEach(el =>
           el.setAttribute('aria-pressed', String(el === button)));
         // While listening, compare this exact take at its natural speed.
