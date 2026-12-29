@@ -67,7 +67,6 @@
   .ut-wallet span { padding:.28em .84em }
   .ut-wallet span+span { border-left:1px solid var(--steel) }
   .ut-wallet .game-icon { width:1.35em; height:1.35em }
-  .ut-wallet span:first-child { color:#ffca59 }
   .ut-wave { width:20%; font-size:.86em }
   .ut-wave .gc-meter { font-size:15px }
   .ut-wave-row {

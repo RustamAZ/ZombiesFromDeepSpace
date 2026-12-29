@@ -32,7 +32,7 @@ export class AmmoStorageRoom implements RoomModule {
     this.visual=new AmmoStorageVisual(ctx.scene,ctx.asset,origin);
     this.clearGeometry=storageGeometry(ctx.scene,ctx.grid,origin);
     this.turretSlots=[-1,1].map(s=>origin.add(new Vector3(s*cfg.turretX,0,cfg.turretZ)));
-    this.conveyor=new AmmoConveyor(origin.add(new Vector3(0,-2,1.76)),this.visual);
+    this.conveyor=new AmmoConveyor(origin.add(new Vector3(0,-2,1.76)),this.visual,ctx.createWorldLoop);
     this.objectives=[this.conveyor];
     this.bench=new BarricadeWorkbench(ctx,this.visual,origin);
     this.soda=new AmmoSoda(ctx.buffs,this.visual);
@@ -64,8 +64,8 @@ export class AmmoStorageRoom implements RoomModule {
   }
   interact(action:InteractionActions) {
     if (action.e==='takeWall' && action.ePosition) return this.bench.take(action.ePosition);
-    if (action.ePosition===this.button) return this.soda.buy(this.ctx.spend);
-    return action.ePosition===this.table && this.bench.buy();
+    if (action.ePosition===this.button) return this.soda.buy(this.ctx.spend,this.ctx.sound,this.button);
+    return action.ePosition===this.table && this.bench.buy(this.table);
   }
   preview(ray:Ray) { return this.bench.preview(ray); }
   install(ray:Ray) { return this.bench.install(ray); }
@@ -75,12 +75,14 @@ export class AmmoStorageRoom implements RoomModule {
       this.ctx.aiming.at(ray,this.conveyor.eyes,cfg.conveyor.aimRadiusMeters);
   }
   repair(ray:Ray,reach:number) {
-    return this.canRepair(ray,reach) && this.conveyor.repair(this.ctx.spend);
+    const point = this.conveyor.eyes;
+    return this.canRepair(ray,reach) && this.conveyor.repair(price=>this.ctx.spend(price,point)) ? point : undefined;
   }
   repairPrice(ray:Ray,reach:number=cfg.reach) {
     if(this.canRepair(ray,reach))return cfg.conveyor.repairPrice;
   }
   dispose() {
+    this.conveyor.dispose();
     this.bench.dispose();
     this.soda.dispose();
     this.clearGeometry();

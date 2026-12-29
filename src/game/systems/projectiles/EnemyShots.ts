@@ -77,9 +77,13 @@ export class EnemyShots {
     }
   }
 
-  dispose() {
+  clearActive() {
     for(const shot of this.active)shot.mesh.dispose();
     this.active.length=0;
+  }
+
+  dispose() {
+    this.clearActive();
     for(const material of this.materials.values())material.dispose();
     this.materials.clear();
     for(const template of this.templates.values())template.dispose();

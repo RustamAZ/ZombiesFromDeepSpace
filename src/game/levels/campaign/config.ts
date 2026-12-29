@@ -13,6 +13,7 @@ import { RoomLayout } from '../layout/RoomLayout';
 
 // New runs only. Zero-based reactor pad indices, before any modules are installed.
 export const campaignStart = { coins:10, turretPads:[3] as readonly number[] } as const;
+const startingCoins = import.meta.env.DEV ? 100 : campaignStart.coins;
 
 export const shipModules={arcade:arcadeConfig,canteen:canteenConfig,ammoStorage:storageConfig,
   greenhouse:greenhouseConfig,cryoStorage:cryoConfig};
@@ -23,7 +24,7 @@ export function campaignLevel(campaign:Campaign):LevelDefinition {
   const level={...ship, id:'campaign' as const, campaign, waves:[]};
   if(saved?.turrets.length)alignReactorTurrets(saved,new RoomLayout(level));
   return { ...level,
-    startingCoins:saved?.wallet.coins ?? campaignStart.coins,
+    startingCoins:saved?.wallet.coins ?? startingCoins,
     turrets:saved?.turrets.map((t,i)=>({id:'saved-'+i,position:t.position,level:t.level})) ?? ship.turrets.filter((_,i)=>campaignStart.turretPads.includes(i))
   };
 }

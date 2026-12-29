@@ -5,7 +5,7 @@ import {
 } from '@babylonjs/core';
 import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
 import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
-import { addStaticBlocker } from '../../../../staticBlocker';
+import { addStaticBlocker } from '../../../../../systems/movement/physicalBlocker';
 import { cubeTurretConfig } from '../config';
 import type { ImportedTurretInstance } from './ImportedTurretAsset';
 import { turretRepairPreview } from './TurretRepairPreview';
@@ -155,7 +155,7 @@ export class CubeTurretVisual {
       }
     }
     if(!this.indicatorMaterials.length)throw new Error('Turret GLB has no indicator material');
-    this.blocker=addStaticBlocker(scene,this.root,'turret-blocker',
+    this.blocker=addStaticBlocker(this.root,'turret-blocker',
       new Vector3(cubeTurretConfig.footprint,1.05,cubeTurretConfig.footprint),0.525);
 
     this.yawNeutral=this.yawNode.rotationQuaternion?.clone() ?? Quaternion.FromEulerVector(this.yawNode.rotation);

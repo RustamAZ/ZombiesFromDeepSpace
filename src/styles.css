@@ -181,6 +181,11 @@ body {
 }
 .defeat-screen h2 { margin: 0; font-size: 34px; color: #ffcb46; }
 .defeat-screen button { padding: 13px 24px; border: 0; background: #ffcb46; color: #223d4b; font: inherit; font-weight: 800; cursor: pointer; }
+.defeat-screen button.reward-video, .run-panel button.reward-video {
+  background:#12656e; color:#fff; border:2px solid #5affec; border-radius:.45em;
+}
+.defeat-screen button:disabled { opacity:.55; cursor:default; }
+.run-panel:not(.room-guide) footer { flex-wrap:wrap; }
 .reticle {
   position: absolute; left: 50%; top: 50%; width: 5px; height: 5px;
   border: 1px solid #263c48; background: white; border-radius: 50%;

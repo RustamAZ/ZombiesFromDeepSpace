@@ -6,12 +6,17 @@ import type { SlidingDoor } from '../../entities/doors/SlidingDoor';
 import type { RoomLayout } from '../../levels/layout/RoomLayout';
 import type { NavigationGrid } from '../navigation/NavigationGrid';
 
+const stroll=cfg.stroll;
+const offset=(radius:number)=>(Math.random()*2-1)*radius;
+
 /** Ship rooms form a chain along +Z. Approach each door on its own deck before crossing it. */
 export class PassengerPatrol {
   private destination?:Vector3;
   private crossing?:number;
-  private idle=cfg.idleSeconds;
-  private dockIndex=0;
+  private idle:number;
+  private localStopsLeft=0;
+  private previousRoom?:string;
+  private readonly recent:Vector3[]=[];
   private combat=false;
   private retreating=false;
   private stalled=0;
@@ -19,8 +24,8 @@ export class PassengerPatrol {
 
   constructor(private readonly passenger:Pick<Passenger,'feet'|'visibilityRadius'|'moving'|'moveTo'|'stop'>, private readonly dock:DeliveryDock,
     private readonly layout:RoomLayout, private readonly doors:readonly SlidingDoor[],
-    private readonly grid:NavigationGrid, private readonly options?:{pauseSeconds:number;roamCore:boolean}){
-    this.idle=options?.pauseSeconds ?? cfg.idleSeconds;
+    private readonly grid:NavigationGrid, private readonly pauseSeconds=cfg.idleSeconds){
+    this.idle=this.pauseSeconds+offset(stroll.idleVariationSeconds);
     this.lastPosition=passenger.feet.clone();
   }
 
@@ -63,41 +68,60 @@ export class PassengerPatrol {
     this.passenger.moveTo(step);
   }
 
-  private dockPoint(index:number){
-    const [inward,across]=cfg.patrol[index];
-    return this.dock.point(-inward,across);
+  private pickPoint(id:string){
+    const center=this.layout.center(id), radius=this.layout.radius(id);
+    const width=this.layout.level.rooms[id].halfWidth ?? radius;
+    const spacing=this.combat ? stroll.dockMinStepMeters : stroll.minStepMeters;
+    for(let i=0;i<stroll.attempts;i++){
+      const point=this.combat
+        ? this.dock.point(-cfg.dockInsetMeters+offset(stroll.dockDepthVariationMeters),offset(stroll.dockHalfWidthMeters))
+        : new Vector3(center.x+offset(width-cfg.roomInsetMeters),0,center.z+offset(radius-cfg.roomInsetMeters));
+      if(!this.layout.contains(id,point,this.combat ? 0 : cfg.roomInsetMeters))continue;
+      const y=this.grid.groundHeight(point.x,point.z);
+      if(y===undefined)continue;
+      point.y=y;
+      if(Vector3.DistanceSquared(point,this.passenger.feet)<spacing**2)continue;
+      if(this.recent.some(p=>Vector3.DistanceSquared(point,p)<Math.min(spacing,stroll.revisitRadiusMeters)**2))continue;
+      if(this.grid.passable(point,point))return point;
+    }
   }
 
-  private stroll(){
-    if(!this.combat && (this.layout.entries.length>1 || this.options?.roamCore)){
-      const current=this.layout.containingRoom(this.passenger.feet);
-      const locked=this.layout.level.campaign?.recovery?.kind;
-      const rooms=this.layout.entries.filter(([id])=>id!==locked &&
-        (id!==current || (this.layout.entries.length===1 && this.options?.roamCore)));
-      if(rooms.length){
-        const [id,room]=rooms[Math.floor(Math.random()*rooms.length)];
-        const radius=this.layout.radius(id), center=this.layout.center(id);
-        for(let i=0;i<16;i++){
-          const x=center.x+(2*Math.random()-1)*((room.halfWidth ?? radius)-cfg.roomInsetMeters);
-          const z=center.z+(2*Math.random()-1)*(radius-cfg.roomInsetMeters);
-          const y=this.grid.groundHeight(x,z);
-          if(y===undefined || !this.layout.contains(id,{x,z},cfg.roomInsetMeters))continue;
-          const point=new Vector3(x,y,z);
-          if(this.grid.passable(point,point))return point;
-        }
+  private startStroll(){
+    const feet=this.passenger.feet;
+    const current=this.layout.nearestRoomId(feet.x,feet.z);
+    const locked=this.layout.level.campaign?.recovery?.kind;
+    let target=this.combat ? 'core' : current;
+    if(!this.combat && (!this.localStopsLeft || current===locked)){
+      const others=this.layout.entries.filter(([id])=>id!==locked && id!==current);
+      if(others.length){
+        // Reroll once to discourage backtracking without forcing a cycle on three-room ships.
+        const choose=()=>others[Math.floor(Math.random()*others.length)][0];
+        target=choose();
+        if(others.length>1 && target===this.previousRoom)target=choose();
       }
     }
-    this.dockIndex=(this.dockIndex+1)%cfg.patrol.length;
-    return this.dockPoint(this.dockIndex);
+    const goal=this.pickPoint(target);
+    if(!goal)return;
+    if(!this.combat && target!==current){
+      this.previousRoom=current;
+      this.localStopsLeft=stroll.minLocalStops+
+        Math.floor(Math.random()*(stroll.maxLocalStops-stroll.minLocalStops+1));
+    }else if(this.localStopsLeft>0)this.localStopsLeft--;
+    this.recent.push(feet.clone());
+    if(this.recent.length>stroll.recentStops)this.recent.shift();
+    this.travelTo(goal);
   }
 
   update(dt:number,combat:boolean,unloading:boolean){
     if(!unloading && combat!==this.combat){
       this.combat=combat;
       this.retreating=combat;
+      this.localStopsLeft=0;
+      this.previousRoom=undefined;
+      this.recent.length=0;
       if(combat){
-        this.dockIndex=0;
-        this.travelTo(this.dockPoint(0));
+        this.idle=this.pauseSeconds+offset(stroll.idleVariationSeconds);
+        this.travelTo(this.dock.point(-cfg.dockInsetMeters));
       }
     }
     if(!this.passenger.moving){
@@ -105,8 +129,8 @@ export class PassengerPatrol {
       else if(!unloading){
         this.retreating=false;
         if((this.idle-=dt)<=0){
-          this.idle=this.options?.pauseSeconds ?? cfg.idleSeconds;
-          this.travelTo(this.stroll());
+          this.idle=this.pauseSeconds+offset(stroll.idleVariationSeconds);
+          this.startStroll();
         }
       }
     }

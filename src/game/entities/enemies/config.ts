@@ -1,5 +1,7 @@
 import type { EnemyConfig } from './Enemy';
 
+export const zombieVoiceIntervalSeconds = 3;
+
 export const eliteConfig = {
   scale: 1.2,
   shatterWhenFrozen: true,

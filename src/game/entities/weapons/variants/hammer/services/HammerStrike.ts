@@ -22,7 +22,7 @@ export class HammerStrike {
     private readonly turrets: readonly Turret[], private readonly doors: readonly SlidingDoor[],
     private readonly repairDoor: (door: SlidingDoor) => void,
     private readonly damage: WorldDamageTargets, private readonly canMaintain: () => boolean,
-    private readonly repairModule?:(ray:Ray,reach:number)=>boolean) { }
+    private readonly repairModule?:(ray:Ray,reach:number)=>Vector3 | undefined) { }
 
   private fixtures(ray:Ray,reach:number,playerFeet:Vector3){
     const candidates: (Fixture & {along:number})[] = [];
@@ -51,7 +51,15 @@ export class HammerStrike {
     return hit.kind==='door'?hit.target.isDamaged:hit.target.isDestroyed || hit.target.health<hit.target.maxHealth;
   }
 
-  strike(context: HandItemActionContext, config: HammerConfig, playerFeet: Vector3): boolean {
+  solidContact(aim: Ray, reach: number): Vector3 | undefined {
+    const ray = new Ray(aim.origin, aim.direction, reach);
+    return this.scene.pickWithRay(ray, mesh =>
+      mesh.isEnabled() && mesh.isPickable && mesh.checkCollisions &&
+      !mesh.metadata?.voxelDebris && !this.damage.isEnemyHitMesh(mesh))?.pickedPoint ?? undefined;
+  }
+
+  strike(context: HandItemActionContext, config: HammerConfig, playerFeet: Vector3,
+    onEffect?: (effect: 'enemyHit' | 'repair' | 'boost', point: Vector3) => void): boolean {
     const candidates: StrikeHit[] = [];
     const zombies = [...this.enemies, ...this.mannequins]
       .filter(enemy => enemy.state !== 'dead');
@@ -82,33 +90,45 @@ export class HammerStrike {
     }
     candidates.push(...this.fixtures(context.aimRay,config.meleeRange,playerFeet));
     const hit = candidates.sort((a, b) => a.along - b.along)[0];
-    if (!hit) return this.canMaintain() && !!this.repairModule?.(context.aimRay,config.meleeRange);
+    if (!hit) {
+      if (!this.canMaintain()) return false;
+      const point = this.repairModule?.(context.aimRay,config.meleeRange);
+      if (!point) return false;
+      onEffect?.('repair', point);
+      return true;
+    }
     if (hit.kind === 'enemy') {
-      return hit.target.target.hitConfirmed(hit.point, hit.normal, {
+      const applied = hit.target.target.hitConfirmed(hit.point, hit.normal, {
         damage: config.damage,
         penetration: config.penetration,
         impactRadius: config.impactRadius,
         knockbackSpeed: config.knockbackSpeed
       });
+      if (applied) onEffect?.('enemyHit', hit.point);
+      return applied;
     }
     const repairPhase = this.canMaintain();
     if (hit.kind === 'door') {
       const door = hit.target;
       if (!repairPhase || !door.isDamaged) return false;
       this.repairDoor(door);
+      onEffect?.('repair', door.position);
       return true;
     }
     const turret = hit.target;
     if (turret.isDestroyed) {
       if (!repairPhase) return false;
       turret.rebuildEmpty();
+      onEffect?.('repair', turret.position);
       return true;
     }
     if (repairPhase && turret.health < turret.maxHealth) {
       turret.repair(turret.maxHealth);
+      onEffect?.('repair', turret.position);
       return true;
     }
     turret.boostFireRate(config.turretFireRateMultiplier, config.turretBoostDurationSeconds, context.timeSeconds);
+    onEffect?.('boost', turret.position);
     return true;
   }
 }

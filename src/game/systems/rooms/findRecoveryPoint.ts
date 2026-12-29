@@ -4,10 +4,11 @@ import type { Enemy } from '../../entities/enemies/Enemy';
 import { playerConfig } from '../../entities/player/config';
 import type { RoomLayout } from '../../levels/layout/RoomLayout';
 import type { NavigationGrid } from '../navigation/NavigationGrid';
+import type { PlayerBlockers } from '../movement/PlayerBlockers';
 import { recoveryConfig as cfg } from './config';
 
 export function findRecoveryPoint(scene:Scene, layout:RoomLayout, grid:NavigationGrid,
-  feet:Vector3, enemies:readonly Enemy[]):Vector3|undefined {
+  feet:Vector3, enemies:readonly Enemy[], blockers:PlayerBlockers):Vector3|undefined {
   const physics=scene.getPhysicsEngine()?.getPhysicsPlugin();
   if (!(physics instanceof HavokPlugin)) return;
   const id=layout.nearestRoomId(feet.x,feet.z);
@@ -31,7 +32,7 @@ export function findRecoveryPoint(scene:Scene, layout:RoomLayout, grid:Navigatio
         const floor=grid.groundHeight(point.x,point.z);
         if(floor===undefined)continue;
         point.y=floor;
-        if(!grid.passable(point,point))continue;
+        if(!grid.passable(point,point) || blockers.overlaps(point,radius))continue;
         if(enemies.some(e=>e.state!=='dead' &&
           Math.hypot(e.position.x-point.x,e.position.z-point.z)<radius+e.config.personalSpaceRadius))continue;
         // Turrets and dropped items have physical bodies outside the navigation grid.

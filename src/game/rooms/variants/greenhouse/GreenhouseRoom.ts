@@ -1,4 +1,5 @@
 import type { RoomState } from '../../../data/profile/RunCheckpoint';
+import { languageSettings } from '../../../data/settings/LanguageSettings';
 import { Vector3, type Ray } from '@babylonjs/core';
 import type { RoomModule, RoomMount } from '../../RoomModule';
 import type { InteractionActions } from '../../../systems/interaction/InteractionActions';
@@ -43,14 +44,18 @@ export class GreenhouseRoom implements RoomModule {
     });
     this.clearGeometry=greenhouseGeometry(ctx.scene,ctx.grid,ctx.center,this.objectives.map(b=>b.feet));
     this.throwable=new PumpkinItem(this.visual,ctx.heldItemAnchor,ctx.throws,ctx.inventory,
-      p=>this.burst(p,ctx.buffs.heroDamage(cfg.fruit.damage)));
+      p=>this.burst(p),position=>{
+        ctx.sound('pumpkinThrow',position);
+        ctx.sound('pumpkinFuse',position);
+      });
   }
-  private burst(position:Vector3,damage:number=cfg.fruit.damage) {
+  private burst(position:Vector3) {
+    this.ctx.sound('pumpkinExplosion',position);
     this.visual.burst(position);
     this.ctx.blastDoors(position,cfg.fruit.radius);
     for (const enemy of this.ctx.enemies) {
       if (enemy.state!=='dead' && Vector3.DistanceSquared(enemy.aimPoint,position)<=cfg.fruit.radius**2)
-        enemy.takeDamage(damage,position);
+        enemy.takeDamage(cfg.fruit.damage,position);
     }
   }
   completeWave() { for (const bed of this.objectives) bed.completeWave(); }
@@ -63,7 +68,9 @@ export class GreenhouseRoom implements RoomModule {
     if (this.ctx.carry.item) return;
     if (buying && this.soda.available && Vector3.DistanceSquared(this.button,ray.origin)<=cfg.reach**2 &&
         this.ctx.aiming.at(ray,this.button,cfg.soda.aimRadiusMeters))
-      return {e:'drink',ePosition:this.button,buyCost:this.soda.price,eLabel:'Лимонад +'+cfg.soda.bonusPercent+'% урона'};
+      return {e:'drink',ePosition:this.button,buyCost:this.soda.price,eLabel:languageSettings.language==='ru'
+        ? 'Лимонад +'+cfg.soda.bonusPercent+'% к урону спрея'
+        : 'Orange soda +'+cfg.soda.bonusPercent+'% spray damage'};
     for (const bed of this.objectives) {
       if (bed.stage!=='ripe' && (bed.isAlive || !buying)) continue;
       const point=bed.isAlive ? bed.eyes : bed.feet.add(new Vector3(0,cfg.planter.repairHeightMeters,0));
@@ -74,10 +81,10 @@ export class GreenhouseRoom implements RoomModule {
   }
   interact(action:InteractionActions) {
     if (this.ctx.carry.item) return false;
-    if (action.e==='drink') return action.ePosition===this.button && this.soda.buy(this.ctx.spend);
+    if (action.e==='drink') return action.ePosition===this.button && this.soda.buy(this.ctx.spend,this.ctx.sound,this.button);
     const bed=this.objectives.find(b=>b.eyes===action.ePosition);
     if (!bed) return false;
-    if (action.e==='replant') return bed.repair(this.ctx.spend);
+    if (action.e==='replant') return bed.repair(price=>this.ctx.spend(price,bed.eyes));
     if (action.e!=='harvest' || !bed.harvest()) return false;
     this.throwable.add();
     return true;

@@ -1,5 +1,5 @@
 import { type AbstractMesh, AnimationGroup, AssetContainer, Axis, Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
-import { addStaticBlocker } from '../../entities/staticBlocker';
+import { addStaticBlocker } from '../movement/physicalBlocker';
 import { ShopPriceDisplay } from './ShopPriceDisplay';
 import { mountLocalizedSign } from '../../shared/rendering/LocalizedSign';
 import { seatPanelButton } from '../../shared/models/seatPanelButton';
@@ -71,7 +71,7 @@ export class ShopStationView {
     } else {
       const station = MeshBuilder.CreateBox(product === 'kit' ? 'kit-shop' : 'ammo-depot', { width: 1.8, height: 2.5, depth: 1 }, scene);
       station.position.copyFrom(origin).y += 1.25;
-      addStaticBlocker(scene, station, 'shop-blocker', new Vector3(1.8, 2.5, 1), 0);
+      addStaticBlocker(station, 'shop-blocker', new Vector3(1.8, 2.5, 1), 0);
       const housing = new StandardMaterial('kit-shop-paint', scene);
       housing.diffuseColor = Color3.FromHexString('#223D4B');
       station.material = housing;

@@ -1,10 +1,9 @@
 import { Ray, Vector3, type AbstractMesh, type Scene } from '@babylonjs/core';
 
-export interface ThrowProfile {
+export type ThrowProfile = {
   speed: number; lift: number; gravity: number; // m/s, m/s, m/s²
   radius: number; bounce: number; maxBounces: number;
-  delayAfterLanding: number; // seconds from first floor contact
-}
+} & ({ delayAfterThrow: number } | { delayAfterLanding: number }); // seconds
 
 export interface ThrownObject {
   readonly position: Vector3;
@@ -26,7 +25,8 @@ interface Flight {
 // Kinematic sweeps against the level only. No rigid body or impulses on actors.
 export class ThrowSystem {
   private readonly flights: Flight[] = [];
-  constructor(private readonly scene: Scene, private readonly ignore: (mesh:AbstractMesh)=>boolean) {}
+  constructor(private readonly scene: Scene, private readonly ignore: (mesh:AbstractMesh)=>boolean,
+    private readonly onLanded: (point: Vector3) => void) {}
 
   launch(aim: Ray, object: ThrownObject, profile: ThrowProfile) {
     object.position.copyFrom(aim.origin);
@@ -42,7 +42,11 @@ export class ThrowSystem {
         const step=Math.min(left,1/60);
         flight.elapsed+=step;
         if (!flight.resting) this.advance(flight,step);
-        if (flight.landed!==undefined && flight.elapsed-flight.landed>=flight.profile.delayAfterLanding) {
+        const {profile,elapsed,landed}=flight;
+        const expired='delayAfterThrow' in profile
+          ? elapsed>=profile.delayAfterThrow
+          : landed!==undefined && elapsed-landed>=profile.delayAfterLanding;
+        if (expired) {
           this.flights.splice(i,1);
           flight.object.finish();
           flight.object.dispose();
@@ -81,7 +85,10 @@ export class ThrowSystem {
     const vn=Vector3.Dot(velocity,n);
     velocity.subtractInPlace(n.scale(vn));
     if (n.y>.65) {
-      f.landed ??= f.elapsed;
+      if (f.landed === undefined) {
+        f.landed = f.elapsed;
+        this.onLanded(hit.pickedPoint.clone());
+      }
       if (f.bounces>=profile.maxBounces || -vn<.55) {
         f.resting=true;
         velocity.setAll(0);

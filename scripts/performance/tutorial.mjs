@@ -195,16 +195,31 @@ export async function runScenario(gameModule){
   suction(false);
   check(w.vacuum.fill===172,'Extra debris collected before opening');
   check(!g.scene.getTransformNodeByName('airlock-open'),'No floating airlock button');
-  use('open');
+  const hatch=w.trashAirlock.innerDoor;
+  const approach=face(hatch.position,2.4);
+  const aimAtDoor=()=>{aim.origin=approach.clone().addInPlaceFromFloats(0,1.5,0);aim.direction=hatch.interactionTarget.subtract(aim.origin).normalize();};
+  aimAtDoor();
+  check(w.interactions.tryInteract(approach,aim,w.vacuum),'Open airlock with a full vacuum');
   tick(12);
   step('unload');
+  const unloadHint=()=>w.interactions.getInteractions(approach,aim,w.vacuum).e;
+  check(unloadHint()==='unload','Same aim and distance after opening');
+  for(const side of [-2,2]){
+    const edge=hatch.position.clone().addInPlaceFromFloats(side*Math.cos(hatch.yaw),2.8,-side*Math.sin(hatch.yaw));
+    aim.direction=edge.subtract(aim.origin).normalize();
+    check(unloadHint()==='unload','Unload near upper edge '+side);
+  }
+  aim.direction=approach.subtract(hatch.position).normalize();
+  check(!unloadHint(),'Looking away from the airlock');
   p.teleport(face(chip,2));
   lastChips[1].copyFrom(chip);
   check(suction(true),'Suction can restart with the airlock open');
   tick(5);
   suction(false);
   check(w.vacuum.fill===173,'Extra debris collected before unloading');
-  use('unload',w.trashAirlock.chamberTarget,2.7);
+  check(w.interactions.getInteractions(face(w.trashAirlock.chamberTarget,2.7),aim,w.vacuum).e==='unload','Chamber target still works');
+  aimAtDoor();
+  check(w.interactions.tryInteract(approach,aim,w.vacuum),'Unload from the opening position');
   tick(12);
   step('eject');
   check(w.debris.count===7 && w.vacuum.isEmpty && lights()===0 && w.trashAirlock.storedCargo===173,'Full load transferred before eject');
@@ -241,7 +256,7 @@ export async function runScenario(gameModule){
   check(w.interactions.getInteractions(nav,aim).e==='navigate','Computer reachable');
   g.galaxyMap.open();
   const choices=document.querySelectorAll('.nav-node:enabled');
-  check(choices.length===1 && g.campaign.tutorialDestination.danger===1 && document.querySelector('.nav-jump').disabled,'Single easy destination');
+  check(choices.length===1 && g.campaign.tutorialDestination.attack.danger===1 && document.querySelector('.nav-jump').disabled,'Single easy destination');
   choices[0].click();
   click('.nav-jump.guided');
   for(let i=0;i<100 && g.galaxyMap.flight;i++)await wait(50);

@@ -130,7 +130,7 @@ export class SandboxPanel {
     if(!Object.values(b).every(Number.isFinite))return t('Заполни все поля','Fill in all fields');
     const f=forecast(waves,b);
     const net=(v:number)=>`<strong class="${v<0?'loss':'gain'}">${v>0?'+':''}${v.toFixed(1)}</strong>`;
-    const headers=['№',t('Попад.','Hits'),t('БК','Ammo'),t('Ящ.','Boxes'),t('Ср. монет','Avg. coins'),'±'];
+    const headers=['№',t('Попад.','Hits'),t('БК','Ammo'),t('Ящ.','Boxes'),t('Ср. $','Avg. $'),'±'];
     return this.row(t('Итог с наградой','Net incl. reward'),net(f.net))+
       this.row(t('Резерв при среднем дропе','Reserve at average drops'),'<strong>'+f.reserve+'</strong>')+
       '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
@@ -150,7 +150,7 @@ export class SandboxPanel {
       '<div class="sb-forecast"></div><p>'+t('Только расчёт. Волны берутся из редактора. Награда за базовый состав',
         'Preview only. Uses edited waves. Base roster reward')+' '+run.offer.min+'–'+run.offer.max+'.</p>'+
       input('reward',t('За зачистку','Clear reward'),10000)+
-      input('drop',t('Шанс монеты, %','Coin chance, %'),100)+
+      input('drop',t('Шанс выпадения $, %','Cash drop chance, %'),100)+
       input('paid',t('Расход от попаданий, %','Paid ammo / hits, %'),sandboxLimits.maxPaidPercent)+
       input('repairs',t('Ремонт за планету','Total repairs'),10000)+
       input('price',t('Цена ящика','Box price'),1000)+input('size',t('Патронов в ящике','Ammo per box'),1000,1)+
@@ -158,8 +158,8 @@ export class SandboxPanel {
       '<div class="sb-grid">'+this.edit('shipAmmo',t('Из турелей','From turrets'),()=>{
         run.budget.stock=this.c.world.placedTurrets.reduce((n,t)=>n+(t.isDestroyed||t.infiniteAmmo?0:t.ammo),0);
       })+this.edit('resetBudget',t('Сбросить','Reset'),()=>run.resetBudget())+'</div>'+
-      '<p>'+t('Попадания рассчитаны для MK 1. В итоге учтена стоимость всех потраченных патронов. Стартовый резерв учитывает запас, закупку целых ящиков до каждой волны и сбор всех монет после неё. Ремонт распределён по волнам. Боссы всегда дают монету.',
-        'Hits assume MK 1. Net includes all ammo spent. Reserve uses pooled stock, whole boxes bought before each wave and all drops collected afterwards. Repairs are spread across waves. Bosses always drop a coin.')+'</p>';
+      '<p>'+t('Попадания рассчитаны для MK 1. В итоге учтена стоимость всех потраченных патронов. Стартовый резерв учитывает запас, закупку целых ящиков до каждой волны и сбор всех денег после неё. Ремонт распределён по волнам. С боссов всегда выпадают деньги.',
+        'Hits assume MK 1. Net includes all ammo spent. Reserve uses pooled stock, whole boxes bought before each wave and all drops collected afterwards. Repairs are spread across waves. Bosses always drop cash.')+'</p>';
   }
   private wave(){
     const run=this.c.run, labels=foes();
@@ -313,10 +313,10 @@ export class SandboxPanel {
       stat(t('Выстрелы турелей / расход БК','Turret shots / ammo used'),r.shots+' / '+r.ammo)+
       stat(t('Прогноз БК на волну','Predicted ammo for wave'),r.predictedAmmo)+
       (r.outcome==='won'?stat(t('Расход от попаданий MK 1','Ammo / MK 1 hits'),Math.round(100*r.ammo/r.hits)+'%'):'')+
-      stat(t('Выпало монет','Coin drops'),r.dropped)+
-      stat(t('Изменение баланса','Coin change'),r.coins)+
+      stat(t('Выпало денег','Cash drops'),r.dropped)+
+      stat(t('Изменение баланса','Balance change'),r.coins)+
       stat(t('Запасные ящики и ремонт*','Ammo and repairs*'),r.costs)+
-      '<p>'+t('* Оценка в монетах за патроны, баррикады, грядки, генератор и конвейер.','* Estimated coins for ammo, barricades, beds, generator and conveyor.')+'</p>'+
+      '<p>'+t('* Оценка в долларах за патроны, баррикады, грядки, генератор и конвейер.','* Estimated cost in dollars for ammo, barricades, beds, generator and conveyor.')+'</p>'+
       (prev?'<h4>'+t('Прошлый тест','Previous test')+' · '+title[prev.outcome]+'</h4>'+
         stat(t('Уничтожено','Kills'),prev.kills+' / '+prev.total)+
         stat(t('Потери ядра / расход БК','Core loss / ammo used'),prev.coreLoss+' / '+prev.ammo)+

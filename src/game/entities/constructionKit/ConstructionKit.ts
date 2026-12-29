@@ -1,5 +1,7 @@
-import { AssetContainer, Mesh, MeshBuilder, PhysicsAggregate, PhysicsShapeType, Quaternion, Scene, type TransformNode, Vector3 } from '@babylonjs/core';
+import { AssetContainer, Mesh, MeshBuilder, type PhysicsAggregate, Quaternion, Scene, type TransformNode, Vector3 } from '@babylonjs/core';
+import { attachPhysicalBlocker } from '../../systems/movement/physicalBlocker';
 import type { CarryItem } from '../carry/CarrySlot';
+import { onFirstFloorContact } from '../../systems/interaction/onFirstFloorContact';
 import { constructionKitConfig as config } from './config';
 
 export class ConstructionKit implements CarryItem {
@@ -7,7 +9,8 @@ export class ConstructionKit implements CarryItem {
   private readonly root: Mesh;
   private aggregate?: PhysicsAggregate;
 
-  constructor(scene: Scene, readonly placementType: string, private readonly model: AssetContainer) {
+  constructor(scene: Scene, readonly placementType: string, private readonly model: AssetContainer,
+    private readonly onEjectionLanded: (point: Vector3) => void) {
     this.root = MeshBuilder.CreateBox('construction-kit', { size: config.size }, scene);
     this.root.rotationQuaternion = Quaternion.Identity();
     this.root.isVisible = this.root.isPickable = false;
@@ -21,22 +24,24 @@ export class ConstructionKit implements CarryItem {
   get inWorld(): boolean { return !!this.aggregate; }
 
   eject(outlet: Vector3, forward: Vector3): void {
-    this.place(outlet.add(forward.scale(config.outletClearance)), Math.atan2(forward.x, forward.z));
-    this.aggregate!.body.setLinearVelocity(forward.scale(config.ejectionSpeed));
-    this.aggregate!.body.setAngularVelocity(new Vector3(forward.z, 0, -forward.x).scale(config.ejectionSpin));
+    const body = this.place(outlet.add(forward.scale(config.outletClearance)), Math.atan2(forward.x, forward.z));
+    onFirstFloorContact(body, this.onEjectionLanded);
+    body.setLinearVelocity(forward.scale(config.ejectionSpeed));
+    body.setAngularVelocity(new Vector3(forward.z, 0, -forward.x).scale(config.ejectionSpin));
   }
 
-  place(center: Vector3, yaw = 0): void {
+  place(center: Vector3, yaw = 0) {
+    this.aggregate?.dispose();
     this.root.parent = null;
     this.root.position.copyFrom(center);
     this.root.scaling.setAll(1);
     Quaternion.FromEulerAnglesToRef(0, yaw, 0, this.root.rotationQuaternion!);
     this.root.setEnabled(true);
-    this.root.computeWorldMatrix(true);
     for (const mesh of this.model.meshes) mesh.renderingGroupId = 0;
-    this.aggregate = new PhysicsAggregate(this.root, PhysicsShapeType.BOX, {
+    this.aggregate = attachPhysicalBlocker(this.root, {
       mass: config.mass, friction: config.friction, restitution: config.restitution
-    }, this.root.getScene());
+    });
+    return this.aggregate.body;
   }
 
   hold(anchor: TransformNode): void {

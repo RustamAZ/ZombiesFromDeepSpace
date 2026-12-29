@@ -1,5 +1,6 @@
 export const renderingConfig={
   maxDevicePixelRatio:2,
+  passage: { lengthMeters:5, widthMeters:4.2, heightMeters:3, lockedPulseHz:1.2 },
   dockingShake: {
     shuttleScale: .7,
     approach: { frequencyHz: 8, liftMeters: .004, pitchRadians: .0016 },

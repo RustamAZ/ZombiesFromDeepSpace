@@ -31,7 +31,7 @@ export class BarricadeWorkbench {
     }
     for(const point of s.wallKits ?? []){
       const kit=new BarricadeKit(this.visual.barricade());
-      if(!point){this.kit=kit;this.ctx.carry.take(kit);continue;}
+      if(!point){this.kit=kit;this.ctx.carry.take(kit,'restore');continue;}
       const p=Vector3.FromArray(point);
       kit.place(p,cfg.bench.droppedScale);
       this.dropped.set(p.addInPlaceFromFloats(0,cfg.bench.droppedHeightMeters,0),kit);
@@ -44,10 +44,10 @@ export class BarricadeWorkbench {
   get available() {
     return !this.kit && this.slots.filter(p=>this.free(p)).length>this.dropped.size;
   }
-  buy() {
-    if (!this.available || this.ctx.carry.item || !this.ctx.spend(cfg.bench.price)) return false;
+  buy(position:Vector3) {
+    if (!this.available || this.ctx.carry.item || !this.ctx.spend(cfg.bench.price,position)) return false;
     this.kit=new BarricadeKit(this.visual.barricade());
-    return this.ctx.carry.take(this.kit);
+    return this.ctx.carry.take(this.kit,'purchase');
   }
   pickup(ray:Ray) {
     for (const p of this.dropped.keys())
@@ -64,6 +64,7 @@ export class BarricadeWorkbench {
     if (!this.kit || this.ctx.carry.item!==this.kit) return false;
     this.ctx.carry.release();
     this.kit.place(position,cfg.bench.droppedScale);
+    this.ctx.sound('heldItemDrop', position.clone());
     this.dropped.set(position.add(new Vector3(0,cfg.bench.droppedHeightMeters,0)),this.kit);
     this.kit=undefined;
     this.ghost.setEnabled(false);
@@ -115,6 +116,7 @@ export class BarricadeWorkbench {
     this.place(slot,this.kit);
     this.kit=undefined;
     this.ghost.setEnabled(false);
+    this.ctx.sound('repair',slot);
     return true;
   }
   update(dt:number,view?:RoomVisibility) {

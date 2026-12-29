@@ -95,8 +95,11 @@ export class RoomManager {
     return false;
   }
   repair(ray:Ray,reach:number) {
-    for (const room of this.usable) if (room.repair?.(ray,reach)) return true;
-    return false;
+    for (const room of this.usable) {
+      const point = room.repair?.(ray,reach);
+      if (point) return point;
+    }
+    return undefined;
   }
   repairPrice(ray:Ray,reach?:number) {
     for (const room of this.usable) {

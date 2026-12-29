@@ -1,6 +1,7 @@
 import { type Mesh, MeshBuilder, Quaternion, Ray, Scene, Vector3 } from '@babylonjs/core';
-import { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
-import { PhysicsMotionType, PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
+import type { PhysicsAggregate } from '@babylonjs/core/Physics/v2/physicsAggregate';
+import { PhysicsMotionType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
+import { attachPhysicalBlocker } from '../../../systems/movement/physicalBlocker';
 import { nonVoxelDebrisCollideMask } from '../../../systems/destruction/physicsCollisionGroups';
 
 export class ZombieCollisionBody {
@@ -26,8 +27,7 @@ export class ZombieCollisionBody {
     this.collisionBody.isVisible = false;
     this.collisionBody.isPickable = false;
     this.collisionBody.checkCollisions = false;
-    this.collisionAggregate = new PhysicsAggregate(this.collisionBody, PhysicsShapeType.BOX,
-      { mass: 0, friction: 0, restitution: 0 }, scene);
+    this.collisionAggregate = attachPhysicalBlocker(this.collisionBody, { mass: 0, friction: 0, restitution: 0 });
     this.collisionAggregate.body.setMotionType(PhysicsMotionType.ANIMATED);
     this.collisionAggregate.shape.filterCollideMask = nonVoxelDebrisCollideMask;
   }

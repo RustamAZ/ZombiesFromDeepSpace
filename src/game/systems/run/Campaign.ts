@@ -52,6 +52,7 @@ export class Campaign {
       for(const kind of this.modules)if(kind!==this.recovery?.kind)profile.unlockModule(kind);
     }else this.assignModules();
     this.quests=new QuestSystem(this.travel,this.cleared,profile,saved?.quests);
+    if(saved && this.quests.migratedIncubator)this.repo.save({...saved,quests:this.quests.state});
   }
   private assignModules(){
     this.rewards={};
@@ -144,8 +145,17 @@ export class Campaign {
     this.checkpoint(ship);
     return true;
   }
-  end(){
+  end(rescuable=false){
+    let checkpoint:RunCheckpoint|undefined;
+    if(rescuable && this.active){
+      try {checkpoint=this.repo.load();}
+      catch(error){console.warn('Cannot restore the last checkpoint after defeat',error);}
+    }
     this.ended=true;
     this.repo.clear();
+    if(checkpoint)return ()=>{
+      this.ended=false;
+      this.repo.save(checkpoint);
+    };
   }
 }

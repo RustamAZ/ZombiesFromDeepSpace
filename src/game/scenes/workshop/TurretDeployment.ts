@@ -32,7 +32,7 @@ export class TurretDeployment {
 
   constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
     private readonly projectiles: ProjectileSystem, private readonly turretAsset: ImportedTurretAsset,
-    private readonly enemies: readonly Enemy[], private readonly onShot: () => void,
+    private readonly enemies: readonly Enemy[], private readonly onShot: (muzzle:Vector3) => void,
     private readonly placementGrid: PlacementGrid, private readonly profiler?: FrameMetrics, private readonly visibility?:RoomVisibility) {
     this.glow = SceneGlow.forScene(scene);
     for (const [id] of layout.entries) this.attach(id);
@@ -142,7 +142,7 @@ export class TurretDeployment {
     this.visibility?.track(visual.root.getChildMeshes(),position,turretVisibilityConfig.boundingRadius);
     const targets = this.roomTurrets.get(roomId)!;
     const turret = new CubeTurret(this.scene, visual, this.projectiles,
-      this.enemies, cubeTurretConfig, () => {this.onShot();this.onFire?.(!turret.infiniteAmmo);}, this.turretSightBudget, this.profiler, respawn,
+      this.enemies, cubeTurretConfig, muzzle => {this.onShot(muzzle);this.onFire?.(!turret.infiniteAmmo);}, this.turretSightBudget, this.profiler, respawn,
       alive => { if (alive) targets.add(source); else targets.delete(source); });
     const source: EnemyTarget = {
       get feet() { return turret.position; },

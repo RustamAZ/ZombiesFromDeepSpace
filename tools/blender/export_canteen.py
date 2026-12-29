@@ -12,13 +12,13 @@ basis=Matrix.Rotation(-pi/2,4,'X')
 anchors={}
 groups={}
 for obj in scene.objects:
-    if obj.name.startswith(('Pick_','TurretSlot_','Island_')) or obj.name=='CherryCola_Button':
+    if obj.name.startswith(('Pick_','TurretSlot_','Island_')) or obj.name in ('CherryCola_Button','Kiosk_Use'):
         key='Pick_'+obj['ingredient'] if 'ingredient' in obj else obj.name
         anchors[key]=[round(v,5) for v in basis@obj.matrix_world.translation]
     if obj.type!='MESH' or obj.get('previewOnly'):continue
     tag='Hull'
     if obj.name.startswith('Canteen_Window_'):tag='Windows'
-    if obj.name in ('CherryCola_Button','CherryCola_Glass') or obj.name.startswith('Burger_'):
+    if obj.name in ('CherryCola_Button','CherryCola_Glass') or obj.name.startswith(('Burger_','Kiosk_')):
         tag=obj.name
     if obj.name.startswith('Fresh • '):tag='Tray_'+obj.parent['ingredient']
     groups.setdefault(tag,[]).append(obj)
@@ -64,7 +64,7 @@ for m in {mat for o in keep for mat in o.data.materials}:
         m.surface_render_method='BLENDED'
     m.use_backface_culling=False
 
-assert len(anchors)==15 and sum(tag.startswith('Burger_') for tag in groups)==7
+assert len(anchors)==15+int('Kiosk_Use' in anchors) and sum(tag.startswith('Burger_') for tag in groups)==7
 bpy.ops.object.select_all(action='DESELECT')
 for o in keep:o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(target),export_format='GLB',use_selection=True,

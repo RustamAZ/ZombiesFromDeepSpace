@@ -173,6 +173,49 @@ try {
   assert(air.path(at(0,5),at(0,-5),false).points.at(-1)?.equals(at(0,-5)),'Partial breach over intact base');
   assert.equal(deck.revision,groundRevision);
   assert(detours(deck),'Low base still blocks pedestrians');
+
+  // Finish each walk immediately to sample the destinations, omitting intermediate door steps.
+  const { PassengerPatrol } = await server.ssrLoadModule('/src/game/systems/quests/PassengerPatrol.ts');
+  const { RoomLayout } = await server.ssrLoadModule('/src/game/levels/layout/RoomLayout.ts');
+  const ship = new RoomLayout({rooms:{
+    core:{cell:[0,0],halfSize:10}, greenhouse:{cell:[0,0],centerOffset:[0,25],halfSize:10}
+  },campaign:{recovery:{kind:'greenhouse'}}});
+  const cabins = new NavigationGrid(.3,1.2);
+  cabins.add({min:new Vector3(-10,-.5,-10),max:point(10,35),floor:true});
+  cabins.build();
+  const dock = {point:(depth,x=0)=>point(x,-10-depth)};
+  const random = Math.random;
+  let seed = 427;
+  try {
+    Math.random = () => (seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+    for (const pause of [6,6.5]) {
+      ship.level.campaign.recovery = {kind:'greenhouse'};
+      const stops = [];
+      const actor = {feet:point(0),moving:false,moveTo(p){this.feet.copyFrom(p);stops.push(p);}};
+      const patrol = new PassengerPatrol(actor,dock,ship,[],cabins,pause);
+      for (let i=0;i<1000;i++) patrol.update(.1,false,false);
+      assert(stops.length>10 && stops.every(p=>ship.contains('core',p)));
+      assert(new Set(stops.map(p=>p.x)).size>8,'A single room should not loop over dock waypoints');
+      ship.level.campaign.recovery = undefined;
+      stops.length = 0;
+      for (let i=0;i<6000;i++) patrol.update(.1,false,false);
+      const visits = [];
+      for (const [i,p] of stops.entries()) {
+        const room = ship.containingRoom(p);
+        assert(room);
+        if (room!==visits.at(-1)?.room) visits.push({room,count:0});
+        visits.at(-1).count++;
+        for (const other of stops.slice(Math.max(0,i-3),i)) {
+          assert(Vector3.Distance(p,other)>=2.8,'Avoid recently visited spots');
+        }
+      }
+      assert(visits.length>10);
+      assert(visits.slice(0,-1).every(v=>v.count>=2),'Avoid bouncing between rooms');
+      assert(new Set(visits.map(v=>v.count)).size>1,'Vary the number of local stops');
+    }
+  } finally {
+    Math.random = random;
+  }
   console.log('Navigation checks passed');
 } finally {
   await server.close();

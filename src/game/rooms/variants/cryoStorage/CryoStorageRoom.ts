@@ -62,7 +62,7 @@ export class CryoStorageRoom implements RoomModule {
   }
 
   interact(action:InteractionActions) {
-    return action.e==='drink' && action.ePosition===this.button && this.soda.buy(this.ctx.spend);
+    return action.e==='drink' && action.ePosition===this.button && this.soda.buy(this.ctx.spend,this.ctx.sound,this.button);
   }
 
   private canRepair(ray:Ray,reach:number) {
@@ -75,7 +75,8 @@ export class CryoStorageRoom implements RoomModule {
     if(this.canRepair(ray,reach))return cfg.generator.repairPrice;
   }
   repair(ray:Ray,reach:number) {
-    return this.canRepair(ray,reach) && this.generator.repair(this.ctx.spend);
+    const point = this.generator.eyes;
+    return this.canRepair(ray,reach) && this.generator.repair(price=>this.ctx.spend(price,point)) ? point : undefined;
   }
 
   dispose() {

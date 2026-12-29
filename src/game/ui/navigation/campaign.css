@@ -21,11 +21,7 @@
 .run-panel button.go {background:#ffbf43;color:#122837;border-color:#ffe39c;min-width:9em}
 .run-modules {display:grid;grid-template-columns:repeat(3,1fr);gap:.5em}
 .run-modules button {display:grid;justify-items:center;gap:.4em;font-size:.88em}
-.run-panel svg {width:1.9em;height:1.9em}
+.run-panel:not(.room-guide) svg {width:1.9em;height:1.9em}
 .run-payment {font-size:1.25em;font-weight:900;color:#ffca43}
 .run-panel strong {color:#58ffff}
-.guide-title {display:flex;align-items:center;justify-content:center;gap:.55em;color:#ffca43;margin-bottom:.55em;font-weight:800}
-.guide-tips {text-align:left}
-.guide-tips p {background:#0d2435;margin:.65em 0;border-left:.3em solid #45d6df;padding:.7em 1em}
-.guide-tips p:last-child {border-color:#ffbf43}
 .run-panel .go:disabled {opacity:.72;cursor:progress}

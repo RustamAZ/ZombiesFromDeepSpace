@@ -47,7 +47,7 @@ export class TrashAirlock {
       this.visual.setOuterProgress(1); this.visual.beginEject(); this.cargo=0;
       this.phase='ejecting'; this.phaseTime=this.config.ejectSeconds;
     } else if(this.phase==='ejecting') {
-      this.visual.clearCargo(); this.phase='closing'; this.phaseTime=this.config.outerDoorSeconds;
+      this.phase='closing'; this.phaseTime=this.config.outerDoorSeconds;
     } else {
       this.visual.setOuterProgress(0); this.phase='idle'; this.innerDoor.setLocked(false); this.refreshButton();
     }

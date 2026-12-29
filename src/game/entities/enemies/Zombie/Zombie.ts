@@ -220,6 +220,7 @@ export class Zombie extends ZombieActor {
       this.updateStationary(dt, animate);
       return;
     }
+    this.updateVoice(dt, this.options.onVoice);
     const profiler = this.world.profiler;
     let started = profiler?.stamp() ?? 0;
     const sightBefore = profiler?.zombieValue('sight') ?? 0;

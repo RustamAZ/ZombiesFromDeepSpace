@@ -44,6 +44,7 @@ export interface ZombieAppearance {
 
 export class ZombiePopulation {
   readonly mannequins: Zombie[] = [];
+  voices: Partial<Record<EnemyKind, (position:Readonly<Vector3>) => void>> = {};
   private readonly world: ZombieWorld;
   set onDamage(callback:ZombieWorld['onDamage']){this.world.onDamage=callback;}
   private readonly spawnRooms: readonly string[];
@@ -188,9 +189,11 @@ export class ZombiePopulation {
 
   private create(position:Vector3, stationary:boolean, prepared?:ZombieSpawnModels|FlyZombieSpawnModels):ZombieActor {
     const models=stationary ? undefined : prepared ?? this.prepare();
-    const options={visualMode:this.zombieVisualMode, destructionEnabled:this.zombieDestructionEnabled,
-      onDefeated:stationary ? ()=>{} : (point:Vector3)=>this.reward(point,!!models?.config.elite)};
+    const kind = models instanceof FlyZombieSpawnModels ? 'FlyZombie' : models?.kind;
     let zombie:ZombieActor;
+    const options={visualMode:this.zombieVisualMode, destructionEnabled:this.zombieDestructionEnabled,
+      onVoice: kind && !models?.config.elite ? this.voices[kind] : undefined,
+      onDefeated:stationary ? ()=>{} : (point:Vector3)=>this.reward(point,!!models?.config.elite)};
     if(models instanceof FlyZombieSpawnModels)zombie=new FlyZombie(this.scene,position,this.world,options,models,this.shots);
     else {
       const walker={...options,asset:models ? models.asset : this.appearance.asset,stationary};
@@ -268,6 +271,13 @@ export class ZombiePopulation {
       mannequin.update(dt, this.coreTarget, true);
       if (this.profiler) this.profiler.add('zombieLogic',
         this.profiler.stamp() - started - (this.profiler.value('zombieVisual') - visualBefore));
+    }
+  }
+
+  clearAttackers(): void {
+    this.shots.clearActive();
+    for(const enemy of this.enemies){
+      if(enemy.state!=='dead')enemy.takeDamage(enemy.config.maxHealth);
     }
   }
 

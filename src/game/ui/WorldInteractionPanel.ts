@@ -51,7 +51,7 @@ export class WorldInteractionPanel {
     const side=signedDistance>=0 ? 1 : -1;
     const standOff=Math.min(0.65,Math.abs(signedDistance)*0.7);
     this.root.position.copyFrom(door.position.add(normal.scale(standOff*side)));
-    this.root.position.y=1.05;
+    this.root.position.y+=1.05;
     this.root.rotation.y=door.yaw+(side>0 ? Math.PI : 0);
     this.face.scaling.y=actions.length===1 ? 0.55 : 1;
     this.body.scaling.y=this.face.scaling.y;

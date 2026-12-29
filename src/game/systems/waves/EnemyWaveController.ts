@@ -49,6 +49,14 @@ export class EnemyWaveController {
   }
   readonly eliteAt = (offset=0) => this.current?.eliteIndices?.includes(this.landed+offset) ?? false;
   get inCombat(): boolean { return this.phaseValue==='spawning' || this.phaseValue==='clearing'; }
+  cancelRemainingLandings(){
+    if(!this.inCombat || this.current.endless)return false;
+    this.queued=0;
+    this.phaseValue='clearing';
+    // Keep tracking the death animations. Normal completion seals the ship,
+    // runs the cleanup objectives and settles the last wave's contract.
+    return true;
+  }
   get canPurchase():boolean { return ['preparation','objectives','intermission','complete'].includes(this.phaseValue); }
   get endlessLimit():number|undefined {
     return this.current?.endless ? Math.min(this.current.maxAlive,maxAliveEnemiesOnMap) : undefined;

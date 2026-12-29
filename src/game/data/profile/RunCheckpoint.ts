@@ -2,6 +2,7 @@ import type { GalaxyState } from '../../systems/galaxy/GalaxyTravel';
 import type { RoomKind } from '../../systems/contracts/config';
 import type { WaveBuff } from '../../systems/buffs/BuffSystem';
 import { RunProfile, type RunProfileData } from './RunProfile';
+import { browserStorage, type SaveStorage } from './SaveStorage';
 
 export type Point3 = [number,number,number];
 export type TurretState = { hp:number; level:number; ammo:number };
@@ -48,16 +49,18 @@ export interface RunCheckpoint {
 }
 
 const key='kubotseh-campaign-v1';
+export { key as runKey };
 
 // Only safe snapshots live here. Leaving the page during a contract never writes the live scene.
 export class RunRepository {
+  constructor(private readonly storage:SaveStorage=browserStorage){}
   private temporary=false;
   private memory:string|null=null;
   get sessionOnly(){return this.temporary;}
 
   private read(){
     if(!this.temporary){
-      try{this.memory=localStorage.getItem(key);}
+      try{this.memory=this.storage.getItem(key);}
       catch{this.temporary=true;}
     }
     return this.memory;
@@ -65,6 +68,9 @@ export class RunRepository {
   load():RunCheckpoint|undefined {
     const raw=this.read();
     if(raw===null)return;
+    return RunRepository.parse(raw);
+  }
+  static parse(raw:string):RunCheckpoint {
     const data=JSON.parse(raw) as RunCheckpoint;
     if(data?.version!==1 || !RunProfile.deserialize(data.ship?.wallet) ||
        !(data.ship.hp>0 && data.ship.core>0) || !Array.isArray(data.modules) ||
@@ -86,10 +92,10 @@ export class RunRepository {
     // A newer client may have upgraded this key in another tab.
     if(!this.temporary){
       try{
-        const previous=localStorage.getItem(key);
+        const previous=this.storage.getItem(key);
         if(previous!==null && JSON.parse(previous)?.version!==1)this.temporary=true;
-        else if(next===null)localStorage.removeItem(key);
-        else localStorage.setItem(key,next);
+        else if(next===null)this.storage.removeItem(key);
+        else this.storage.setItem(key,next);
       }catch{this.temporary=true;}
     }
     this.memory=next;

@@ -27,7 +27,7 @@ export class CubeTurret extends Turret {
   private nextIdleTurnAt=0;
   constructor(scene: Scene, readonly visual: CubeTurretVisual,
     private readonly projectiles: ProjectileSystem, enemies: readonly Enemy[],
-    readonly config=cubeTurretConfig, private readonly onShot:()=>void = () => {},
+    readonly config=cubeTurretConfig, private readonly onShot:(muzzle:Vector3)=>void = () => {},
     sightBudget?:TurretSightBudget,
     private readonly profiler?:FrameMetrics, assembling = false,
     private readonly onAliveChanged?: (alive: boolean) => void) {
@@ -96,7 +96,7 @@ export class CubeTurret extends Turret {
     this.visual.playAttack();
     this.nextShotAt=timeSeconds+this.config.shotIntervalSeconds/(level.fireRateMultiplier*this.boostMultiplier);
     if (!this.infiniteAmmo && !this.currentAmmo) this.targeting.clear();
-    this.onShot();
+    this.onShot(muzzle);
     return true;
   }
   takeDamage(amount: number): void {

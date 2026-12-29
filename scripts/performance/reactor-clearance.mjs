@@ -24,19 +24,18 @@ export async function runScenario(gameModule) {
     for(let i=1;i<=11;i++) {
       engine.beginFrame(); frame(); engine.endFrame();
       travel.push(rest-mesh.position.z);
-      if(i===5)check(Math.abs(game.handView.elapsed-.25)<.001,'Hand timing');
+      if(i===5)check(Math.abs(game.handView.elapsed-.25)<.001,
+        action+' hand timing '+game.handView.elapsed+', mode '+game.input.mode+', playing '+game.playing+', coins '+w.runProfile.coins);
     }
     check(travel[1]<.001 && travel[3]>.01 && travel[4]>.09 && travel[6]>.09 && travel[10]<.001,
       action+' button out of sync '+travel);
   }
   function approach(sector,across) {
     const yaw=sector*Math.PI/4;
-    const start=room.at(sector,2,player.visibilityHeight/2+.02,across);
-    player.stopMovement();
-    player.controller.setPosition(start);
-    player.body.position.copyFrom(start);
+    player.teleport(room.at(sector,2,.02,across));
     player.camera.rotation.set(0,yaw,0);
     for(let i=0;i<45;i++) player.move(0,1,1/60,w.movementBlockers(player.feet));
+    player.body.computeWorldMatrix(true);
     const delta=room.at(sector).subtract(player.feet);
     return delta.x*Math.sin(yaw)+delta.z*Math.cos(yaw);
   }

@@ -76,6 +76,16 @@ try {
   const create=roll=>new ZombieTargetPriority(rooms,turretsIn,core,roll);
   assert.deepEqual([0,.299,.30,.599,.60,.999].map(n=>create(n).role),['player','player','turrets','turrets','core','core']);
   const select=(brain,pos,sees=true)=>brain.choose(pos,player,rooms.at(player.feet),0,zombieConfig.attackRange,()=>sees);
+  const cargo=[victim(2,42),victim(1,42)];
+  const courierHunter=roll=>new ZombieTargetPriority(rooms,turretsIn,core,roll,undefined,cargo);
+  const interceptor=courierHunter(.09);
+  assert.equal(interceptor.role,'delivery');
+  assert.equal(courierHunter(.1).role,'player');
+  assert.equal(courierHunter(.3).role,'turrets');
+  assert.equal(select(interceptor,p(0,40)).target,cargo[1]);
+  cargo.length=0;
+  assert.equal(select(interceptor,p(0,40)).target,player);
+  assert.equal(courierHunter(.09).role,'player');
   const newcomer=create(.9);
   select(newcomer,p(0,42));
   select(newcomer,p(0,28));

@@ -17,6 +17,12 @@ export class Core {
   get health(): number { return this.currentHealth; }
   get maxHealth(): number { return this.config.maxHealth; }
   get isDestroyed(): boolean { return this.destroyed; }
+  rescue(){
+    if(!this.destroyed)return;
+    this.destroyed=false;
+    this.currentHealth=1;
+    this.visual.setDestroyed(false);
+  }
   get position(): Vector3 { return this.visual.root.position; }
   healPoints(amount: number): void {
     if (this.destroyed || amount<=0) return;

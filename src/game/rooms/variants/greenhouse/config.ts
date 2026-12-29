@@ -14,7 +14,8 @@ export const greenhouseConfig = {
     hitReactionSeconds:.48
   },
   fruit:{
-    displayName:'Тыква', damage:180, radius:4.2, cooldownSeconds:.45,
-    flight:{speed:11,lift:2.4,gravity:17,radius:.24,bounce:.32,maxBounces:2,delayAfterLanding:2.5}
+    displayName:'Тыква', damage:144, radius:4.2, cooldownSeconds:.45,
+    // The explosion follows the fuse sound at 2.454 s from release.
+    flight:{speed:11,lift:2.4,gravity:17,radius:.24,bounce:.32,maxBounces:2,delayAfterThrow:2.454}
   }
 } as const;

@@ -1,0 +1,36 @@
+Produce a single professional 3D VOXEL PLANET map icon for a cheerful colorful sci-fi tower defense game, square PNG with true transparent alpha. A floating chunky planet made entirely of a coarse 3D grid of solid little cubes (roughly 16 blocks diameter), unmistakably ROUND GLOBE silhouette with clear blocky stair steps. Orthographic camera slightly above the equator, three-quarter angle showing top, front and right of the voxel steps. Charming handcrafted toy-like miniature, confident simple shapes, cohesive clusters of vibrant color on flat faces, areas of same color fused together like an optimized voxel game model. Crisp, subtly beveled edges, gorgeous soft AO in crevices, warm light from top left and cool reflected light on right rim, shaded lower right, luminous saturated midtones. Must be instantly legible scaled down to 72px, strong graphic silhouette. No outlines, no line grid, no dirt, no tiny noisy tiles, no realistic textures, no thin lines. Centered with clear margin all around. ONE planet ONLY, no face, no UI, no typography, no backdrop, no stars outside, no specks, no pedestal, no cast shadow on ground. 
+
+ocean.png
+Ocean world. Dominant saturated royal-blue sea, shallow turquoise shelves, two asymmetrical raised grassy lime and leaf-green continents with narrow warm sand shores. Small icy cap up top and two short hovering white stepped cuboid clouds. No planetary ring. Globe fills 80 percent of canvas width.
+
+lava.png
+Volcanic world. Broad plates of dark aubergine and plum obsidian broken apart by three wide jagged glowing orange lava rivers with yellow hot centers connected across the front. A single squat stepped volcanic cone with a sunny glowing crater on upper left of globe. No sparks, smoke or ring. Globe fills 80 percent of canvas width.
+
+ice.png
+Ice world. A cyan frozen sea with white snow crust running down in bold stepped shapes from the north pole and a few chunky turquoise glacier peaks. A narrow, strongly readable, tilted Saturn ring made from solid translucent sky-blue and white ice blocks encircles the planet from upper left to lower right, crossing the lower half in front. Entire ring visible within 90 percent width. Globe fills 64 percent of canvas width.
+
+desert.png
+Desert world. Warm orange terracotta and golden sandstone. Bold wind-sculpted sweeping stepped dunes with bright buttery yellow crests. Two signature stepped flat-topped red mesas on top. A single tiny turquoise oasis with one small blocky green cactus. No planetary ring. Globe fills 80 percent of canvas width.
+
+jungle.png
+Wild jungle world, predominantly lush greens. Deep emerald stepped globe covered by chunky bright apple-green forests. Three unmistakable cube-canopy trees, one tall and two short, growing from upper half of the sphere. A narrow bright turquoise waterfall runs down the front between vibrant lime cliff steps. No planetary ring. Globe fills 80 percent of canvas width.
+Final edit: Edit target: this single transparent voxel planet game icon. Remove ALL three trees, including all of their trunks, branches, canopies and stumps. Fill the ground under them with low stepped green grass on the rounded top of the globe. No trees, no shrubs, no structures, no objects sticking out above the globe. Preserve the turquoise waterfall and river, lush lime and emerald green terraces, warm brown cliff sides, chunky cube size, perspective, bright lighting, crisp finish and transparent background. Center the entire remaining spherical world on the square canvas, leaving 6% clear space on each side. No text or other items.
+
+moon.png
+Airless little moon in soft lavender-gray, periwinkle, pale ice gray and dark indigo shadows. Three large unmistakable carved, recessed stepped impact craters of distinct sizes with raised blocky rims on the front and one on the top edge. Simple solid pristine moon rock, no other features, no planetary ring. Globe fills 80 percent of canvas width.
+
+giant.png
+Saturn-like gas giant with broad diagonally stepped bands of tangerine, golden honey and cream wrapping the globe. A bold, wide, flat golden-yellow planetary ring of contiguous voxels tilts from lower left to upper right, in front of lower hemisphere with the back arc hidden. Entire ring visible within 90 percent width. Globe fills 62 percent of canvas width.
+
+amethyst.png
+Amethyst crystal world. Deep saturated violet stepped globe with broad lavender striations. Crown of three large tall blocky faceted violet crystals with pale lilac tips erupting from the upper right. One slender luminous pink-lilac planetary ring built out of chunky blocks, tilting up to the right, across the front. Whole ring within 90 percent width, globe fills 64 percent width.
+Final edit: Edit this transparent game icon. Remove ALL three large protruding pointed crystals from the top of the globe. Rebuild the modest rounded north pole underneath them with the same chunky stepped violet voxels as the rest of the planet. No spires, no gems, no objects sticking out. Preserve the rest of the artwork, voxel purple sphere with lavender stripes and the tilted continuous pink block Saturn ring, the same crisp lighting, colors, and camera. Vertically center the entire remaining icon in the transparent square, 5% clear margin beyond the whole ring. No other objects, no text.
+
+coral.png
+Coral reef planet. A bold watermelon pink and salmon-peach stepped globe, hot magenta shaded reefs and small cream highlights. Three prominent branching CORAL antler shapes of scarlet and pink voxels rising out of the top and one side. A small turquoise lagoon on the front. No planetary ring. Globe fills 80 percent of canvas width.
+
+storm.png
+Electric storm planet. Saturated dark ultramarine blue and cobalt with a single big iconic curling white and cyan cyclone spiral made of thick stepped block clouds around a dark eye on the front face. A bright chunky yellow zigzag lightning bolt bolted onto the lower left of the globe. No planetary ring. Globe fills 80 percent of canvas width.
+
+public/assets/images/environment/nebula-rifts.webp
+Create a single ultra-wide landscape 2.5:1 game texture for a wrap-around sci-fi starfield, full bleed. ONLY DEEP SPACE. The largest areas should be clean midnight indigo navy blue almost black negative space. Across it three separate delicate painterly glowing distant nebula rifts each like a narrow long sinuous crevice of luminous gas with fine flowing eddies and wispy layered ribbons glowing in darkness. One vivid purple-magenta on left, one electric blue and luminous turquoise in middle, one rose-pink peach on right. Like three elongated irregular diagonal trails of light in the far distance, all three tilted from lower left to upper right, in parallel, crossing the middle horizontal band of the image, irregular and ethereal, separated by wide dark space. Scattered ultra-fine tiny faint pinpricks of distant stars in background. Soft stylized high quality space game skybox art, rich glowing silky gas filaments with a few bright knots. NO planets, no moons, no suns, no galaxy spirals, no rocks or asteroids, no ground, no objects, no ships, no window or frame, no logos or type, no HUD. Left and right edges dark, seamless horizontal tile. Top and bottom 15% dark fade to pure midnight navy.

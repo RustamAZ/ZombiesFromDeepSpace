@@ -187,7 +187,7 @@ export class RunHud {
   }
 
   showBuff(buffs:BuffSystem,price?:number,slowed=false,blocked?:ShopBlock,roomHint=''){
-    const hint=blocked?this.t[blocked]:price===undefined?roomHint:this.t.fix+' · '+this.t.hammer+' · '+price+' '+(this.t===hudTexts.ru?'мон.':'coins');
+    const hint=blocked?this.t[blocked]:price===undefined?roomHint:this.t.fix+' · '+this.t.hammer+' · '+price+' $';
     if(!this.training && hint!==this.hint){
       this.hint=hint;
       this.assistant.say(hint || this.messages[this.messageIndex]);

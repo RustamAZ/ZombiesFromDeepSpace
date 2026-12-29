@@ -45,7 +45,12 @@ try {
   storage.set(key, JSON.stringify(current));
   const existing = new ProfileStore();
   assert.deepEqual(existing.player.serialize(), current);
+  assert.equal(existing.player.incubatorQuestCompleted,false);
+  existing.player.completeIncubatorQuest();
+  existing.save();
+  assert.equal(new ProfileStore().player.incubatorQuestCompleted,true);
   for (const raw of ['{', 'null', '[]', '{}', '{"version":1,"coins":12}',
+    JSON.stringify({ ...current, incubatorQuestCompleted: 'false' }),
     JSON.stringify({ ...current, version: undefined }), JSON.stringify({ ...current, gold: undefined }),
     JSON.stringify({ ...current, version: 3 }), JSON.stringify({ ...current, unlockedModules: null })]) {
     storage.set(key, raw);

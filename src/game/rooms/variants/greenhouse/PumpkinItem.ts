@@ -37,7 +37,7 @@ export class PumpkinItem extends HandItem {
   private readyAt=0;
   constructor(private readonly visual:GreenhouseVisual,anchor:TransformNode,
     private readonly throws:ThrowSystem,private readonly inventory:Map<string,number>,
-    private readonly burst:(position:Vector3)=>void) {
+    private readonly burst:(position:Vector3)=>void,private readonly onThrow:(position:Vector3)=>void) {
     super();
     this.view=new HeldPumpkin(visual,anchor,()=>this.count>0);
   }
@@ -62,6 +62,7 @@ export class PumpkinItem extends HandItem {
       finish:()=>this.burst(fruit.root.position.clone()),
       dispose:()=>fruit.dispose()
     },this.config.flight);
+    this.onThrow(fruit.root.position);
     return true;
   }
   continuePrimaryAction() { return false; }

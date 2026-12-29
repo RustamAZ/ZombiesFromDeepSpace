@@ -1,0 +1,233 @@
+.run-panel.room-guide {
+  font-size:clamp(14px,min(1.76vw,2.4dvh),24px);
+  width:53em;
+  max-width:calc(100vw - 2 * max(2vw,env(safe-area-inset-left),env(safe-area-inset-right)));
+  max-height:calc(100dvh - 2 * max(2dvh,env(safe-area-inset-top),env(safe-area-inset-bottom)));
+  -webkit-text-size-adjust:100%;
+  text-size-adjust:100%;
+  padding:0;
+  border:.31em solid #ffecd2;
+  border-radius:1.75em;
+  color:#f6fcff;
+  background:#0b283b;
+  box-shadow:0 .5em 2.4em #01091799, 0 0 0 .11em #091b2b;
+  overflow:auto;
+  overscroll-behavior:contain;
+  touch-action:pan-y;
+  scrollbar-color:#5896a9 #173a50;
+  scrollbar-width:thin;
+}
+.guide-tips {
+  --accent:#62ecfa;
+  --trim:#ff9739;
+  --tint:#174c61;
+  --edge:#4395ac;
+  position:relative;
+  isolation:isolate;
+  padding:1.15em 1.15em 1em;
+  background:
+    radial-gradient(ellipse at 50% 0%,var(--tint),transparent 68%),
+    linear-gradient(130deg,#103346,#071f34 75%);
+  box-shadow:inset 0 .48em var(--trim);
+  border-radius:1.36em;
+  text-shadow:0 .1em .12em #06162899;
+}
+.guide-greenhouse { --tint:#165b5a; --edge:#4caaa7 }
+.guide-cryoStorage { --trim:#7edaff; --tint:#185798; --edge:#55b8ee }
+.guide-arcade { --trim:#ee7cff; --accent:#ffafff; --tint:#4a327b; --edge:#ac7fd8 }
+.guide-canteen { --trim:#fc7643; --tint:#58374c; --edge:#c57b61 }
+.guide-ammoStorage { --accent:#ffcb54; --tint:#374458; --edge:#788ea0 }
+.room-guide .classic-art { display:none }
+.room-guide .ship-art { display:inline }
+.guide-tips header { display:grid; justify-items:center; gap:.3em }
+.guide-kicker {display:flex;align-items:center;gap:.45em;color:#ffce49;font-size:1.15em;font-weight:900;line-height:1.15;margin:0 2em;text-wrap:balance}
+.room-guide .guide-kicker svg { flex:none;width:1.55em;height:1.55em }
+.room-guide h2 {
+  display:flex;
+  align-items:center;
+  gap:.5em;
+  font-size:2.08em;
+  line-height:1.1;
+  font-weight:950;
+  letter-spacing:.02em;
+  color:var(--accent);
+  text-shadow:0 .07em #06243c,0 0 .8em var(--tint);
+}
+.room-guide h2::before,.room-guide h2::after {content:"";flex:none;width:1em;height:1em}
+.room-guide h2::before {transform:scaleX(-1)}
+.guide-tips h2::before,.guide-tips h2::after {
+  background:linear-gradient(#fff69c,#ffb614);
+  clip-path:polygon(0 46%,62% 6%,72% 21%,13% 48%,92% 40%,92% 58%,13% 52%,72% 79%,62% 94%,0 54%);
+}
+.guide-greenhouse h2::before,.guide-greenhouse h2::after {
+  background:linear-gradient(145deg,#fff554,#89e42a 54%,#337e24);
+  clip-path:polygon(0 65%,8% 30%,36% 2%,41% 30%,7% 68%,48% 39%,98% 43%,84% 73%,52% 91%,10% 85%,62% 57%,4% 78%);
+}
+.guide-arcade h2::before,.guide-arcade h2::after {
+  clip-path:polygon(50% 2%,64% 34%,99% 37%,73% 61%,81% 96%,50% 77%,19% 96%,27% 61%,1% 37%,36% 34%);
+}
+.guide-cryoStorage h2::before,.guide-cryoStorage h2::after {
+  content:"❄";font-family:Arial,sans-serif;color:#c3fdff;clip-path:none;background:none;line-height:1;
+}
+.guide-tips::before,.guide-tips::after {content:"";position:absolute;top:0;width:19%;height:2.45em;pointer-events:none;z-index:-1}
+.guide-tips::before {left:0;border-top-left-radius:1.3em}
+.guide-tips::after {right:0;transform:scaleX(-1);border-top-left-radius:1.3em}
+.guide-canteen::before,.guide-canteen::after {
+  background:repeating-linear-gradient(90deg,#ff7234 0 16.66%,#ffbe48 16.66% 33.33%);
+  mask:radial-gradient(ellipse 50% 45% at 50% 54%,black 98%,transparent 100%) 0 0/16.66% 100%,linear-gradient(black 55%,transparent 55%);
+}
+.guide-cryoStorage::before,.guide-cryoStorage::after {
+  background:linear-gradient(160deg,white,#76ccff 40%,#3389d9 55%,#cafcff);
+  clip-path:polygon(0 0,100% 0,87% 28%,68% 30%,61% 64%,59% 31%,39% 37%,31% 87%,28% 43%,19% 42%,10% 100%,8% 53%,0 64%);
+}
+.guide-ammoStorage::before,.guide-ammoStorage::after {
+  height:.85em;background:repeating-linear-gradient(-55deg,#ffa225 0 .9em,#263046 .9em 1.65em);
+}
+.room-guide .guide-close {
+  position:absolute;right:.7em;top:.82em;display:grid;place-items:center;
+  background:#0b2033ee;padding:0;width:2.2em;height:2.2em;border:.1em solid #91c6cd;
+}
+.room-guide .guide-close svg {width:1.28em;height:1.28em}
+.room-guide p {
+  margin:.72em .4em 0;
+  background:linear-gradient(90deg,#06182a91,#071f3244);
+  border-left:.31em solid var(--accent);
+  border-radius:.22em .55em .55em .22em;
+  padding:.55em .95em;
+  font-size:1em;
+  font-weight:600;
+  color:#f1fbff;
+  line-height:1.36;
+  text-align:left;
+  text-wrap:pretty;
+}
+.guide-tips section {
+  position:relative;
+  border:.12em solid var(--edge);
+  background:linear-gradient(110deg,#13374d99,#071a2d96);
+  border-radius:1.15em;
+  margin-top:1.5em;
+  padding:1.15em .55em .65em;
+}
+.guide-tips h3 {
+  position:absolute;top:0;left:.85em;transform:translateY(-55%) skewX(-8deg);
+  margin:0;padding:.28em 1em .35em;
+  color:#142237;
+  font-size:1em;
+  line-height:1.1;
+  font-weight:900;
+  background:linear-gradient(#ffe072,#ffb02a);
+  border-radius:.75em .38em .7em .32em;
+  box-shadow:inset 0 .1em #fff7be,0 .12em #bb6721;
+  text-shadow:none;
+}
+.guide-art {display:inline-grid;place-items:center;width:5.7em;height:5.7em;flex:none}
+.room-guide .guide-art>svg {
+  width:100%;height:100%;
+  filter:drop-shadow(0 .18em .02em #04192c) drop-shadow(0 .23em .27em #04132266);
+}
+.room-guide .art-young>svg {width:72%;align-self:end}
+.room-guide .art-pumpkin>svg {filter:drop-shadow(0 .18em .02em #05182e) drop-shadow(0 0 .6em #ff9a3680)}
+.guide-flow,.guide-sequence,.guide-items {display:flex;align-items:stretch}
+.guide-sequence {flex:1;align-items:center;min-width:0;justify-content:space-evenly}
+.guide-step {display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:center;flex:1;min-width:0}
+.guide-step>span:last-child {padding:0 .25em}
+.guide-step>span:last-child,.guide-drink>div,.guide-items>div>span {
+  font-size:.85em;font-weight:800;line-height:1.15;text-wrap:balance;
+}
+.room-guide .guide-arrow {width:1.55em;height:1.5em;color:var(--accent);flex:none;margin-bottom:1em}
+.guide-sequence+.guide-sequence,.guide-drink,.guide-items>div+div {border-left:.1em solid var(--edge)}
+.guide-drink {flex:0 0 23%;display:grid;justify-items:center;align-content:center;padding:0 .4em}
+.guide-drink .guide-art {height:4.15em;width:4.15em;transform:rotate(12deg)}
+.guide-drink b {
+  display:block;margin:.34em auto 0;padding:.29em .5em .35em;
+  background:linear-gradient(#ffe278,#ffc239);
+  color:#092434;border-radius:.75em;text-shadow:none;
+}
+.guide-items>div {flex:1;display:grid;justify-items:center;align-content:start;padding:0 .3em;gap:.25em}
+.guide-items>div>div {display:flex;align-items:center;gap:.42em}
+.guide-items b {font-weight:950;font-size:1.55em}
+.guide-items .guide-art {width:4.65em;height:4.65em}
+.guide-items>div>span {border:1px solid var(--edge);background:#091e30aa;border-radius:1.3em;padding:.2em .7em .29em}
+.room-guide button.go {
+  margin-top:.75em;
+  background:linear-gradient(#ffd948,#ffb323);
+  color:#102130;
+  font-size:1.32em;
+  font-weight:950;
+  border:.12em solid #ffedac;
+  border-radius:.65em;
+  padding:.45em 2.4em .6em;
+  min-width:10em;
+  box-shadow:inset 0 -.18em #f18a14, inset 0 .09em #fff381,0 .18em .5em #0004;
+}
+.room-guide button:active {transform:translateY(.1em)}
+.room-guide button:focus-visible {outline:.13em solid #fff;outline-offset:.14em}
+@media (any-pointer:coarse), (max-width:760px), (max-height:510px) {
+  .room-guide .guide-close {min-width:44px;min-height:44px;right:.45em;top:.5em}
+  .room-guide button.go {min-height:44px}
+}
+@media (max-width:760px), (max-height:510px) {
+  .guide-tips {padding:.85em .65em .7em}
+  .room-guide h2 {font-size:1.6em}
+  .guide-kicker {font-size:1em}
+  .room-guide p {padding:.38em .7em;margin-top:.4em;font-size:.95em}
+  .guide-tips section {padding:.92em .25em .42em;margin-top:1.2em}
+  .guide-tips h3 {font-size:.92em}
+  .guide-art {width:4.2em;height:4.2em}
+  .guide-drink .guide-art,.guide-items .guide-art {width:3.55em;height:3.55em}
+  .room-guide button.go {font-size:1.13em;margin-top:.55em}
+}
+@media (min-width:560px) and (max-height:510px) and (orientation:landscape) {
+  .run-panel.room-guide {font-size:clamp(12px,3.4dvh,15px);width:96vw}
+  .guide-tips {padding:.72em .7em .5em}
+  .guide-tips header {gap:0;min-height:44px}
+  .room-guide h2 {font-size:1.42em}
+  .room-guide p {line-height:1.2;padding:.25em .6em;margin-top:.25em}
+  .guide-tips section {margin-top:1.04em;padding:.75em .2em .26em}
+  .guide-tips h3 {padding:.18em .75em .25em}
+  .guide-art {width:3.6em;height:3.6em}
+  .guide-drink .guide-art,.guide-items .guide-art {width:3em;height:3em}
+  .guide-drink b {margin-top:.18em;padding:.15em .24em}
+  .guide-items>div {gap:0}
+  .guide-items>div>span {border:0;background:none;padding:0}
+  .room-guide button.go {padding:.25em 2em .4em;margin-top:.4em}
+}
+@media (min-width:560px) and (max-height:345px) {
+  .guide-tips header {display:flex;justify-content:center;align-items:center;gap:1em;padding:.2em 44px;min-height:0}
+  .room-guide p {margin-right:44px}
+  .guide-kicker {margin:0;max-width:38%;font-size:.92em}
+  .guide-tips::before,.guide-tips::after {width:9%;height:1em}
+  .room-guide h2 {font-size:1.28em;gap:.2em}
+  .guide-drink .guide-art,.guide-items .guide-art {width:2.55em;height:2.55em}
+  .guide-drink {display:flex;align-items:center;flex-basis:27%;padding:0 .2em}
+  .guide-art {width:3.2em;height:3.2em}
+  .guide-tips section {padding-bottom:.15em}
+  .room-guide button.go {margin-top:.25em}
+}
+@media (max-width:559px) {
+  .run-panel.room-guide {font-size:clamp(14px,3.85vw,16px)}
+  .room-guide h2 {font-size:1.32em;gap:.22em}
+  .guide-kicker {margin:0 44px;min-height:42px}
+  .guide-tips::before,.guide-tips::after {width:13%}
+  .room-guide button.go {min-width:75%}
+  .guide-flow,.guide-items {flex-wrap:wrap;row-gap:.6em}
+  .guide-items>div,.guide-sequence {flex-basis:50%}
+  .guide-items>div:nth-child(odd),.guide-drink {border-left:none}
+  .guide-drink {flex:1 0 100%;display:flex;align-items:center;justify-content:center;gap:.8em;border-top:1px solid var(--edge);padding-top:.4em}
+  .guide-art {width:3.7em;height:3.7em}
+  .room-guide .guide-arrow {width:1em}
+  .guide-items:not(:has(>div:nth-child(4)))>div {flex:1;min-width:0;padding:0 .12em}
+  .guide-items:not(:has(>div:nth-child(4)))>div+div {border-left:1px solid var(--edge)}
+  .guide-items>div>span {border:0;background:none;padding:0}
+  .guide-items>div>div {gap:.15em}
+  .guide-items b {font-size:1.25em}
+  .guide-items .guide-art {width:3.15em;height:3.15em}
+}
+@media (max-width:480px) {
+  .guide-sequence {flex-basis:100%}
+  .guide-sequence+.guide-sequence {border-left:0;border-top:1px solid var(--edge);padding-top:.5em}
+  .guide-tips h3 {font-size:.88em}
+  .guide-step {align-self:stretch;align-content:start}
+  .guide-items>div {flex-grow:1}
+}

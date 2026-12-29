@@ -28,7 +28,8 @@ export class ConstructionShop {
   constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
     private readonly placement: PlacementGrid, private readonly carry: CarrySlot,
     private readonly aiming: Aiming, private readonly enemies: readonly Enemy[],
-    initialCoins: number, createTurret: (position: Vector3) => void, kitModel: AssetContainer, shopModel?: AssetContainer) {
+    initialCoins: number, createTurret: (position: Vector3) => void, onKitLanded: (point: Vector3) => void,
+    kitModel: AssetContainer, shopModel?: AssetContainer) {
     this.catalog.register(shopItemType, {
       price: buildingConfig.price,
       footprint: cubeTurretConfig.footprint, create: createTurret
@@ -37,7 +38,7 @@ export class ConstructionShop {
     const origin = shopModel ? core : new Vector3(core.x + (layout.level.roomShape === 'octagon' ? 2.8 : 5),
       0, core.z - halfRoom + 1);
     this.station = new ShopStationView(scene, origin, initialCoins, this.price, shopModel);
-    this.kit = new ConstructionKit(scene, shopItemType, kitModel);
+    this.kit = new ConstructionKit(scene, shopItemType, kitModel, onKitLanded);
     this.buildingView = new BuildingView(scene);
   }
 
@@ -81,9 +82,9 @@ export class ConstructionShop {
     return true;
   }
 
-  drop(position: Vector3, yaw = 0): void {
-    this.kit.place(position.add(new Vector3(0, constructionKitConfig.size / 2, 0)), yaw);
+  drop(position: Vector3, yaw = 0) {
     this.candidate = undefined;
+    return this.kit.place(position.add(new Vector3(0, constructionKitConfig.size / 2, 0)), yaw);
   }
 
   show(dt: number, position: Vector3, action: InteractionActions, coins: number): void {
@@ -154,6 +155,6 @@ export class ConstructionShop {
   }
   restoreState(point?:number[]|null){
     if(point)this.kit.place(Vector3.FromArray(point));
-    else if(point===null){this.kit.place(Vector3.Zero());this.carry.take(this.kit);}
+    else if(point===null){this.kit.place(Vector3.Zero());this.carry.take(this.kit,'restore');}
   }
 }

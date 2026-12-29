@@ -1,6 +1,7 @@
-import { Color3, Mesh, MeshBuilder, PhysicsAggregate, PhysicsShapeType, Scene, StandardMaterial,
+import { Color3, Mesh, MeshBuilder, type PhysicsAggregate, Scene, StandardMaterial,
   TransformNode, VertexBuffer } from '@babylonjs/core';
 import type { BoardingPort } from '../../levels/layout/BoardingPort';
+import { attachPhysicalBlocker } from '../../systems/movement/physicalBlocker';
 import { doorHeight as height, doorWidth as width } from '../../levels/layout/workshopLayout';
 
 /** Permanent outer ship hatch. Only the wave transport drives its two shutters. */
@@ -50,7 +51,7 @@ export class BoardingLockView {
     limit.position.copyFrom(port.point(0,port.length-.32,height/2));
     limit.rotation.y = port.yaw;
     limit.isVisible = limit.isPickable = false;
-    this.barrier = new PhysicsAggregate(limit,PhysicsShapeType.BOX,{mass:0},scene);
+    this.barrier = attachPhysicalBlocker(limit);
   }
 
   setOpen(fraction: number): void {

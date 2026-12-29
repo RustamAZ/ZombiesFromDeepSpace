@@ -1,16 +1,27 @@
-import { Color3, type InstancedMesh, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
-import { trashAirlockConfig } from './config';
+import { type InstancedMesh, type Mesh, type Scene, Vector3 } from '@babylonjs/core';
+import { airlockDebrisConfig as debris, trashAirlockConfig } from './config';
+import { createAirlockDebris, fragmentCount } from './AirlockDebris';
+import { AirlockPile } from './AirlockPile';
 import type { AirlockPanel } from './AirlockPanel';
 
-const debrisColors=['#EE6748','#FFCB46','#9CDED0','#58717D','#F2ECCD'];
+interface Fragment {
+  mesh:InstancedMesh;
+  scale:number;
+  depth:number;
+  speed:number;
+  drift:number;
+  lift:number;
+  spin:Vector3;
+}
 
 export class TrashAirlockVisual {
   readonly buttonPosition:Vector3;
   readonly chamberTarget:Vector3;
   private ready?:boolean;
-  private readonly cargo:(Mesh|InstancedMesh)[]=[];
+  private readonly cargo:Fragment[]=[];
+  private readonly pile=new AirlockPile();
+  private readonly flying:Fragment[]=[];
   private readonly cargoSources:Mesh[]=[];
-  private ejecting=false;
 
   constructor(private readonly scene:Scene,readonly wallCenter:Vector3,private readonly outward:Vector3,
     private readonly across:Vector3,private readonly panel:AirlockPanel,
@@ -37,57 +48,73 @@ export class TrashAirlockVisual {
   }
   press():void { this.panel.press?.(); }
   setCargo(amount:number):void {
-    const count=Math.min(amount,trashAirlockConfig.maximumVisualCubes);
-    if(count<this.cargo.length) this.clearCargo();
+    const count=Math.max(0,Math.min(amount,debris.maxVisiblePieces));
+    if(count<this.cargo.length){
+      for(const piece of this.cargo)piece.mesh.dispose();
+      this.cargo.length=0;
+      this.pile.clear();
+    }
     for(let i=this.cargo.length;i<count;++i) {
-      const color=i%debrisColors.length;
-      const source=this.cargoSources[color];
-      const cube=source ? source.createInstance('airlock-trash-piece') : this.createCargoSource(color);
-      cube.scaling.set(.18+Math.random()*.18,.18+Math.random()*.18,.18+Math.random()*.18);
-      cube.position.copyFrom(this.point((Math.random()-.5)*(this.width-1),this.floorHeight+cube.scaling.y/2,
-        .9+Math.random()*(trashAirlockConfig.chamberLength-1.7)));
-      cube.rotation.y=Math.random()*Math.PI;
-      cube.isPickable=false;
-      this.cargo.push(cube);
+      const kind=i%fragmentCount;
+      const source=this.cargoSources[kind] ??= createAirlockDebris(this.scene,kind);
+      const mesh=source.createInstance('airlock-trash-piece');
+      mesh.isVisible=true;
+      mesh.isPickable=false;
+      const scale=(.84+Math.random()*.3)*Math.min(1,this.width/4);
+      mesh.scaling.setAll(scale);
+      // Let long panels rest on their broad sides, sometimes upside down.
+      const roll=Math.random()*2;
+      mesh.rotation.set((Math.random()-.5)*1.8,(Math.random()-.5)*2.6,
+        Math.floor(roll)*Math.PI+(roll%1-.5)*1.4);
+      const landing=this.pile.drop(source,mesh.rotation,scale);
+      const depth=trashAirlockConfig.chamberLength/2+landing.z;
+      mesh.position.copyFrom(this.point(landing.x,this.floorHeight+landing.y,depth));
+      mesh.rotation.y+=Math.atan2(this.outward.x,this.outward.z);
+      this.cargo.push({mesh,scale,depth,
+        speed:debris.speedMetersPerSecond*(.88+Math.random()*.35),
+        drift:(Math.random()*2-1)*debris.maxDriftMetersPerSecond,
+        lift:.65+Math.random()*1.7,
+        spin:new Vector3(Math.random()*4-2,Math.random()*5-2.5,Math.random()*4-2)});
     }
   }
-  beginEject():void { this.ejecting=true; }
+  beginEject():void {
+    this.flying.push(...this.cargo);
+    this.cargo.length=0;
+    this.pile.clear();
+  }
   update(dt:number):void {
     this.panel.update?.(dt);
-    if(!this.ejecting) return;
-    const forward=trashAirlockConfig.cubeSpeed*dt;
-    const exit=Vector3.Dot(this.wallCenter,this.outward)+trashAirlockConfig.chamberLength;
-    for(const cube of this.cargo) {
-      cube.position.addInPlaceFromFloats(this.outward.x*forward,0,this.outward.z*forward);
-      // Let fragments fan out after clearing the outer frame.
-      if(Vector3.Dot(cube.position,this.outward)>exit) {
-        const lateral=(trashAirlockConfig.cubeAcrossSpeed+Math.random()-.5)*dt;
-        cube.position.addInPlaceFromFloats(this.across.x*lateral,0,this.across.z*lateral);
+    // The flight continues through the glass even after the hatch closes.
+    for(let i=this.flying.length-1;i>=0;--i){
+      const piece=this.flying[i], mesh=piece.mesh;
+      const forward=piece.speed*dt;
+      piece.depth+=forward;
+      const distance=piece.depth-trashAirlockConfig.chamberLength;
+      if(distance>=debris.vanishBeyondHatchMeters){
+        mesh.dispose();
+        this.flying.splice(i,1);
+        continue;
       }
-      cube.rotation.addInPlaceFromFloats(dt*2.2,dt*1.4,dt*1.8);
+      const lateral=piece.drift*Math.min(dt,Math.max(0,distance)/piece.speed);
+      mesh.position.addInPlaceFromFloats(this.outward.x*forward+this.across.x*lateral,piece.lift*dt,
+        this.outward.z*forward+this.across.z*lateral);
+      piece.spin.scaleAndAddToRef(dt,mesh.rotation);
+      if(distance>debris.shrinkStartBeyondHatchMeters){
+        const t=(distance-debris.shrinkStartBeyondHatchMeters)/
+          (debris.vanishBeyondHatchMeters-debris.shrinkStartBeyondHatchMeters);
+        mesh.scaling.setAll(piece.scale*(1-t*t*(3-2*t)));
+      }
     }
   }
-  clearCargo():void {
-    // Disposing a source also releases all its instances.
+  dispose():void {
     for(const source of this.cargoSources) source.dispose(false,true);
     this.cargoSources.length=0;
-    this.cargo.length=0; this.ejecting=false;
-  }
-  dispose():void {
-    this.clearCargo();
+    this.cargo.length=0;
+    this.flying.length=0;
     this.panel.dispose();
   }
 
   private point(across:number,y:number,out:number):Vector3 {
     return this.wallCenter.add(this.across.scale(across)).add(this.outward.scale(out)).add(new Vector3(0,y,0));
-  }
-  private createCargoSource(color:number):Mesh {
-    const mesh=MeshBuilder.CreateBox('airlock-trash-cube',{size:1},this.scene);
-    const material=new StandardMaterial('airlock-trash-material',this.scene);
-    material.diffuseColor=Color3.FromHexString(debrisColors[color]);
-    material.specularColor=Color3.Black();
-    mesh.material=material;
-    this.cargoSources[color]=mesh;
-    return mesh;
   }
 }

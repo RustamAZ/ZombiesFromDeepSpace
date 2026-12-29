@@ -129,11 +129,10 @@ export class WorldLabelsOverlay {
       this.passengerLabel.classList.toggle('urgent',speech.line==='passengerHelp');
       this.place(this.passengerLabel,speech.glyphs ?? this.t[speech.line],speech.position,projection);
     }else if(!this.passengerLabel.hidden)this.passengerLabel.hidden=true;
-    const doorActions=canPurchase && (interaction.e==='open' || interaction.e==='close') && eAction ? [eAction] : [];
     const doorAnchor=interaction.e==='open' || interaction.e==='close' ? interaction.ePosition : undefined;
     this.workshop.placedDoors.forEach((door,i)=>{
       const selected=doorAnchor && isSelected(doorAnchor,door.position);
-      this.doorPanels[i].showDoor(door,playerPosition,selected ? doorActions : []);
+      this.doorPanels[i].showDoor(door,playerPosition,selected && eAction ? [eAction] : []);
     });
     this.workshop.placedTurrets.forEach((turret,i)=>{
       const actions:InteractionAction[]=[];

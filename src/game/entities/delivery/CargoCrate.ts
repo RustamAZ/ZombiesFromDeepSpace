@@ -1,6 +1,7 @@
 import { Mesh, type Scene, type TransformNode, Vector3 } from '@babylonjs/core';
-import type { ManifestItem } from '../../systems/quests/QuestSystem';
+import { incubatorHoursLeft, incubatorReady, type ManifestItem } from '../../systems/quests/QuestSystem';
 import type { CarryItem } from '../carry/CarrySlot';
+import type { PlayerBlockers } from '../../systems/movement/PlayerBlockers';
 import { DeliveryTarget } from './DeliveryTarget';
 import { parcelVisual } from './DeliveryVisual';
 import { parcelConfig as cfg, incubatorConfig } from './config';
@@ -13,26 +14,27 @@ export class CargoCrate extends DeliveryTarget implements CarryItem {
   readonly placementType='cargo';
   readonly barrel?:BarrelVisual;
   readonly incubator?:ReturnType<typeof incubatorVisual>;
-  private restingSeconds?:number;
-  startIncubation(){
-    if(this.incubator)this.restingSeconds??=0;
-  }
+  private wobbleSeconds=0;
   get readyToHatch(){
-    return this.restingSeconds!==undefined && !this.item.held && this.restingSeconds>=incubatorConfig.wakeSeconds;
+    return incubatorReady(this.item);
   }
   updateIncubator(dt:number){
-    if(!this.incubator || this.restingSeconds===undefined || this.item.held)return;
-    this.restingSeconds+=dt;
-    if(this.readyToHatch)this.incubator.wobble(this.restingSeconds-incubatorConfig.wakeSeconds);
+    if(!this.incubator)return;
+    this.incubator.showHours(incubatorHoursLeft(this.item));
+    if(!this.readyToHatch)return;
+    this.wobbleSeconds+=dt;
+    this.incubator.wobble(this.wobbleSeconds);
   }
-  constructor(scene:Scene,item:ManifestItem,yaw:number) {
+  constructor(scene:Scene,item:ManifestItem,yaw:number,blockers:PlayerBlockers) {
     const barrel=item.barrel ? new BarrelVisual(scene) : undefined;
     const size=item.incubator?incubatorConfig:cfg;
     const incubator=item.incubator?incubatorVisual(scene,item.incubator):undefined;
     const mesh=incubator?.root ?? barrel?.root ?? parcelVisual(scene,item.cargoType);
-    super(mesh,item,(barrel?drum.diameterMeters:size.size)/2,barrel?drum.heightMeters:size.height);
+    super(mesh,item,(barrel?drum.diameterMeters:size.size)/2,barrel?drum.heightMeters:size.height,
+      barrel || incubator ? blockers : undefined);
     this.barrel=barrel;
     this.incubator=incubator;
+    incubator?.showHours(incubatorHoursLeft(item));
     this.mesh.rotation.y=Number.isFinite(item.yaw)?item.yaw!:yaw;
   }
   private renderIn(group:number){
@@ -40,7 +42,7 @@ export class CargoCrate extends DeliveryTarget implements CarryItem {
     for(const child of this.mesh.getChildMeshes())child.renderingGroupId=group;
   }
   hold(anchor:TransformNode){
-    if(this.restingSeconds!==undefined)this.restingSeconds=0;
+    this.wobbleSeconds=0;
     this.incubator?.wobble(0);
     this.item.held=true;
     this.mesh.parent=anchor;

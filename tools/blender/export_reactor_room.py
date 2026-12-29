@@ -170,12 +170,18 @@ for obj in objects:
         if not obj.get('authoredPortal'):
             cut_portal(obj, PORTALS[sector])
         walls.append((obj, PORTALS[sector]))
+    if sector == 'Sector 01':
+        obj.data.transform(ALIGN @ obj.matrix_world)
+        obj.matrix_world = Matrix.Identity(4)
+        obj.name = 'Reactor-CargoBlank'
+        blank = obj
+        continue
     groups[obj.data.materials[0]].append(obj)
 assert len(walls) == len(PORTALS)
 deck = next(o for o in objects if o.name.startswith('Deck'))
 lower_thresholds(deck, walls)
 
-exported = []
+exported = [blank]
 for name in ('Passage_HeaderAnchor_LP', 'Passage_LeafTrack_LP'):
     anchor = bpy.data.objects[name]
     anchor_pose = ALIGN @ anchor.matrix_world

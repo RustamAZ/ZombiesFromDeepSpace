@@ -6,12 +6,14 @@ import { gameDialogs } from './components/GameDialogs';
 import { bindHudStyle,translateHud } from './components/HudLayout';
 import { hudStyle } from '../data/settings/HudStyle';
 import { hudTexts } from '../data/localization/hudTexts';
+import type { AudioMixer } from './debug/AudioMixer';
 
 export class SettingsScreen {
   private readonly settings:HTMLDialogElement;
   private readonly exit:HTMLDialogElement;
   private readonly unsubscribeGraphics:()=>void;
   private readonly unsubscribeLanguage:()=>void;
+  private mixer?: AudioMixer;
 
   constructor(root:HTMLElement,audio:GameAudio,sensitivity:LookSensitivity,
     pause:(exit:boolean)=>void,onContinue:()=>void,onMenu:()=>void,unstuck:()=>boolean) {
@@ -25,6 +27,13 @@ export class SettingsScreen {
     this.settings=settings;
     this.exit=exit;
     root.append(settings,exit);
+    if (import.meta.env.DEV && audio.mix && !new URLSearchParams(location.search).has('a1')) {
+      const button = document.createElement('button');
+      button.className = 'gc-button';
+      button.textContent = 'DEV · Микшер · F4';
+      button.onclick = () => void this.toggleMixer(audio);
+      settings.querySelector('footer')!.before(button);
+    }
     bindHudStyle(root,hudStyle.current,style=>hudStyle.set(style));
     const [sound,music,look]=settings.querySelectorAll<HTMLInputElement>('input[type=range]');
     sound.id='sound-volume';
@@ -65,6 +74,15 @@ export class SettingsScreen {
     exit.oncancel=event=>{event.preventDefault();this.open();};
   }
 
+  async toggleMixer(audio: GameAudio) {
+    if (!import.meta.env.DEV || !this.settings.open || !audio.mix) return;
+    if (this.mixer?.isOpen) return this.mixer.close();
+    const {AudioMixer} = await import('./debug/AudioMixer');
+    if (!this.settings.open) return;
+    this.mixer ??= new AudioMixer(audio);
+    this.mixer.show();
+  }
+
   get isOpen(){return this.settings.open||this.exit.open;}
   open(confirm=false){
     document.body.classList.add('settings-open');
@@ -72,12 +90,14 @@ export class SettingsScreen {
     (confirm?this.exit:this.settings).showModal();
   }
   close(){
+    this.mixer?.close();
     this.settings.close();
     this.exit.close();
     document.body.classList.remove('settings-open');
   }
   dispose(){
     this.close();
+    this.mixer?.dispose();
     this.unsubscribeGraphics();
     this.unsubscribeLanguage();
     this.settings.remove();

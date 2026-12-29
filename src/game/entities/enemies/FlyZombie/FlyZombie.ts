@@ -100,6 +100,7 @@ export class FlyZombie extends ZombieActor {
       return;
     }
     if(this.chill===3){this.updateLivingPose(animate);return;}
+    this.updateVoice(dt, this.options.onVoice);
     this.motionTime+=dt*this.speedMultiplier;
     this.attackTime+=dt;
     const {ai,world}=this;

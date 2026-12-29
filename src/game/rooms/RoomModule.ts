@@ -12,7 +12,7 @@ import type { InteractionActions } from '../systems/interaction/InteractionActio
 import type { PlayerProfile } from '../data/profile/PlayerProfile';
 import type { VoxelDebrisController } from '../systems/destruction/VoxelDebrisController';
 import type { WorldDamageTargets } from '../systems/destruction/WorldDamageTargets';
-import type { GameSound } from '../systems/audio/config';
+import type { CreateWorldLoop, PlaySound } from '../systems/audio/config';
 import type { RoomVisibility } from '../systems/rooms/RoomVisibility';
 
 export interface RoomControl {
@@ -23,12 +23,13 @@ export interface RoomControl {
 export interface RoomContext {
   visibility?:RoomVisibility;
   profile:Pick<PlayerProfile,'trophies'|'setTrophies'>; saveProgress:()=>void;
-  debris:VoxelDebrisController; damage:WorldDamageTargets; sound:(id:GameSound)=>void;
+  debris:VoxelDebrisController; damage:WorldDamageTargets; sound:PlaySound;
+  createWorldLoop:CreateWorldLoop;
   camera:FreeCamera; health:()=>number;
   heal:(fraction:number)=>boolean;
   heldItemAnchor:TransformNode; throws:ThrowSystem; inventory:Map<string,number>;
   scene:Scene; grid:NavigationGrid; carry:CarrySlot; aiming:Aiming; buffs:BuffSystem;
-  enemies:readonly Enemy[]; spend:(price:number)=>boolean;
+  enemies:readonly Enemy[]; spend:(price:number,position?:Vector3)=>boolean;
   credit:(coins:number)=>void;
   blastDoors:(point:Vector3,radius:number)=>void;
 }
@@ -52,7 +53,7 @@ export interface RoomModule {
   preview?(ray:Ray):Vector3|undefined;
   install?(ray:Ray):boolean;
   drop?(position:Vector3):boolean;
-  repair?(ray:Ray,reach:number):boolean;
+  repair?(ray:Ray,reach:number):Vector3 | undefined;
   repairPrice?(ray:Ray,reach?:number):number|undefined;
   dispose():void;
   snapshot():import('../data/profile/RunCheckpoint').RoomState;

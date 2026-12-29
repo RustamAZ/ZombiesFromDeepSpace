@@ -1,6 +1,7 @@
 """Blender -b --factory-startup --python-exit-code 1 -P tools/blender/bake_canteen.py -- --preview
 
 Use --capture to prepare Cycles projections only, --reuse to rebuild meshes from the same source.
+Use --kiosk with Canteen_Kiosk_High.blend to reuse the existing room sheets and add the hatch.
 """
 import math
 import sys
@@ -18,6 +19,12 @@ ART = ROOT / 'art/models'
 TEX = ART / 'Canteen_Textures'
 OUT = ART / 'Canteen_Mobile.blend'
 SRC = ART / 'Canteen_High.blend'
+kiosk='--kiosk' in sys.argv
+if kiosk:
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    import canteen_kiosk_mobile as diner
+    SRC=ART/'Canteen_Kiosk_High.blend'
+    OUT=ART/'Canteen_Kiosk_Mobile.blend'
 PRE = ROOT / 'docs/previews'
 if not bpy.app.background:
     raise RuntimeError('Use a fresh Blender background process')
@@ -139,6 +146,9 @@ def capture():
     S.cycles.max_bounces=4
     S.cycles.use_denoising=True
     for key,v in views.items():
+        if kiosk:
+            if not key.startswith('Kiosk'):continue
+            S.frame_set(96 if key in ('KioskRoll','KioskLock') else 1)
         if key=='Toppings':
             # Spread the individual fillings for an unobstructed top and elevation bake.
             for i,name in enumerate(layers):
@@ -162,6 +172,7 @@ def triangle_count():
 
 
 projections()
+if kiosk:diner.project(sys.modules[__name__])
 print('Source triangles',triangle_count(),flush=True)
 if '--reuse' not in sys.argv or any(not v.path.exists() or k in sys.argv for k,v in views.items()):
     capture()
@@ -206,6 +217,7 @@ class Atlas:
             for a,b,c,d in self.used:
                 assert a>=end or b>=top or x>=c or y>=d,key
             self.used.append((x,y,end,top))
+            if kiosk and name!='Kiosk':continue
             im=bpy.data.images.load(str(v.path),check_existing=False)
             im.colorspace_settings.name='Non-Color'
             assert tuple(im.size)==(v.w,v.h),key
@@ -227,6 +239,14 @@ class Atlas:
 
     def save(self):
         path=TEX/(self.name+'.png')
+        # A kiosk rebuild leaves the six original room atlases untouched.
+        if kiosk and self.name!='CanteenKiosk':
+            im=bpy.data.images.load(str(path),check_existing=False)
+            im.pack()
+            im.filepath='//'+TEX.name+'/'+path.name
+            self.tex.image=im
+            self.rgb=None
+            return
         temp=bpy.data.images.new(self.name,2048,len(self.rgb),alpha=False)
         temp.colorspace_settings.name='Non-Color'
         self.rgb[:,:,3]=1
@@ -256,16 +276,19 @@ burger=Atlas('Burger',[('Toppings',0,0),('Crust',0,298)],512)
 prop=Atlas('Buffet',[('Cola',0,0),('Edge1',700,0),('Edge-1',1000,0),
                       ('Can',1310,380),('Button',1550,380),
                       ('Bottle',700,623),('Tray',1310,0)],1024)
+if kiosk:service=Atlas('Kiosk',diner.tiles,1024)
 assert all(hasattr(v,'mat') for v in views.values())
 swatches={}
+palette=prop
+palette_start=0
 
 
 def swatch(rgb):
     if rgb not in swatches:
-        i=len(swatches)
+        i=palette_start+len(swatches)
         x,y=8*(i%254),976+8*(i//254)
         assert y+8<=1024
-        prop.rgb[y:y+8,x:x+8,:3]=np.array(tuple(bytes.fromhex(rgb)))/255
+        palette.rgb[y:y+8,x:x+8,:3]=np.array(tuple(bytes.fromhex(rgb)))/255
         swatches[rgb]=((x+4)/2048,(y+4)/1024)
     return swatches[rgb]
 
@@ -292,7 +315,7 @@ class Low:
             mat=v.mat
             uv=[v.uv(project(p) if project else p) for p in points]
         elif isinstance(key,str):
-            mat=prop.mat
+            mat=palette.mat
             uv=[swatch(key)]*len(points)
         else:
             mat=key
@@ -413,13 +436,15 @@ def walls():
         bay=O['Observatory • '+k.lower()]
         wall=bay.parent
         m=Low()
-        for a,b in [(-11.4,-10.71),(-7.89,11.4)]:
+        window=kiosk and k=='Dock'
+        for a,b in [(-11.4,-10.71),*([(-7.89,0),(3.8,11.4)] if window else [(-7.89,11.4)])]:
             m.front((a+b)/2,-.14,2.75,b-a,5.5,0,k,None)
         for i in range(-2,3):
             x=i*3.8
             m.front(x,-.398,2.2,.53,4.4,.258,k,'374255')
             m.front(x,-.57,2.04,.591,1.568,.172,k,'c78571',.119)
         for i in range(1,5):
+            if window and i==3:continue
             poster=i==2
             m.front((i-2.5)*3.8,-.34,2.52 if poster else 2.916,2.63 if poster else 2.37,
                     2.99 if poster else 1.26,.20,k,'cb8166' if poster else '264354',.195)
@@ -766,6 +791,12 @@ islands()
 food()
 dispenser()
 stock()
+if kiosk:
+    sheets+=service,
+    palette=service
+    swatches.clear()
+    palette_start=220
+    diner.build(sys.modules[__name__])
 remove([o for o in meshes if o not in keep])
 remove([o for o in O if o.type=='LIGHT'])
 for sheet in sheets:sheet.save()

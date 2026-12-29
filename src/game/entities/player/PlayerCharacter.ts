@@ -1,3 +1,5 @@
+import type { PlayerBlocker } from '../../systems/movement/PlayerBlockers';
+import { limitPlayerVelocity, resolvePlayerContacts } from '../../systems/movement/playerMotion';
 import { observe } from '../../shared/combatProbe';
 import { FreeCamera, TransformNode, Scene, Vector3 } from '@babylonjs/core';
 import { CharacterSupportedState, PhysicsCharacterController } from '@babylonjs/core/Physics/v2/characterController';
@@ -100,7 +102,7 @@ export class PlayerCharacter {
   }
 
   move(strafe: number, forward: number, dt: number,
-    blockers:readonly {position:Vector3;radius:number}[]=[], speedMultiplier=1): void {
+    blockers: readonly PlayerBlocker[] = [], speedMultiplier=1): void {
     if (dt <= 0) return;
     const yaw = this.camera.rotation.y;
     const inputLength=Math.hypot(strafe,forward);
@@ -121,56 +123,11 @@ export class PlayerCharacter {
     const vy = support.supportedState === CharacterSupportedState.SUPPORTED
       ? 0 : this.controller.getVelocity().y + this.gravity.y * dt;
     const velocity = new Vector3(this.horizontalVelocity.x, vy, this.horizontalVelocity.z);
-    // Keep tangential movement and let Havok resolve the slide against nearby walls.
-    for (const blocker of blockers) {
-      const dx=this.body.position.x-blocker.position.x;
-      const dz=this.body.position.z-blocker.position.z;
-      const inward=-(dx*velocity.x+dz*velocity.z);
-      if (inward<=0) continue;
-      const distance=Math.hypot(dx,dz);
-      const gap=distance-config.bodyRadius-blocker.radius-config.blockerGapMeters;
-      const excess=inward-distance*Math.max(0,gap)/dt;
-      if (excess<=0) continue;
-      const correction=excess/(distance*distance);
-      velocity.x+=dx*correction;
-      velocity.z+=dz*correction;
-    }
+    limitPlayerVelocity(this.body.position, velocity, dt, blockers);
     this.controller.setVelocity(velocity);
     this.controller.integrate(dt, support, this.gravity);
     const next=this.controller.getPosition().clone();
-    for (const blocker of blockers) {
-      const minimumDistance=config.bodyRadius+blocker.radius+config.blockerGapMeters;
-      const startX=this.body.position.x-blocker.position.x;
-      const startZ=this.body.position.z-blocker.position.z;
-      const moveX=next.x-this.body.position.x;
-      const moveZ=next.z-this.body.position.z;
-      const movementSquared=moveX*moveX+moveZ*moveZ;
-      const startSquared=startX*startX+startZ*startZ;
-      // Guard against tunnelling if physics redirected the movement.
-      if(startSquared>=minimumDistance*minimumDistance && movementSquared>0.0000001 &&
-        startX*moveX+startZ*moveZ < -1e-8) {
-        const b=2*(startX*moveX+startZ*moveZ);
-        const c=startSquared-minimumDistance*minimumDistance;
-        const discriminant=b*b-4*movementSquared*c;
-        if(discriminant>=0) {
-          const contact=(-b-Math.sqrt(discriminant))/(2*movementSquared);
-          if(contact>=0 && contact<=1) {
-            const safe=Math.max(0,contact-0.001);
-            next.x=this.body.position.x+moveX*safe;
-            next.z=this.body.position.z+moveZ*safe;
-          }
-        }
-      }
-      const dx=next.x-blocker.position.x, dz=next.z-blocker.position.z;
-      const distance=Math.hypot(dx,dz);
-      if (distance>=minimumDistance) continue;
-      const previous=this.body.position.subtract(blocker.position);
-      const length=Math.hypot(previous.x,previous.z);
-      const nx=distance>0.0001 ? dx/distance : length>0.0001 ? previous.x/length : 1;
-      const nz=distance>0.0001 ? dz/distance : length>0.0001 ? previous.z/length : 0;
-      next.x=blocker.position.x+nx*minimumDistance;
-      next.z=blocker.position.z+nz*minimumDistance;
-    }
+    resolvePlayerContacts(this.body.position, next, blockers);
     const actualSpeedRatio=Math.min(1,
       Math.hypot(next.x-this.body.position.x,next.z-this.body.position.z)/(dt*config.runSpeed)
     );

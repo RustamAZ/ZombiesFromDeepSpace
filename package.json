@@ -6,9 +6,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "export:params": "node scripts/export-params.mjs",
+    "check:a1": "node scripts/check-a1.mjs",
+    "check:params": "node scripts/export-params.mjs --check",
     "preview": "vite preview",
     "check:architecture": "node scripts/check-architecture.mjs",
+    "check:armies": "node scripts/check-armies.mjs",
     "check:campaign": "node scripts/check-campaign.mjs",
+    "check:galaxy": "node scripts/check-galaxy.mjs",
     "check:profiles": "node scripts/check-profiles.mjs",
     "check:navigation": "node scripts/check-navigation.mjs",
     "check:zombies": "node scripts/check-zombie-rooms.mjs",
@@ -26,6 +31,7 @@
     "ngraph.path": "^1.6.1"
   },
   "devDependencies": {
+    "@types/ysdk": "^1.2.0",
     "typescript": "latest",
     "vite": "latest"
   }

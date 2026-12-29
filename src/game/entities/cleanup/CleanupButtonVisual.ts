@@ -1,5 +1,5 @@
 import { Color3, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core';
-import { addStaticBlocker } from '../staticBlocker';
+import { addStaticBlocker } from '../../systems/movement/physicalBlocker';
 
 export class CleanupButtonVisual {
   readonly root: TransformNode;
@@ -19,7 +19,7 @@ export class CleanupButtonVisual {
     top.parent=this.root; top.position.y=0.98; top.material=this.lamp;
     stand.isPickable=stand.checkCollisions=false;
     top.isPickable=top.checkCollisions=false;
-    addStaticBlocker(scene,this.root,'cleanup-blocker',new Vector3(0.65,1.12,0.65),0.56);
+    addStaticBlocker(this.root,'cleanup-blocker',new Vector3(0.65,1.12,0.65),0.56);
     this.setActive(false);
   }
 

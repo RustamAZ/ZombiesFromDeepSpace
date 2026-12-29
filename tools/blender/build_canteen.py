@@ -619,17 +619,25 @@ def observation_bay(root,s):
     trim.done(windows,bay)
     lamp(bay,'Starlight • wash',(0,-.301,2.38),(0,-3.15,.06),'44BDFF',364,2.68,4.52)
 
-def architecture():
+def architecture(service_window=None):
     for s in sides:
         # Side modules face inward.
         root=empty(shell,'Diner • side',(W*s,0,0),-s*pi/2)
         p=Form('Warm service panels',.016)
         for a,b in [(-L,-10.71),(-7.89,L)]:
-            p.face((a+b)/2,.27,H/2,b-a,H,.54,deep)
+            if service_window and s==-1 and b==L:
+                # Replace the entire bay, including the hull behind the old sign.
+                for lo,hi in [(a,0),(3.8,b)]:
+                    p.face((lo+hi)/2,.27,H/2,hi-lo,H,.54,deep)
+            else:
+                p.face((a+b)/2,.27,H/2,b-a,H,.54,deep)
         p.face((-L-10.71)/2,-.057,H/2,L-10.71,H,.114,teal)
         observation_bay(root,s)
         for i in range(1,6):
             x=(i-2.5)*3.8
+            if service_window and s==-1 and i==3:
+                service_window(root,x)
+                continue
             for z,h,m in [(.37,.73,teal),(1.344,1.162,rose),(2.776,1.612,cream),(4.008,.778,clay),(4.92,1.03,slate)]:
                 p.face(x,-.06,z,3.755,h,.16,m,.073)
             p.face(x,-.176,1.945,3.78,.089,.092,orange,.018)
@@ -825,7 +833,7 @@ def camera(name,pt,target,lens):
     data.lens=lens
     return cam
 
-def finish():
+def finish(extra_cameras=None):
     sc.world=bpy.data.worlds.new('Kitchen')
     sc.world.color=(.064,.052,.098)
     space_view()
@@ -871,12 +879,16 @@ def finish():
     cams['deck'].data.ortho_scale=25
     for f,n in [(1,'Standby'),(6,'Cola'),(76,'Open'),(105,'Close')]:sc.timeline_markers.new(n,frame=f)
     sc.camera=cams['windows']
+    if extra_cameras:
+        cams.update(extra_cameras)
+        sc.camera=cams['kiosk']
+        sc.render.resolution_x,sc.render.resolution_y=1260,1440
     for screen in bpy.data.screens:
         for a in screen.areas:
             if a.type=='VIEW_3D':
                 sp=a.spaces.active
                 sp.region_3d.view_perspective='CAMERA'
-                sp.region_3d.view_camera_zoom=13
+                sp.region_3d.view_camera_zoom=-12 if extra_cameras else 13
                 sp.overlay.show_overlays=False
                 sp.shading.color_type='MATERIAL'
                 sp.shading.show_cavity=True
@@ -902,16 +914,23 @@ def finish():
     for k in opts:
         if k not in cams:continue
         sc.camera=cams[k]
-        sc.render.resolution_x,sc.render.resolution_y={'cola':(1100,1320),'deck':(1280,1480)}.get(k,(1680,945))
+        if extra_cameras:
+            sc.frame_set(96 if k=='kiosk-closed' else 1)
+        sc.render.resolution_x,sc.render.resolution_y={'cola':(1100,1320),'deck':(1280,1480),
+            'kiosk':(1260,1440),'kiosk-closed':(1260,1440)}.get(k,(1680,945))
         roof.hide_render=k=='deck'
         sc.render.filepath=str(previews/('canteen-'+k+'.png'))
         bpy.ops.render.render(write_still=True)
 
-deck()
-counter()
-serve()
-architecture()
-endwalls()
-drink()
-validate()
-finish()
+def build(service_window=None,extra_cameras=None):
+    deck()
+    counter()
+    serve()
+    architecture(service_window)
+    endwalls()
+    drink()
+    validate()
+    finish(extra_cameras)
+
+if __name__=='__main__':
+    build()

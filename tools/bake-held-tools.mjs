@@ -1,6 +1,7 @@
 // Run with Node 22.2+ from the project root. Keep the unpainted Blender exports in art/.
 // Then run blender -b --factory-startup -P tools/blender/pack_room_textures.py -- held-tools
 import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { Matrix, Quaternion, Vector3 as V } from '@babylonjs/core/Maths/math.vector.js';
 
@@ -50,23 +51,8 @@ function readModel(file) {
         patches.get(key).push(indices[i],indices[i+1],indices[i+2]);
       }
       for (const ids of patches.values()) {
-        const points = [...new Set(ids)].map(id=>vertices[id]);
-        let normal = V.Zero();
-        for (let i=0;i<ids.length;i+=3) {
-          const a = vertices[ids[i]];
-          normal.addInPlace(V.Cross(vertices[ids[i+1]].subtract(a),vertices[ids[i+2]].subtract(a)));
-        }
-        const area = normal.length()/2;
-        if (area<1e-12) continue;
-        normal.normalize();
-        const u = V.Cross(Math.abs(normal.y) > .95 ? V.Forward() : V.Up(), normal).normalize();
-        const v = V.Cross(normal, u);
-        const extent = axis => {
-          const coords = points.map(p=>dot(p,axis));
-          return [Math.min(...coords), Math.max(...coords)];
-        };
-        const [x,x1] = extent(u), [y,y1] = extent(v), [d,d1] = extent(normal);
-        faces.push({name, node:node.name, ids, vertices, uv, u,v,normal,x,y,d, w:x1-x,h:y1-y,area,warp:d1-d});
+        const patch = createPatch(name,node.name,ids,vertices,uv);
+        if (patch) faces.push(patch);
       }
     }
   }
@@ -74,10 +60,30 @@ function readModel(file) {
   return {gltf,data,faces,primitives};
 }
 
+export function createPatch(name,node,ids,vertices,uv) {
+  const points = [...new Set(ids)].map(id=>vertices[id]);
+  let normal = V.Zero();
+  for (let i=0;i<ids.length;i+=3) {
+    const a = vertices[ids[i]];
+    normal.addInPlace(V.Cross(vertices[ids[i+1]].subtract(a),vertices[ids[i+2]].subtract(a)));
+  }
+  const area = normal.length()/2;
+  if (area<1e-12) return;
+  normal.normalize();
+  const u = V.Cross(Math.abs(normal.y) > .95 ? V.Forward() : V.Up(), normal).normalize();
+  const v = V.Cross(normal, u);
+  const extent = axis => {
+    const coords = points.map(p=>dot(p,axis));
+    return [Math.min(...coords), Math.max(...coords)];
+  };
+  const [x,x1] = extent(u), [y,y1] = extent(v), [d,d1] = extent(normal);
+  return {name, node, ids, vertices, uv, u,v,normal,x,y,d, w:x1-x,h:y1-y,area,warp:d1-d};
+}
+
 function pack(faces) {
   // Give the surfaces closest to the camera more of the atlas.
   for (const f of faces) {
-    f.weight = f.node === 'Hammer_Static' && f.normal.x > .95 && f.d > .17 ? 2.4 :
+    f.weight ??= f.node === 'Hammer_Static' && f.normal.x > .95 && f.d > .17 ? 2.4 :
       /Rear_DarkTip|Blaster_Teal|Top_DarkInset/.test(f.node) ? 1.65 : 1;
     f.turn = f.h > f.w;
   }
@@ -187,7 +193,7 @@ const colors = {
   Dark:0x283348, Recess:0x1c283b, Slate:0x526581, DarkFrame:0x455572, Rubber:0x384459
 };
 const ink=0x19253a, steel=0x8292ae, glow=0x75ffff, yellow=0xffbd3d;
-function bolt(x,y) {
+export function bolt(x,y) {
   const r=Math.hypot(x,y);
   if (r>1) return;
   if (r>.79) return ink;
@@ -289,17 +295,17 @@ function paint(f,sample,unit) {
     if (d<distance) { distance=d; slope=-inward.y+.32*inward.z; }
   }
   // Simulate a thin rolled enamel edge, broad softbox and blue bounce.
-  const rim=Math.exp(-distance/(.004*unit));
-  const shine=Math.exp(-((t-.8+.16*s)**2)*42);
+  const rim=(f.edgeStrength ?? 1)*Math.exp(-distance/(.004*unit));
+  const shine=(f.edgeStrength ?? 1)*Math.exp(-((t-.8+.16*s)**2)*42);
   const light=(1-.48*shade)*(.96+.105*t+.05*n.y+.055*shine-.12*rim);
   const gloss=(1-.73*shade)*(rim*(46+38*slope)+shine*7+Math.max(0,n.y)*9);
-  const rgb=enamel(f,sample);
+  const rgb=(f.pigment ?? enamel)(f,sample);
   if (rgb===undefined) throw Error(f.name);
   return [(rgb>>16)*light+gloss+6*t, ((rgb>>8)&255)*light+gloss+4,
     (rgb&255)*light+gloss*.98+13*(1-t)+shade*8];
 }
 
-function bake(faces,unit) {
+export function bake(faces,unit) {
   const samples=layout(faces);
   occlusion(samples);
   const image=new Uint8ClampedArray(size*size*3);
@@ -318,7 +324,7 @@ function bake(faces,unit) {
   return image;
 }
 
-function png(image) {
+export function png(image) {
   const chunk=(tag,bytes)=>{
     const data=Buffer.alloc(12+bytes.length);
     data.writeUInt32BE(bytes.length);
@@ -385,7 +391,7 @@ function writeModel(file,{gltf,data,primitives},atlas) {
   console.log(file,atlas.length,'bytes of baked lighting,',output.length,'bytes total');
 }
 
-for (const file of tools) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) for (const file of tools) {
   const model=readModel(file);
   const image=bake(model.faces,file.startsWith('repair') ? .35 : 1);
   writeModel(file,model,png(image));

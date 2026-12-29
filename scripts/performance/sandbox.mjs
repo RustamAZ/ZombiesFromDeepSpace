@@ -46,24 +46,37 @@ export async function runScenario(gameModule){
     location.reload();
     return new Promise(()=>{});
   }
-  check(draft.danger===2 && draft.number===3 && draft.packIndex===1 && draft.seed===987 &&
+  check(draft.scenario==='kitchen' && draft.number===3 && draft.packIndex===1 && draft.seed===987 &&
     draft.delay===4 && draft.packs[0].bossKind==='ChefZombie' &&
     JSON.stringify(draft.createWave())===sessionStorage.getItem('test-reloaded'),'Wave restored after reload');
-  cmd('wave0');cmd('Zombie+');cmd('league-gold');cmd('league-wood');cmd('rank2');cmd('wave2');
+  cmd('wave0');cmd('Zombie+');cmd('rank5');cmd('rank1');cmd('rank2');cmd('wave2');
   check(JSON.stringify(draft.createWave())===sessionStorage.getItem('test-reloaded'),'Independent waves and ranks');
   cmd('resetWave');
   check(draft.seed===42 && draft.delay===3 && !draft.hasDraft(3) && draft.hasDraft(1),'Reset selected wave only');
   cmd('wave0');check(draft.total===6,'Other draft kept');cmd('resetWave');
+  cmd('economy');
+  const preview=()=>panel.querySelector('.sb-forecast').textContent;
+  const baseline=preview();
+  check(panel.querySelectorAll('.sb-forecast tbody tr').length===4 && panel.scrollWidth<=panel.clientWidth,'economy layout');
+  cmd('budget-paid+');
+  check(preview()!==baseline && !draft.hasDraft(1) && draft.total===5,'independent economy preview');
+  cmd('resetBudget');
+  check(preview()===baseline,'restore preview');
   cmd('defense');cmd('fill');cmd('upgradeAll');cmd('break0');
-  cmd('wave');cmd('league-diamond');
+  cmd('wave');cmd('rank6');
   const diamond=g.sandbox.run.createWave();
+  cmd('rank1');cmd('army-breakers');
+  check(draft.attack.scenario==='breakers' && draft.total===4 &&
+    document.querySelector('.sb-times').textContent.includes('0 / 11.5'),'Atlas surf timeline');
+  cmd('Zombie+');cmd('army-snowball');
+  check(draft.total===6 && draft.packs.length===3,'Separate plan');
+  cmd('army-breakers');check(draft.total===5,'Kept local changes');cmd('resetWave');
   check(diamond.eliteIndices.length===diamond.enemyCount,'Diamond bosses');
-  cmd('league-wood');cmd('rank2');cmd('wave2');cmd('pack1');cmd('prevPack');cmd('pause+');cmd('interval+');
+  cmd('rank1');cmd('rank2');cmd('wave2');cmd('pack1');cmd('prevPack');cmd('pause+');cmd('interval+');
   const edited=g.sandbox.run.createWave();
   check(edited.enemyPattern[0]==='ChefZombie' && edited.landings[0].pauseAfterSeconds===3.1 &&
     edited.landings[0].intervalSeconds===.9,'Pack editing');
   cmd('removePack');cmd('rank1');
-  cmd('Zombie-');cmd('Zombie-');cmd('Zombie-');
   cmd('Zombie-');
   const blocked=()=>document.querySelector('.sb-panel button[data-cmd=start]').disabled;
   check(blocked(),'empty roster');
@@ -81,12 +94,19 @@ export async function runScenario(gameModule){
     if(g.sandbox.update(.05)){g.sandboxPanel.open();break;}
   }
   const combat=g.sandbox.run.report;
+  check([0,1].includes(combat?.dropped) && combat.hits===13 && combat.predictedAmmo===8,'Single ordinary kill and ammo forecast');
   check(combat?.outcome==='won' && combat.ammo>0 && combat.damage.turrets>0 && combat.doors===0,
     JSON.stringify({combat,status:g.workshop.waves.status}));
   g=await load(()=>cmd('keep'));
   check(g.workshop.placedDoors[0].isDamaged && g.sandbox.run.previous.kills===1,'keep');
   cmd('rank3');cmd('wave4');cmd('ship');
   for(const id of ['ammoStorage','greenhouse','cryoStorage','arcade','canteen'])cmd('add'+id);
+  cmd('previewDiamond');
+  const chart=document.querySelector('.galaxy-map[open]');
+  check(chart?.querySelectorAll('.nav-node .diamond').length===1,'Optional diamond on full ship');
+  chart.querySelector('.nav-node .diamond').closest('button').click();
+  check(chart.querySelector('.nav-trial') && chart.querySelector('.nav-threat.diamond'),'Trial details');
+  chart.querySelector('.nav-close').click();
   cmd('up1');
   g=await load(()=>cmd('rebuild'));
   const c=g.sandbox;
@@ -108,7 +128,7 @@ export async function runScenario(gameModule){
   cmd('start');
   check(g.playing && c.active,'start');
   const trial=c.run.baseline;
-  check(trial.wave.landings.length===2 && trial.wave.enemyCount===5 && trial.wave.eliteIndices.length===1,'wave');
+  check(trial.wave.landings.length===2 && trial.wave.enemyCount===2 && trial.wave.eliteIndices.length===1,'wave');
   cmd('open');cmd('stop');
   check(c.run.report.outcome==='stopped' && !c.run.report.kills,'stop');
   g=await load(()=>cmd('replay'));

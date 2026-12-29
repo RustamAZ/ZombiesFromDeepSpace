@@ -1,5 +1,6 @@
 export const coinConfig={
-  size:0.38,
+  bundleWidthMeters:0.62,
+  bundleTiltRadians:0.18,
   pickupRadius:0.55,
   pickupHeight:0.65,
   spawnHeight:0.65,

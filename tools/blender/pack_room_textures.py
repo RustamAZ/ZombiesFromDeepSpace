@@ -13,7 +13,7 @@ import bpy
 
 MODELS = Path(__file__).resolve().parents[2] / 'public/assets/models'
 ROOMS = ('reactor-room', 'ammo-storage', 'canteen', 'greenhouse', 'cryo-storage', 'arcade')
-HELD_TOOLS = ('repair_hammer_mk1', 'blaster_reference_v19', 'vacuum_reference_v2')
+HELD_TOOLS = ('repair_hammer_mk1', 'blaster_reference_v19', 'vacuum_reference_v2', 'soap-sprayer')
 EXTENSION = 'EXT_texture_webp'
 
 
@@ -96,5 +96,6 @@ if __name__ == '__main__':
     settings.color_mode = 'RGB'
     settings.quality = 96
     with TemporaryDirectory() as tmp:
-        for model in HELD_TOOLS if sys.argv[-1] == 'held-tools' else ROOMS:
+        models = HELD_TOOLS if sys.argv[-1] == 'held-tools' else ROOMS
+        for model in (sys.argv[-1],) if sys.argv[-1] in ROOMS else models:
             pack(MODELS / (model+'.glb'), Path(tmp), scene)

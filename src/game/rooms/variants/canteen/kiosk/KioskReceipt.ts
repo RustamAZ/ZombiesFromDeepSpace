@@ -28,18 +28,11 @@ export class KioskReceipt {
     const c=this.texture.getContext() as CanvasRenderingContext2D;
     c.fillStyle='#171528';
     c.fillRect(0,0,288,96);
-    for(const [radius,color] of [[35,'#ffc634'],[28,'#dd6814'],[23,'#ffb526']] as const){
-      c.fillStyle=color;
-      c.beginPath();
-      c.arc(69,48,radius,0,2*Math.PI);
-      c.fill();
-    }
-    c.fillStyle='#fff3b7';
-    c.beginPath();
-    c.moveTo(69,30); c.lineTo(82,48); c.lineTo(69,66); c.lineTo(56,48);
-    c.fill();
     c.font='900 86px Arial, sans-serif';
     c.textAlign='center';
+    c.fillStyle='#59f98b';
+    c.fillText('$',69,78);
+    c.fillStyle='#fff3b7';
     c.fillText('+'+coins,177,78);
     this.texture.update();
     this.panel.setEnabled(true);

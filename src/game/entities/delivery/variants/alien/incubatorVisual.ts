@@ -1,4 +1,5 @@
-import { Color3, FresnelParameters, MeshBuilder, type Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
+import { Color3, FresnelParameters, type Mesh, MeshBuilder, type Scene, StandardMaterial, TransformNode } from '@babylonjs/core';
+import { languageSettings } from '../../../../data/settings/LanguageSettings';
 import type { AlienColor } from '../../../../systems/quests/config';
 import { incubatorConfig } from '../../config';
 import { CargoGeometry, type Point } from '../cargo/CargoGeometry';
@@ -30,6 +31,54 @@ function egg(g:CargoGeometry,color:AlienColor,side:number){
   }
 }
 
+const glyphs:Record<string,string[]> = {
+  '0':['111','101','101','101','111'],
+  '1':['010','110','010','010','111'],
+  '2':['111','001','111','100','111'],
+  '3':['111','001','111','001','111'],
+  '4':['101','101','111','001','001'],
+  '5':['111','100','111','001','111'],
+  '6':['111','100','111','101','111'],
+  '7':['111','001','010','010','010'],
+  '8':['111','101','111','101','111'],
+  '9':['111','101','111','001','111'],
+  'ч':['000','101','101','111','001'],
+  h:['100','100','111','101','101'],
+  '✓':['0000011','0000110','1101100','0111000','0010000']
+};
+const consolePose=[0,4.35,-12.68,0,.68,0] as const;
+
+function countdownDisplay(root:Mesh,unit:number){
+  let display:Mesh|undefined, lastHours:number|undefined, language=languageSettings.language;
+  return (hours:number|undefined)=>{
+    if(hours===lastHours && language===languageSettings.language)return;
+    lastHours=hours;
+    language=languageSettings.language;
+    display?.dispose(false,true);
+    if(hours===undefined)return;
+    const text=hours===0?'✓':hours+(language==='ru'?'ч':'h');
+    const g=new CargoGeometry(), pixel=.49;
+    g.at(...consolePose,()=>{
+      let left=-(hours===0?7:text.length*4-1)/2;
+      for(const char of text){
+        glyphs[char].forEach((row,y)=>{
+          for(const run of row.matchAll(/1+/g)){
+            const width=run[0].length;
+            g.pixelRow(hours===0?'#83ff72':'#63faff',(left+run.index+width/2)*pixel,
+              1.42+(2-y)*.56,-1.45,width*pixel,.56);
+          }
+        });
+        left+=4;
+      }
+    });
+    display=g.build(root.getScene(),unit);
+    display.name='incubator-countdown';
+    display.parent=root;
+    display.renderingGroupId=root.renderingGroupId;
+    (display.material as StandardMaterial).emissiveColor=Color3.White();
+  };
+}
+
 export function incubatorVisual(scene:Scene,color:AlienColor){
   const g=new CargoGeometry(), rim=ring(12), oct=ring(8);
   const unit=incubatorConfig.height/32;
@@ -56,9 +105,9 @@ export function incubatorVisual(scene:Scene,color:AlienColor){
   g.at(-11.67,12.85,0,0,0,-.8,()=>g.box('#43347c',0,0,0,1.68,2.48,1.75,.24));
   g.box(violet,-10.22,13.55,0,2.8,1.64,1.76,.2);
   g.box(ink,-9.77,13.55,0,1.36,2.8,2.94,.3);
-  // Sloped console. The recessed display is reserved for a future countdown.
+  // Sloped console and recessed display.
   g.box(ink,0,1.62,-12.25,8.45,3.18,7.15,.54);
-  g.at(0,4.35,-12.68,0,.68,0,()=>{
+  g.at(...consolePose,()=>{
     g.box('#53418a',0,0,0,8.3,8.66,2,.45,lilac);
     g.box(ink,0,1.42,-1.03,7.08,4.62,.45,.22);
     g.box('#273653',0,1.42,-1.3,6.24,3.8,.22,.11);
@@ -96,6 +145,7 @@ export function incubatorVisual(scene:Scene,color:AlienColor){
   const clamp=(v:number)=>Math.max(0,Math.min(1,v));
   return {
     root,
+    showHours:countdownDisplay(root,unit),
     wobble(time:number){
       const shake=.35+.65*Math.sin(time*3)**2;
       pivot.rotation.z=.24*Math.sin(time*14)*shake;

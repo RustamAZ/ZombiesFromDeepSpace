@@ -1,21 +1,18 @@
-import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
+import { type InstancedMesh, type Mesh, Vector3 } from '@babylonjs/core';
 import { coinConfig } from './config';
 
 export class CoinPickup {
-  readonly mesh:Mesh;
-  private readonly material:StandardMaterial;
+  readonly mesh:InstancedMesh;
   private readonly hoverPosition:Vector3;
   private phase=Math.random()*Math.PI*2;
   private attracted=false;
-  constructor(scene:Scene, position:Vector3) {
-    this.mesh=MeshBuilder.CreateBox('run-coin',{size:coinConfig.size},scene);
+  constructor(source:Mesh, position:Vector3) {
+    this.mesh=source.createInstance('run-coin');
+    this.mesh.isVisible=true;
+    this.mesh.rotation.x=coinConfig.bundleTiltRadians;
     this.mesh.position.copyFrom(position);
     this.hoverPosition=position.clone();
     this.mesh.isPickable=false;
-    this.material=new StandardMaterial('run-coin-gold',scene);
-    this.material.diffuseColor=Color3.FromHexString('#FFCB46');
-    this.material.emissiveColor=new Color3(0.25,0.14,0);
-    this.mesh.material=this.material;
   }
   update(dt:number,playerPosition:Vector3):void {
     this.phase+=coinConfig.bobSpeed*dt;
@@ -32,5 +29,5 @@ export class CoinPickup {
   canPickUp(position:Vector3): boolean {
     return Vector3.DistanceSquared(this.mesh.position,position.add(new Vector3(0,coinConfig.pickupHeight,0)))<coinConfig.pickupRadius**2;
   }
-  dispose(): void { this.mesh.dispose(); this.material.dispose(); }
+  dispose(): void { this.mesh.dispose(); }
 }

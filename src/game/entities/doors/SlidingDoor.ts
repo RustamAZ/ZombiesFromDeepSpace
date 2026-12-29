@@ -41,6 +41,20 @@ export class SlidingDoor {
   }
 
   get state(): SlidingDoorState { return this.stateValue; }
+
+  repaired(scene: Scene, debris: VoxelDebrisController): SlidingDoor {
+    const door = new SlidingDoor(scene, debris, this.center.clone(), this.yaw, this.width, this.passage,
+      this.onClosed, this.onOpened, this.config, this.skin);
+    door.accessLocked = this.accessLocked;
+    door.damageLocked = this.damageLocked;
+    door.stateValue = this.stateValue;
+    door.closeIn = this.closeIn;
+    door.wasInAutoOpenRange = this.wasInAutoOpenRange;
+    door.slideProgress = this.slideProgress;
+    door.visual.setOffset(this.slideProgress * this.config.slideDistance);
+    return door;
+  }
+
   private get remainingCells(): number {
     return this.targets.reduce((total,target)=>total+target.model.remainingCells,0);
   }

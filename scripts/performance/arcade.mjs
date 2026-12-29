@@ -57,10 +57,44 @@ export async function runScenario(gameModule) {
   player.stopMovement();
   const use=(from,p)=>w.interactions.tryInteract(from,aim(from,p));
   const command=(input={})=>room.control(1/60,{dx:0,dy:0,x:0,z:0,primary:false,confirm:false,exit:false,...input});
+  const effects=game.audio.effects;
+  await effects.ready('arcadeTurretTurn');
+  const turnBuffer=effects.buffer('arcadeTurretTurn');
+  check(turnBuffer?.duration>0,'Missing turret turn recording');
+  const play=effects.play.bind(effects);
+  let turns=0;
+  effects.play=(id,options)=>{
+    const clip=play(id,options);
+    if(id==='arcadeTurretTurn'){
+      check(clip?.source.buffer===turnBuffer && !clip.source.loop,'Expected one-shot motor sound');
+      check(options.position.equalsWithEpsilon(room.view.at('Pilot_Yaw')),'Motor sound position');
+      turns++;
+    }
+    return clip;
+  };
   const parent=player.camera.parent;
   check(use(at(0,-2.62),room.seat) && room.mode==='pilot','Pilot');
   tick();
   check(!game.heldItemMotion.anchor.isEnabled() && document.querySelector('#workshop.arcade-playing'),'Mounted UI');
+  const pivot=room.view.node('Pilot_Yaw'), initialYaw=pivot.rotation.y;
+  command({dx:32});
+  check(pivot.rotation.y!==initialYaw && turns===1,'Start turning');
+  command({dx:12});
+  command({dx:-1});
+  command({dx:1});
+  check(turns===1,'Repeated sound during steady movement or jitter');
+  command({dx:-44});
+  check(turns===2 && Math.abs(pivot.rotation.y-initialYaw)<1e-6,'Reverse horizontally');
+  room.update(.2,false);
+  command({dx:-12});
+  command({dx:12});
+  check(turns===4,'Restart after a stop and reverse');
+  command({dy:20});
+  command({dy:20});
+  check(turns===5,'Start and sustain vertical movement');
+  command({dy:-40});
+  check(turns===6,'Reverse vertically');
+  effects.play=play;
   const enemy=w.zombies.create(at(0,7),false),hp=enemy.health;
   scene.render();
   command({primary:true});

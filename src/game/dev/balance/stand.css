@@ -1,0 +1,22 @@
+.balance-a1 {
+  position:fixed;inset:0;z-index:10000;overflow:auto;display:flex;
+  background:radial-gradient(ellipse at 30% 0,#214556,#091621 70%);
+  color:#edfbff;padding:3vw;font:16px/1.5 system-ui;user-select:text;touch-action:pan-x pan-y;
+}
+.balance-a1[hidden]{display:none}
+.balance-a1>div,.balance-a1>form {margin:auto;min-width:0}
+.balance-a1 h1 {margin:.3em 0;font-size:clamp(24px,4vw,48px)}
+.balance-a1 small {font-weight:800;letter-spacing:1px;color:#67ebec}
+.balance-a1 label,.balance-a1 nav {display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0}
+.balance-a1 label {justify-content:space-between}
+.balance-a1 :is(button,select,input) {font:inherit;border:1px solid #5895ab;border-radius:6px;color:inherit;background:#173749;padding:8px 14px}
+.balance-a1 button {cursor:pointer;font-weight:700}
+.balance-a1 nav button:nth-child(-n+3) {background:#ffc54a;color:#122438;border-color:#ffc54a}
+.balance-a1 button:hover {filter:brightness(1.2)}
+.balance-a1 p {color:#b4d7e3;font-size:14px}
+.balance-a1 article {overflow:auto}
+.balance-a1 table {border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.balance-a1 th,.balance-a1 td {padding:6px 9px;border-bottom:1px solid #315164;white-space:nowrap;text-align:center}
+.balance-a1 th {color:#67ebec}
+.balance-a1 td:last-child {min-width:12em;text-align:left;color:#ffcb78;white-space:normal;overflow-wrap:anywhere}
+.balance-a1 tr:hover {background:#214354}

@@ -2,6 +2,7 @@ import type { AbstractMesh, Vector3 } from '@babylonjs/core';
 import type { EnemyTarget } from '../enemies/Enemy';
 
 export interface Impact {
+  readonly weapon?: 'blaster';
   readonly damage: number;
   readonly penetration: number;
   readonly impactRadius: number;

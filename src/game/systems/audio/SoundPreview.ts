@@ -1,3 +1,5 @@
+import { AudioFiles, connectSample } from './audioFiles';
+
 // The gameplay mixer stays independent of the test bank.
 export const clips = {
   open:    { count: 2, interval: 1.02, variation: .045 },
@@ -24,7 +26,7 @@ export interface PreviewEvent {
 }
 
 export class SoundPreview {
-  private readonly cache = new Map<string,Promise<AudioBuffer>>();
+  private readonly files = new AudioFiles();
   private readonly last = new Map<Clip,Take>();
   private readonly sources = new Set<AudioBufferSourceNode>();
   private context?: AudioContext;
@@ -32,7 +34,6 @@ export class SoundPreview {
   private bus?: GainNode;
   private request = 0;
   private frame = 0;
-  private readonly abort = new AbortController();
 
   constructor(private volume: number,
     private readonly update: (event?: PreviewEvent,progress?: number)=>void) {}
@@ -45,17 +46,7 @@ export class SoundPreview {
   private load(context: AudioContext,bank: SoundBank,id: Clip,take: Take) {
     const folder = bank === 'cozy' && id !== 'open' && id !== 'step' ? 'soft' : bank;
     const key = (folder === 'original' ? '' : folder + '/') + id + '-' + take;
-    let data = this.cache.get(key);
-    if (!data) {
-      data = fetch(import.meta.env.BASE_URL+'assets/audio/test/'+key+'.wav',{signal:this.abort.signal})
-        .then(response=>{
-          if (!response.ok) throw Error('Missing audio '+key);
-          return response.arrayBuffer();
-        }).then(bytes=>context.decodeAudioData(bytes))
-        .catch(error=>{this.cache.delete(key);throw error;});
-      this.cache.set(key,data);
-    }
-    return data;
+    return this.files.load(context, 'test/' + key + '.wav');
   }
 
   private sequence(id: Clip,count: number) {
@@ -103,18 +94,11 @@ export class SoundPreview {
         for (const entry of group) {
           const {id:key,take}=entry, clip=clips[key];
           const buffer=await entry.data;
-          const source=context.createBufferSource();
-          source.buffer=buffer;
-          source.loop=loop;
           const speed=exact || entry.audition ? 1 : 1+(Math.random()*2-1)*clip.variation;
-          source.playbackRate.value=speed;
+          const source=connectSample(context,buffer,bus,loop,speed);
           const duration=buffer.duration/speed;
           events.push({id:key,take,start,duration,buffer});
-          source.connect(bus);
-          source.onended=()=>{
-            this.sources.delete(source);
-            source.disconnect();
-          };
+          source.onended=()=>{ this.sources.delete(source); };
           source.start(start);
           this.sources.add(source);
           end=Math.max(end,start+duration);
@@ -154,9 +138,8 @@ export class SoundPreview {
   }
 
   dispose() {
-    this.abort.abort();
+    this.files.dispose();
     this.stop();
-    this.cache.clear();
     void this.context?.close();
   }
 }

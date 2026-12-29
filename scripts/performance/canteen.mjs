@@ -43,6 +43,42 @@ export async function runScenario(gameModule) {
     check(route.some(p=>Math.abs(p.z-center.z-z)<1.2 && sign*p.x>5),'Missed turn '+z);
   }
   const item=room.consumable;
+  const kiosk=room.kiosk;
+  const visitor=kiosk.target.clone().addInPlaceFromFloats(-2,-1.291,0);
+  const sale=()=>w.interactions.tryInteract(visitor,aim(visitor,kiosk.target));
+  const saved=room.snapshot();
+  check(!sale() && room.assistantHint(visitor),'Empty kiosk');
+  check(!grid.passable(at(8.9,-1.9),at(8.9,-1.9)),'Serving counter collider');
+  for(const slot of room.turretSlots)check(grid.passable(slot,slot),'Blocked pad '+slot);
+  const swapped=saved.burgerOrder.slice();
+  [swapped[0],swapped[1]]=[swapped[1],swapped[0]];
+  for(const [recipe,value] of [[saved.burgerOrder,5],[swapped,3],[saved.burgerOrder.slice(1),4],
+    [[...saved.burgerOrder,'Patty'],4],[Array(10).fill('Patty'),0]]){
+    check(take('Crown') && !sale(),'Incomplete sale');
+    for (const kind of recipe)check(take(kind),'Order '+kind);
+    check(take('Heel'),'Bottom bun');
+    const balance=w.runProfile.coins;
+    room.update(1,true);
+    check(!sale() && kiosk.view.shutter.position.y===0 && kiosk.view.lock.isEnabled(),'Attack lock');
+    room.update(1,false);
+    const action=w.interactions.getInteractions(visitor,aim(visitor,kiosk.target));
+    check(action.e==='sellBurger' && action.eLabel.includes(String(value)),'Price preview '+JSON.stringify(action.eLabel));
+    game.input.setMobileActions({action,mounted:false,coins:balance,available:balance});
+    check(document.querySelector('[data-command="interact"]')?.textContent.includes('Продать'),'Touch sale');
+    check(sale() && !sale() && !item.count && !item.startPrimaryAction() && !take('Crown'),'Single sale');
+    check(w.runProfile.coins===balance+value && room.assistantHint(visitor).includes('+'+value),'Payout '+value);
+    room.update(.35,false);
+    check(kiosk.view.stack.getChildMeshes().length===recipe.length+2,'Delivered layers');
+    room.update(2,false);
+    check(!kiosk.view.stack && !kiosk.view.plate.isEnabled() && kiosk.view.shutter.position.y===0,'Closed after dispatch');
+    const sold=room.snapshot();
+    room.completeWave();
+    room.restoreState(sold);
+    check(!sale() && !take('Crown') && !kiosk.view.plate.isEnabled(),'Sold state restored');
+    room.completeWave();
+    room.restoreState(saved);
+    check(room.snapshot().burgerOrder.join()===saved.burgerOrder.join(),'Persist order');
+  }
   check(player.equipment.slots[4]?.item===item && !item.count,'Empty fifth slot');
   w.waves.phaseValue='clearing';
   check(!take('Crown'),'Assembly during attack');
@@ -56,6 +92,7 @@ export async function runScenario(gameModule) {
   tick(); // Refresh the context buttons after teleporting the camera.
   const press=selector=>document.querySelector(selector).dispatchEvent(
     new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));
+  check(document.querySelector('[data-command="interact"]'),'Mobile pickup prompt');
   press('[data-command="interact"]');
   tick();
   check(player.equipment.selectedId==='consumable' && item.count===1,'Automatic selection');
@@ -140,5 +177,5 @@ export async function runScenario(gameModule) {
     game.projectiles.update(1/30);
   }
   check(enemy.health<hp,'No hit over serving counter');
-  return {checks:{maze:true,slots:room.turretSlots.length,burger:true,cola:true,mobile:true,hit:true}};
+  return {checks:{maze:true,slots:room.turretSlots.length,kiosk:true,burger:true,cola:true,mobile:true,hit:true}};
 }

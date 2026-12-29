@@ -59,8 +59,34 @@ export async function runScenario(gameModule) {
   expect(path().breakTarget?.receiveHit,'Both ramps sealed');
   expect(grid.path(entrance,room.conveyor.approachPoint()).breakTarget?.receiveHit,'Conveyor sealed');
   const pad=room.turretSlots[0], pos=pad.add(v(0,0,-2.2));
+  const {audio}=game;
+  await Promise.all([audio.effects.ready('turretInstall'),audio.effects.ready('zombieDoorHit')]);
+  const recording=audio.effects.buffer('turretInstall');
+  expect(recording?.duration>2 && recording.duration<2.25,'Turret assembly recording');
+  audio.spatial.update(pos,0);
+  const play=audio.effects.play.bind(audio.effects);
+  let assemblySounds=0;
+  const doorHits=[];
+  audio.effects.play=(id,options)=>{
+    const clip=play(id,options);
+    if(id==='zombieDoorHit'){
+      expect(w.placedDoors.some(door=>door.position.subtract(options.position).length()<4),'Knock away from a door');
+      if(clip){
+        const {buffer,loop}=clip.source;
+        expect(!loop && buffer.duration<.3 && buffer!==doorHits.at(-1),'Expected a different single knock');
+        doorHits.push(buffer);
+      }
+    }
+    if(id==='turretInstall'){
+      expect(clip?.source.buffer===recording && !clip.source.loop && options.position.equals(pad),'Turret assembly sound at pad');
+      assemblySounds++;
+    }
+    return clip;
+  };
   w.shop.kit.place(pad);
-  expect(w.shop.take() && !install(pos,deck) && install(pos,pad),'Turret pad');
+  expect(w.shop.take() && !install(pos,deck) && assemblySounds===0,'Invalid turret placement');
+  expect(install(pos,pad) && assemblySounds===1,'Turret pad');
+  audio.spatial.update(game.player.camera.globalPosition,game.player.camera.rotation.y);
   const turret=w.placedTurrets.at(-1);
   expect(turret.position.equals(pad) && turret.infiniteAmmo && turret.maxAmmo===65,'Conveyor supply');
   game.scene.render();
@@ -106,6 +132,18 @@ export async function runScenario(gameModule) {
   expect(!sprout.isAlive,'No attacks on plants '+plants.map(b=>b.stage));
   expect(fed && sabotaged && room.bench.installed.size<5,'Incomplete assault '+JSON.stringify({fed,sabotaged,downhill}));
   expect(w.placedDoors.every(door=>door.isDamaged),'Zombies did not reach the reactor');
+  audio.effects.play=play;
+  expect(doorHits.length>0,'Expected an audible zombie hit near the reactor');
+  const knocks=audio.effects.buffers.get('zombieDoorHit');
+  expect(knocks.length===7 && knocks.every(clip=>clip.duration>0 && clip.duration<.3),'Missing individual door knocks');
+  // The accelerated assault can finish several strikes within one audio cooldown.
+  let previous=doorHits.at(-1);
+  for(let i=0;i<knocks.length;i++){
+    const preview=play('zombieDoorHit',{preview:true});
+    expect(knocks.includes(preview.source.buffer) && preview.source.buffer!==previous,'Repeated knock in mixer preview');
+    previous=preview.source.buffer;
+    preview.source.stop();
+  }
   expect(w.ammo.buy(w.optionalPurchaseCoins),'Crate purchase');
   for(let i=0;i<120;i++) w.ammo.show(1/30,soda,{},[],w.optionalPurchaseCoins);
   const crate=w.ammo.ammoCrates[0];
@@ -148,5 +186,6 @@ export async function runScenario(gameModule) {
     shots:downhill-priorShots,active:game.projectiles.active.length,alive:lower.state,clock:turret.nextShotAt,target:turret.targeting.target?.position.asArray(),aim:lower.aimPoint.asArray(),hp,muzzle:muzzle.asArray(),downhill,
     destroyed:turret.isDestroyed, ammo:turret.ammo, trace:trace?.pickedMesh?.name,point:trace?.pickedPoint?.asArray(),hit:trace?.pickedMesh?.position.asArray()
   }));
-  return {checks:{downhill,placements:5,sabotaged,repair:true,crateAmmo:turret.ammo,damage:hp-lower.health}};
+  return {checks:{downhill,placements:5,sabotaged,repair:true,crateAmmo:turret.ammo,damage:hp-lower.health,
+    doorHits:doorHits.length,knockVariants:new Set(doorHits).size}};
 }

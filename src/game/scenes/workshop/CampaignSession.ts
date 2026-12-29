@@ -14,7 +14,7 @@ export class CampaignSession implements CampaignActions {
   constructor(readonly campaign:Campaign,private readonly world:Workshop,
     private readonly player:PlayerCharacter,private readonly saveProfile:()=>void,
     private readonly pause:()=>void,private readonly resume:()=>void,private readonly reload:(refit?:boolean)=>void,
-    private readonly refreshLoadout:()=>void) {
+    private readonly refreshLoadout:()=>void,private readonly rewarded?:()=>Promise<boolean>) {
     const saved=campaign.savedShip;
     if(saved){
       world.restoreState(saved);
@@ -85,6 +85,22 @@ export class CampaignSession implements CampaignActions {
     this.campaign.end();
     this.reload();
   };
+  private doubleReward(coins:number){
+    const video=this.rewarded;
+    if(!video || coins<=0)return;
+    let busy=false,paid=false;
+    return async ()=>{
+      if(!this.initialized || busy || paid)return false;
+      busy=true;
+      try {
+        if(!await video() || !this.initialized)return false;
+        paid=true;
+        this.world.runProfile.addCoins(coins,'rewarded');
+        this.save();
+        return true;
+      } finally {busy=false;}
+    };
+  }
   update(){
     if(this.player.isDead || this.world.core.isDestroyed || this.isOpen)return;
     const {info,recovery}=this.world;
@@ -99,15 +115,14 @@ export class CampaignSession implements CampaignActions {
         this.world.defenses.buildStartingTurrets(kind);
         this.save();
         this.saveProfile();
-        this.dialogs.moduleInfo(kind,true,this.resume);
-        this.pause();
+        if(this.dialogs.moduleInfo(kind,true,this.resume))this.pause();
         return;
       }
     }
     if(info?.requested){
-      this.dialogs.moduleInfo(info.requested,false,this.resume);
+      const kind=info.requested;
       info.requested=undefined;
-      this.pause();
+      if(this.dialogs.moduleInfo(kind,false,this.resume))this.pause();
       return;
     }
     const delivery=this.world.delivery;
@@ -115,6 +130,16 @@ export class CampaignSession implements CampaignActions {
       delivery.checkpointNeeded=false;
       this.save();
       if(this.campaign.quests.state.incubatorCompleted)this.saveProfile();
+    }
+    if(delivery?.pendingBonus){
+      const coins=delivery.pendingBonus;
+      delivery.pendingBonus=0;
+      const bonus=this.doubleReward(coins);
+      if(bonus){
+        this.dialogs.deliveryReward(coins,this.resume,bonus);
+        this.pause();
+        return;
+      }
     }
     if(delivery?.requestOffer){
       delivery.requestOffer=false;
@@ -145,7 +170,7 @@ export class CampaignSession implements CampaignActions {
       if(!this.initialized)return;
       this.refreshLoadout();
       this.save();
-    } : undefined);
+    } : undefined,this.doubleReward(result.coins));
     this.pause();
   }
   dispose(){

@@ -9,12 +9,13 @@ export interface CarryItem {
 
 export class CarrySlot {
   private value?:CarryItem;
-  constructor(private readonly anchor:TransformNode) {}
+  constructor(private readonly anchor:TransformNode, private readonly onPickup:()=>void) {}
   get item():CarryItem|undefined { return this.value; }
-  take(item:CarryItem):boolean {
+  take(item:CarryItem, source:'pickup'|'purchase'|'restore'='pickup'):boolean {
     if (this.value) return false;
     item.hold(this.anchor);
     this.value=item;
+    if (source==='pickup') this.onPickup();
     return true;
   }
   release():CarryItem|undefined { const item=this.value; this.value=undefined; return item; }

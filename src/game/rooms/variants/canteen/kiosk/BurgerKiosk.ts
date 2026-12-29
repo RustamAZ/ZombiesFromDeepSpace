@@ -48,7 +48,7 @@ export class BurgerKiosk {
     if(!this.open || !this.view.available || Vector3.DistanceSquared(this.target,ray.origin)>cfg.reachMeters**2 ||
       !this.ctx.aiming.at(ray,this.target,cfg.kiosk.aimRadiusMeters))return;
     if(!this.item.ready)return {notice:{position:this.target,label:this.ru?'Принеси готовый бургер':'Bring a finished burger'}};
-    return {e:'sellBurger',ePosition:this.target,eLabel:(this.ru?'Продать за ':'Sell for ')+this.price+(this.ru?' мон.':' coins')};
+    return {e:'sellBurger',ePosition:this.target,eLabel:this.ru?'Продать за '+this.price+' $':'Sell for $'+this.price};
   }
 
   sell(action:InteractionActions){
@@ -58,7 +58,7 @@ export class BurgerKiosk {
     // Commit inventory and wallet together, before the next possible checkpoint.
     this.payout=salePrice(this.order,layers);
     this.ctx.credit(this.payout);
-    this.ctx.sound(this.payout?'coin':'door');
+    this.ctx.sound(this.payout?'coin':'door',this.target);
     this.receipt=cfg.kiosk.receiptSeconds;
     this.view.send(layers,this.payout);
     return true;
@@ -67,7 +67,7 @@ export class BurgerKiosk {
   hint(feet:Vector3){
     if(this.combat || this.ctx.carry.item || Math.abs(feet.x-this.ctx.center.x)>cfg.width/2 ||
       Math.abs(feet.z-this.ctx.center.z)>cfg.length/2)return;
-    if(this.receipt>0)return this.ru?'Заказ отправлен! +'+this.payout+' мон.':'Delivered! +'+this.payout+' coins';
+    if(this.receipt>0)return this.ru?'Заказ отправлен! +'+this.payout+' $':'Delivered! +$'+this.payout;
     if(!this.open)return;
     const key=languageSettings.language+this.item.recipe.length;
     if(this.hintKey!==key){
@@ -75,9 +75,9 @@ export class BurgerKiosk {
       const labels=names[languageSettings.language];
       const next=this.order[this.item.fillings];
       const max=this.order.length*cfg.kiosk.coinsPerLayer;
-      if(this.item.ready)this.lastHint=this.ru?'Отнеси бургер к окну за '+this.price+' мон. или съешь его.':
-        'Sell at the hatch for '+this.price+' coins or eat it.';
-      else if(!this.item.count)this.lastHint=(this.ru?'Заказ до '+max+' мон. · ':'Order up to '+max+' coins · ')+
+      if(this.item.ready)this.lastHint=this.ru?'Отнеси бургер к окну за '+this.price+' $ или съешь его.':
+        'Sell at the hatch for $'+this.price+' or eat it.';
+      else if(!this.item.count)this.lastHint=(this.ru?'Заказ до '+max+' $ · ':'Order up to $'+max+' · ')+
         this.order.map(f=>labels[f]).join(' → ');
       else if(!next)this.lastHint=this.ru?'Возьми низ булочки и неси бургер к окну.':'Finish with the bottom bun and deliver to the hatch.';
       else this.lastHint=(this.ru?'Дальше · ':'Next · ')+this.order.slice(this.item.fillings).map(f=>labels[f]).join(' → ');

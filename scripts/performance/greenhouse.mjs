@@ -49,7 +49,11 @@ export async function runScenario(gameModule) {
   const start=gate.position.add(v(0,1.55,-3.1));
   const action={aimRay:look(start,start.add(v(0,-1,1))),timeSeconds:1};
   equipment.updatePrimaryAction(false,true,action);
-  expect(equipment.updatePrimaryAction(true,true,action,1) && !item.startPrimaryAction(action) && item.count===0,'Single throw');
+  expect(!equipment.updatePrimaryAction(true,true,action,1) && item.count===1,'Press keeps grenade');
+  expect(!equipment.updatePrimaryAction(true,true,action) && !throws.flights.length,'Hold to aim');
+  expect(!equipment.updatePrimaryAction(false,true,action) && item.count===1,'Cancelled gesture keeps grenade');
+  expect(!equipment.updatePrimaryAction(true,true,action,1),'Press again');
+  expect(equipment.updatePrimaryAction(false,true,action,0,false,true) && item.count===0 && throws.flights.length===1,'Single throw on release');
   game.enforceEquipmentAvailability();
   expect(equipment.selectedId==='primary' && !equipment.select('throwable',false),'Empty slot fallback');
   const flight=throws.flights[0];
@@ -57,10 +61,10 @@ export async function runScenario(gameModule) {
   expect(flight.landed>0 && flight.bounces===2 && flight.resting,'Two bounces '+JSON.stringify([flight.landed,flight.bounces,flight.object.position.asArray()]));
   expect(Math.abs(flight.object.position.y+1.76)<.05,'Ground height '+flight.object.position);
   const target=w.zombies.create(p(0,flight.object.position.z+.8),false);
-  throws.update(1.5);
-  expect(throws.flights.length===1 && target.state!=='dead' && !gate.isDamaged,'Countdown starts at landing');
-  throws.update(.5);
-  expect(!throws.flights.length && room.visual.bursts.length===1 && target.state==='dead','Throw blast');
+  throws.update(item.config.flight.delayAfterThrow-flight.elapsed-.01);
+  expect(throws.flights.length===1 && target.state!=='dead' && !gate.isDamaged,'No blast before the fuse ends');
+  throws.update(.02);
+  expect(!throws.flights.length && room.visual.bursts.length===1 && target.remainingHp===36,'Throw blast');
   expect(gate.remainingCells===0 && gate.passage.passable,'Close blast must clear both leaves');
   expect(w.placedDoors.every(d=>d===gate || !d.isDamaged),'Blast reached a distant door');
   const restored=w.doors.repair(gate);
@@ -87,7 +91,7 @@ export async function runScenario(gameModule) {
   hit(sprout);
   expect(!room.visual.bursts.length && !sprout.isAlive && safe.state!=='dead','Sprout should break quietly');
   hit(forming);
-  expect(safe.state!=='dead' && near.state==='dead','Area damage');
+  expect(safe.remainingHp===180 && near.remainingHp===36,'Area damage');
   hit(other);
   expect(room.visual.bursts.length===2,'Both mature stages should burst');
   game.scene.render();
@@ -154,11 +158,14 @@ export async function runScenario(gameModule) {
   game.damage.hit=hitTarget;
   w.hammer.strike=strike;
   expect(amounts[0]===primary.config.damage*2 && amounts[1]===primary.config.damage &&
-    amounts[2]===hammer.config.damage*2,'Player-only damage bonus '+amounts);
+    amounts[2]===hammer.config.damage,'Blaster-only damage bonus '+amounts);
+  const unboosted=w.zombies.create(forming.approachPoint().clone(),false);
+  item.burst(unboosted.aimPoint);
+  expect(unboosted.remainingHp===36,'Orange soda must not boost thrown pumpkins');
   w.buffs.completeWave();
   w.buffs.completeWave();
-  expect(!buy() && w.buffs.heroDamage(10)===20,'Active through third wave');
+  expect(!buy() && w.buffs.blasterDamage(10)===20,'Active through third wave');
   w.buffs.completeWave();
-  expect(room.soda.available && w.buffs.heroDamage(10)===10,'Orange soda expiry');
+  expect(room.soda.available && w.buffs.blasterDamage(10)===10,'Orange soda expiry');
   return {checks:{beds:beds.length,slots:room.turretSlots.length,landing:flight.landed,bounces:flight.bounces,damage:true,doorBlast:true,repair:true,orangeSoda:true}};
 }

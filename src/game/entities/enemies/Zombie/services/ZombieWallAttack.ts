@@ -12,7 +12,8 @@ export class ZombieWallAttack {
   private attackCell?: NavigationCell;
   private attackRevision?: number;
 
-  constructor(private readonly grid: NavigationGrid, private readonly obstacleBreaker: ZombieObstacleBreaker, private readonly config: VoxelZombieConfig) { }
+  constructor(private readonly grid: NavigationGrid, private readonly obstacleBreaker: ZombieObstacleBreaker,
+    private readonly config: VoxelZombieConfig) { }
 
   update(dt: number, ai: EnemyController): void {
     const cell = ai.breachCell;
@@ -50,11 +51,13 @@ export class ZombieWallAttack {
     const hit = this.attackCell && this.attackRevision === this.attackCell.door?.revision
       ? this.strikeTarget(feet, this.attackCell) : undefined;
     if (hit?.receiveHit) hit.receiveHit(this.config.wallBreakDamage);
-    else if (hit) this.obstacleBreaker.break(hit, this.wallAttackDirection, {
-      damage: this.config.wallBreakDamage, penetration: this.config.wallBreakPenetration,
-      impactRadius: this.config.wallBreakRadius, forceDestruction: true,
-      debrisVelocityScale: this.config.wallBreakDebrisVelocityScale
-    });
+    else if (hit) {
+      this.obstacleBreaker.break(hit, this.wallAttackDirection, {
+        damage: this.config.wallBreakDamage, penetration: this.config.wallBreakPenetration,
+        impactRadius: this.config.wallBreakRadius, forceDestruction: true,
+        debrisVelocityScale: this.config.wallBreakDebrisVelocityScale
+      });
+    }
     this.attackCell = undefined;
     this.phase = 'recovery';
     this.wallAttackTime = this.config.wallBreakRecovery;

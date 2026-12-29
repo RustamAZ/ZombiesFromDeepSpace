@@ -22,6 +22,8 @@ export class BarrelAmbush {
       if(!shell.spawned && time>=0){
         const enemy=this.spawn(crate.feet,player);
         if(!enemy)continue;
+        // Keep the shell solid through shaking and spawn retries, then let the zombie take over.
+        crate.stopBlockingPlayer();
         enemy.playEntrance(cfg.jumpSeconds,barrelJumpHeight,
           Math.atan2(player.x-enemy.position.x,player.z-enemy.position.z));
         this.enemies.push(enemy);

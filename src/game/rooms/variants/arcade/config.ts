@@ -10,7 +10,8 @@ export const arcadeConfig={
     raysPerShot:3, energyPerShot:1, sideDamageMultiplier:.3,
     centralSpreadX:.025, sideVerticalBias:.08, penetration:.35, impactRadius:.17, knockbackSpeed:5,
     minPitchRadians:-.32, maxPitchRadians:.39, fovRadians:1.29, maxCatchUpSeconds:.05,
-    traceSeconds:.104,turnRadiansPerPixel:.0022,eyeHeight:1.8675,eyeOffset:.777
+    traceSeconds:.104,turnRadiansPerPixel:.0022,eyeHeight:1.8675,eyeOffset:.777,
+    servoSoundEnabled:true,servoTurnThresholdRadians:.012,servoDirectionChangeRadians:Math.PI/3,servoRestSeconds:.16
   },
   claw:{
     aimRadiusMeters:1.52, trophyAimRadiusMeters:.386, noFundsSeconds:1.3,

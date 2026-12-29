@@ -19,6 +19,12 @@ class LanguageSettings {
 
   get language(): Language { return this.current; }
 
+  applyDefault(language: Language): void {
+    try { if (localStorage.getItem(storageKey)) return; } catch { /* Session only. */ }
+    this.current = language;
+    for (const listener of this.listeners) listener(language);
+  }
+
   set(language: Language): void {
     if (language === this.current) return;
     this.current = language;

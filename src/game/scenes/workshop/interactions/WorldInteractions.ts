@@ -8,7 +8,7 @@ import { SlidingDoor } from '../../../entities/doors/SlidingDoor';
 import { RunProfile } from '../../../data/profile/RunProfile';
 import { economyConfig } from '../../../systems/economy/config';
 import { CleanupButton } from '../../../entities/cleanup/CleanupButton';
-import type { GameSound } from '../../../systems/audio/config';
+import type { PlaySound } from '../../../systems/audio/config';
 import { CarrySlot } from '../../../entities/carry/CarrySlot';
 import { Vacuum } from '../../../entities/weapons/variants/vacuum/Vacuum';
 import type { HandItem } from '../../../entities/weapons/HandItem';
@@ -19,6 +19,7 @@ import { AmmoCrate } from '../../../entities/ammo/AmmoCrate';
 import { ConstructionKit } from '../../../entities/constructionKit/ConstructionKit';
 import { constructionKitConfig } from '../../../entities/constructionKit/config';
 import { findBoxDrop } from '../../../systems/interaction/findBoxDrop';
+import { onFirstFloorContact } from '../../../systems/interaction/onFirstFloorContact';
 import type { InteractionActions } from '../../../systems/interaction/InteractionActions';
 import { Aiming } from '../../../systems/interaction/Aiming';
 import { ConstructionShop } from '../../../systems/building/ConstructionShop';
@@ -41,46 +42,51 @@ export class WorldInteractions {
     private readonly turrets: readonly Turret[], private readonly slidingDoors: readonly SlidingDoor[],
     private readonly cleanupButtons: readonly CleanupButton[], private readonly trashAirlock: TrashAirlock | undefined,
     private readonly debris: VoxelDebrisController, private readonly rules: InteractionRules,
-    private readonly onSound: (sound: GameSound) => void, private readonly rooms:RoomManager,
+    private readonly onSound: PlaySound, private readonly rooms:RoomManager,
     private readonly navigation?:NavigationComputer, private readonly delivery?:DeliveryWorld,private readonly info?:InfoTerminals) { }
+
+  private playPurchaseSound(cost: number, position?: Vector3) {
+    if (cost > 0 && !this.runProfile.unlimited) this.onSound('purchase',position);
+  }
 
   tryInteract(position: Vector3, aim: Ray, heldItem?: HandItem): boolean {
     const action = this.getInteractions(position, aim, heldItem);
     if (action.notice || action.e==='navigate') return false;
     if (action.e==='station' && this.info?.interact(aim))return true;
     if (action.e==='station' && this.delivery?.interact(aim))return true;
-    if (action.e==='station' || action.e==='takePrize' || action.e==='sellBurger') return this.rooms.interact(action);
-    if (action.e==='ingredient' || action.e==='harvest' || action.e==='replant' || action.e==='drink' || action.e==='buyWall' || action.e==='takeWall') {
-      if (!this.rooms.interact(action)) return false;
-      if (action.e!=='ingredient' && action.e!=='takeWall' && action.e!=='harvest') this.onSound('purchase');
-      return true;
+    if (action.e==='ingredient' || action.e==='harvest') {
+      const taken = this.rooms.interact(action);
+      if (taken) this.onSound(action.e==='harvest' ? 'pumpkinHarvest' : 'heldItemPickup');
+      return taken;
     }
+    if (action.e==='station' || action.e==='takePrize' || action.e==='sellBurger' || action.e==='replant' ||
+        action.e==='drink' || action.e==='buyWall' || action.e==='takeWall') return this.rooms.interact(action);
     if (action.e === 'unload' && heldItem instanceof Vacuum && this.trashAirlock) {
       const amount = heldItem.fill;
       if (!this.trashAirlock.load(amount)) return false;
-      heldItem.unload(); this.onSound('vacuum'); return true;
+      heldItem.unload(); this.onSound('vacuum',this.trashAirlock.innerDoor.position); return true;
     }
     if (action.e === 'launch' && this.trashAirlock?.launch()) {
       this.rules.launched();
-      this.onSound('door'); return true;
+      this.onSound('door',this.trashAirlock.innerDoor.position); return true;
     }
     if ((action.e === 'open' || action.e === 'close') && this.trashAirlock &&
       action.ePosition && Vector3.DistanceSquared(action.ePosition, this.trashAirlock.innerDoor.position) < 0.01) {
       const changed = this.trashAirlock.innerDoor.tryInteract(position);
-      if (changed) this.onSound(action.e === 'open' ? 'doorOpen' : 'doorClose');
+      if (changed) this.onSound(action.e === 'open' ? 'doorOpen' : 'doorClose',action.ePosition);
       return changed;
     }
     if (action.e === 'takeAmmo') return this.ammo.take(position, aim);
     if (action.e === 'buyAmmo') {
       if (!this.ammo.buy(this.rules.availableCoins())) return false;
-      this.onSound('purchase');
+      this.playPurchaseSound(action.buyCost ?? 0,action.ePosition);
       return true;
     }
     if (action.e === 'take') return this.shop.take();
     if (action.e === 'buy' && action.buyCost !== undefined) {
       if (this.rules.availableCoins() < action.buyCost || !this.runProfile.spendCoins(action.buyCost,'build')) return false;
       this.shop.dispense();
-      this.onSound('purchase');
+      this.playPurchaseSound(action.buyCost,action.ePosition);
       return true;
     }
     if (!action.e) return false;
@@ -90,12 +96,12 @@ export class WorldInteractions {
     if (cleanup) {
       this.debris.vacuum(cleanup.bounds, cleanup.position.add(new Vector3(0, targets.cleanup.suctionHeight, 0)), cleanup.config.suctionSeconds);
       cleanup.setActive(false);
-      this.onSound('vacuum');
+      this.onSound('vacuum',cleanup.position);
       return true;
     }
     const door = this.nearDoor(position);
     const changed = door?.tryInteract(position) ?? false;
-    if (changed) this.onSound(door?.state === 'opening' ? 'doorOpen' : 'doorClose');
+    if (changed && door) this.onSound(door.state === 'opening' ? 'doorOpen' : 'doorClose',door.position);
     return changed;
   }
 
@@ -183,20 +189,23 @@ export class WorldInteractions {
     const turret = this.nearTurret(position, aim);
     if (!turret || turret.isDestroyed) { this.runProfile.addCoins(action.cost,'refund'); return false; }
     turret.reload(turret.maxAmmo);
-    this.onSound('purchase');
+    this.playPurchaseSound(action.cost,turret.position);
     return true;
   }
 
   tryAlternate(position: Vector3, aim: Ray): boolean {
     if(this.rules.filter && !this.rules.filter({r:'drop'}).r)return false;
     if (this.carry.item && this.trashAirlock?.blocksPlacement(position)) return false;
-    if (this.carry.item instanceof CargoCrate)
-      return this.delivery?.drop(position,aim,p=>this.trashAirlock?.blocksPlacement(p) ?? false) ?? false;
+    const item = this.carry.item;
+    if (item instanceof CargoCrate) {
+      if (!this.delivery?.drop(position,aim,p=>this.trashAirlock?.blocksPlacement(p) ?? false)) return false;
+      this.onSound('heldItemDrop', item.feet.clone());
+      return true;
+    }
     // Ordinary supplies must stay on the ship when the courier departs.
     const dock=this.delivery?.dock;
     if(this.carry.item && dock && dock.depth(position)>=0)return false;
     if (this.rooms.drop(position)) return true;
-    const item = this.carry.item;
     if (item) {
       if (!(item instanceof AmmoCrate || item instanceof ConstructionKit)) return false;
       const {size} = constructionKitConfig;
@@ -205,8 +214,8 @@ export class WorldInteractions {
         point => !!this.trashAirlock?.blocksPlacement(point) || (!!dock && dock.depth(point)>=0));
       if (!drop) return false;
       this.carry.release();
-      if (item instanceof AmmoCrate) item.place(drop.floor, drop.yaw);
-      else this.shop.drop(drop.floor, drop.yaw);
+      const body = item instanceof AmmoCrate ? item.place(drop.floor, drop.yaw) : this.shop.drop(drop.floor, drop.yaw);
+      onFirstFloorContact(body, point => this.onSound('heldItemDrop', point));
       return true;
     }
     if (this.getInteractions(position, aim).r !== 'upgrade') return false;
@@ -217,7 +226,7 @@ export class WorldInteractions {
       this.runProfile.addCoins(upgrade.cost,'refund');
       return false;
     }
-    this.onSound('purchase');
+    this.playPurchaseSound(upgrade.cost,turret.position);
     return true;
   }
 

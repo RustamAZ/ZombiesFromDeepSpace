@@ -16,6 +16,7 @@ export class AmmoSupply {
 
   constructor(private readonly scene: Scene, depotPosition: Vector3 | undefined,
     private readonly carry: CarrySlot, private readonly aiming: Aiming, private readonly runProfile: RunProfile,
+    private readonly onCrateLanded: (point: Vector3) => void,
     private readonly crateModel?: AssetContainer, shopModel?: AssetContainer) {
     if (depotPosition && crateModel) this.depot = new AmmoDepot(scene, depotPosition, runProfile.coins, shopModel);
   }
@@ -50,7 +51,7 @@ export class AmmoSupply {
     const view = this.depot.visual;
     if (view.update(dt)) {
       const crate = new AmmoCrate(this.scene, this.crateModel!, this.depot.config);
-      crate.eject(view.outlet, view.forward);
+      crate.eject(view.outlet, view.forward, this.onCrateLanded);
       this.ammoCrates.push(crate);
     }
     view.show(position, action, this.depot.config.price, coins);
@@ -92,7 +93,7 @@ export class AmmoSupply {
     for(const point of data){
       const crate=new AmmoCrate(this.scene,this.crateModel,this.depot.config);
       if(point)crate.place(Vector3.FromArray(point).subtractFromFloats(0,crate.config.height/2,0));
-      else this.carry.take(crate);
+      else this.carry.take(crate,'restore');
       this.ammoCrates.push(crate);
     }
   }

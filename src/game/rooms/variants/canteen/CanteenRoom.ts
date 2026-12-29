@@ -57,7 +57,7 @@ export class CanteenRoom implements RoomModule {
   }
   interact(action:InteractionActions) {
     if (this.combat || this.ctx.carry.item) return false;
-    if (action.e==='drink' && action.ePosition===this.button) return this.soda.buy(this.ctx.spend);
+    if (action.e==='drink' && action.ePosition===this.button) return this.soda.buy(this.ctx.spend,this.ctx.sound,this.button);
     if (action.e==='sellBurger') return this.kiosk.sell(action);
     if (action.e!=='ingredient') return false;
     const slot=this.stations.find(s=>s.point===action.ePosition);

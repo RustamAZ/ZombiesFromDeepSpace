@@ -1,22 +1,26 @@
-import { audioConfig, type GameSound } from './config';
-
-type PlayingClip = { source: AudioBufferSourceNode; gain: GainNode };
+import { audioConfig, dockingSounds, tracks, isMusicChannel, type CreateWorldLoop, type GameSound, type MixChannel, type MusicChannel, type SoundPosition, type SyncDockingSound } from './config';
+import { MusicStream } from './audioFiles';
+import { EffectPlayer, type PlayingEffect } from './EffectPlayer';
+import { SpatialAudio } from './SpatialAudio';
+import { DevAudioMix } from './DevAudioMix';
 
 export class GameAudio {
+  readonly spatial = new SpatialAudio();
+  readonly mix = import.meta.env.DEV ? new DevAudioMix() : undefined;
   private context?: AudioContext;
   private effectsOutput?: GainNode;
-  private music?: { track: HTMLAudioElement; gain: GainNode };
-  private musicMode: keyof typeof audioConfig.music.tracks = 'lobby';
+  private effects?: EffectPlayer;
+  private music?: MusicStream;
+  private musicMode: MusicChannel = 'lobby';
   private musicSwitch?: number;
   private musicDucked = true;
-  private readonly clips = new Map<string,AudioBuffer>();
   private readonly loading = new AbortController();
-  private readonly lastPlayed = new Map<GameSound,number>();
-  private footsteps?: PlayingClip;
-  private vacuumSound?: { startup: AudioBuffer; hum: AudioBuffer };
-  private vacuumMotor?: { startup: PlayingClip; hum: PlayingClip };
-  private vacuumTail?: PlayingClip;
-  private pickupIndex = 0;
+  private footsteps?: PlayingEffect;
+  private readonly activeWorldLoops = new Set<(active: boolean) => void>();
+  private readonly approaches = new Map<keyof typeof dockingSounds, { clip: PlayingEffect; contactTime: number }>();
+  private worldLoopsPaused = false;
+  private vacuumMotor?: { startup: PlayingEffect; hum: PlayingEffect };
+  private vacuumTail?: PlayingEffect;
   private soundLevel = this.readVolume(audioConfig.soundVolumeKey);
   private musicLevel = this.readVolume(audioConfig.musicVolumeKey);
 
@@ -34,7 +38,21 @@ export class GameAudio {
       this.music.gain.gain.setTargetAtTime(this.musicGain,this.context.currentTime,0.015);
   }
 
+  private suspended = false;
+  setSuspended(value: boolean) {
+    if (this.suspended === value) return;
+    this.suspended = value;
+    if (value) {
+      this.music?.track.pause();
+      void this.context?.suspend().catch(() => {});
+    } else if (this.context) {
+      void this.context.resume().catch(() => {});
+      this.resumeMusic();
+    }
+  }
+
   unlock(): void {
+    if (this.suspended || this.loading.signal.aborted) return;
     if (typeof AudioContext==='undefined') return;
     if (!this.context) {
       try {
@@ -42,12 +60,7 @@ export class GameAudio {
         this.effectsOutput=this.context.createGain();
         this.effectsOutput.gain.value=this.soundLevel;
         this.effectsOutput.connect(this.context.destination);
-        void this.loadClip(this.context,audioConfig.footsteps.sample);
-        void this.loadClip(this.context,audioConfig.vacuum.start);
-        void this.loadClip(this.context,audioConfig.vacuum.stop);
-        for (const preset of Object.values(audioConfig.sounds)) {
-          if ('sample' in preset) void this.loadClip(this.context,preset.sample);
-        }
+        this.effects = new EffectPlayer(this.context, this.effectsOutput, this.spatial, this.mix);
       } catch {
         this.context=undefined;
         this.effectsOutput=undefined;
@@ -56,13 +69,8 @@ export class GameAudio {
     }
     if (this.context.state==='suspended') void this.context.resume().catch(()=>{});
     if (!this.music && typeof Audio!=='undefined') {
-      // Stream the full track instead of decoding it into a long in-memory effects buffer.
-      const track=new Audio(import.meta.env.BASE_URL+audioConfig.music.tracks[this.musicMode]);
-      track.loop=true;
-      const gain=this.context.createGain();
-      gain.gain.value=this.musicGain;
-      this.context.createMediaElementSource(track).connect(gain).connect(this.context.destination);
-      this.music={track,gain};
+      this.music = new MusicStream(this.context, this.musicMode, this.musicGain);
+      const { track } = this.music;
       document.addEventListener('visibilitychange',()=>{
         if (document.hidden) track.pause();
         else this.resumeMusic();
@@ -72,6 +80,7 @@ export class GameAudio {
   }
 
   private resumeMusic(): void {
+    if (this.suspended) return;
     const track=this.music?.track;
     if (track?.paused && !track.error && !document.hidden) {
       void track.play().catch(()=>{ /* Retry on the next user gesture if autoplay was blocked. */ });
@@ -79,29 +88,32 @@ export class GameAudio {
   }
 
   private get musicGain(): number {
-    const {gain,menuMultiplier}=audioConfig.music;
-    return this.musicLevel*gain*(this.musicDucked ? menuMultiplier : 1);
+    if (this.mix?.open) return 0;
+    const {menuMultiplier}=audioConfig.music;
+    const {gain}=tracks[this.musicMode];
+    return this.musicLevel*(this.mix?.level(this.musicMode) ?? gain)*(this.musicDucked ? menuMultiplier : 1);
   }
 
-  setMusicMode(mode: keyof typeof audioConfig.music.tracks): void {
+  setMusicMode(mode: MusicChannel): void {
     if (this.musicMode===mode) return;
     this.musicMode=mode;
     const {music,context}=this;
     if (!music || !context) return;
-    const {switchFadeSeconds,tracks}=audioConfig.music;
+    const {switchFadeSeconds}=audioConfig.music;
     const volume=music.gain.gain;
     // A quick reversal during fade-out can keep playing the original track.
     if (this.musicSwitch!==undefined) {
       window.clearTimeout(this.musicSwitch);
       this.musicSwitch=undefined;
-      volume.setTargetAtTime(this.musicGain,context.currentTime,switchFadeSeconds/5);
-      return;
+      if (music.id === mode) {
+        volume.setTargetAtTime(this.musicGain,context.currentTime,switchFadeSeconds/5);
+        return;
+      }
     }
     volume.setTargetAtTime(0,context.currentTime,switchFadeSeconds/5);
     this.musicSwitch=window.setTimeout(()=>{
       this.musicSwitch=undefined;
-      music.track.pause();
-      music.track.src=import.meta.env.BASE_URL+tracks[mode];
+      music.select(mode);
       volume.setTargetAtTime(this.musicGain,context.currentTime,switchFadeSeconds/5);
       this.resumeMusic();
     },switchFadeSeconds*1000);
@@ -114,133 +126,158 @@ export class GameAudio {
       this.music.gain.gain.setTargetAtTime(this.musicGain,this.context.currentTime,audioConfig.music.fadeSeconds/5);
   }
 
-  private async loadClip(context: AudioContext,path:string): Promise<void> {
-    try {
-      const response=await fetch(import.meta.env.BASE_URL+path,{signal:this.loading.signal});
-      if (!response.ok) return;
-      const clip=await context.decodeAudioData(await response.arrayBuffer());
-      if (this.loading.signal.aborted) return;
-      if (path===audioConfig.vacuum.start) {
-        // Keep the spin-up out of the looping source, even on browsers that loop the entire buffer.
-        const split=Math.round(audioConfig.vacuum.loopStartSeconds*clip.sampleRate);
-        const slice=(from:number,to:number)=>{
-          const part=context.createBuffer(clip.numberOfChannels,to-from,clip.sampleRate);
-          for (let i=0;i<clip.numberOfChannels;i++)
-            part.copyToChannel(clip.getChannelData(i).subarray(from,to),i);
-          return part;
-        };
-        this.vacuumSound={startup:slice(0,split),hum:slice(split,clip.length)};
-      } else this.clips.set(path,clip);
-    } catch { /* Missing clips should not interrupt gameplay. */ }
+  private fadeIn(clip: PlayingEffect, seconds: number): void {
+    const volume = clip.gain.gain;
+    const level = volume.value;
+    const now = clip.source.context.currentTime;
+    volume.setValueAtTime(0, now);
+    volume.setTargetAtTime(level, now, seconds / 5);
   }
 
-  private startClip(context: AudioContext, effectsOutput: GainNode, clip: AudioBuffer, volume: number,
-    options: { loop?: boolean; rate?: number; when?: number } = {}): PlayingClip {
-    const source=context.createBufferSource();
-    const gain=context.createGain();
-    source.buffer=clip;
-    source.loop=options.loop ?? false;
-    source.playbackRate.value=options.rate ?? 1;
-    gain.gain.value=volume;
-    source.connect(gain).connect(effectsOutput);
-    source.onended=()=>{
-      if (this.vacuumTail?.source===source) this.vacuumTail=undefined;
-      source.disconnect();
-      gain.disconnect();
+  private fadeOut(clip: PlayingEffect, seconds: number): void {
+    const now = clip.source.context.currentTime;
+    clip.gain.gain.setTargetAtTime(0, now, seconds / 5);
+    clip.source.stop(now + seconds);
+  }
+
+  readonly createWorldLoop: CreateWorldLoop = (id, position) => {
+    let clip: PlayingEffect | undefined;
+    const setActive = (active: boolean) => {
+      if (active && !this.worldLoopsPaused && !this.suspended && this.soundLevel > 0) {
+        if (clip) return;
+        clip = this.effects?.play(id, { position });
+        if (!clip) return;
+        this.fadeIn(clip, audioConfig.worldLoopFadeSeconds);
+        this.activeWorldLoops.add(setActive);
+      } else if (clip) {
+        this.fadeOut(clip, audioConfig.worldLoopFadeSeconds);
+        this.activeWorldLoops.delete(setActive);
+        clip = undefined;
+      }
     };
-    source.start(options.when ?? context.currentTime);
-    return {source,gain};
-  }
+    return setActive;
+  };
 
-  private fadeOut(clip: PlayingClip, seconds: number): void {
-    const now=clip.source.context.currentTime;
-    clip.gain.gain.setTargetAtTime(0,now,seconds/5);
-    clip.source.stop(now+seconds);
+  // Follow simulation time even when an approach is shortened, paused or slowed by a long frame.
+  readonly syncDockingSound: SyncDockingSound = (id, position, secondsToDock) => {
+    const current = this.approaches.get(id);
+    if (secondsToDock === undefined && !current) return;
+    const now = this.context?.currentTime;
+    if (now === undefined || this.worldLoopsPaused || this.suspended) return;
+    const fade = audioConfig.dockingFadeSeconds;
+    if (current) {
+      if (secondsToDock !== undefined && Math.abs(current.contactTime - now - secondsToDock) < audioConfig.dockingResyncSeconds) {
+        if (secondsToDock === 0) this.approaches.delete(id); // Let the engine wind down naturally.
+        return;
+      }
+      this.fadeOut(current.clip, fade);
+      this.approaches.delete(id);
+    }
+    if (secondsToDock === undefined || !this.soundLevel) return;
+    const offsetSeconds = dockingSounds[id].contactSeconds - secondsToDock;
+    if (offsetSeconds < 0) return;
+    const clip = this.effects?.play(id, { position, when: now, offsetSeconds });
+    if (!clip) return;
+    if (offsetSeconds > fade) this.fadeIn(clip, fade);
+    if (secondsToDock > 0) this.approaches.set(id, { clip, contactTime: now + secondsToDock });
+  };
+
+  setWorldLoopsPaused(paused: boolean): void {
+    this.worldLoopsPaused = paused;
+    if (!paused) return;
+    for (const setActive of this.activeWorldLoops) setActive(false);
+    for (const { clip } of this.approaches.values()) this.fadeOut(clip, audioConfig.dockingFadeSeconds);
+    this.approaches.clear();
   }
 
   setFootsteps(moving: boolean): void {
-    const {context,effectsOutput}=this;
-    if (!context || !effectsOutput) return;
-    const {sample,gain,fadeOutSeconds}=audioConfig.footsteps;
-    if (moving && this.soundLevel>0) {
-      if (this.footsteps) return;
-      const clip=this.clips.get(sample);
-      if (clip) this.footsteps=this.startClip(context,effectsOutput,clip,gain,{loop:true});
+    if (moving && this.soundLevel > 0) {
+      this.footsteps ??= this.effects?.play('footsteps');
     } else if (this.footsteps) {
-      this.fadeOut(this.footsteps,fadeOutSeconds);
-      this.footsteps=undefined;
+      this.fadeOut(this.footsteps, audioConfig.footstepsFadeSeconds);
+      this.footsteps = undefined;
     }
   }
 
-  setVacuumActive(active: boolean, silent=false): void {
-    const {context,effectsOutput}=this;
-    if (!context || !effectsOutput) return;
-    const config=audioConfig.vacuum;
+  setVacuumActive(active: boolean, silent = false): void {
+    const { effects, context } = this;
+    if (!effects || !context) return;
+    const fade = audioConfig.vacuumFadeSeconds;
     if (this.vacuumTail && (active || silent || !this.soundLevel)) {
-      this.fadeOut(this.vacuumTail,config.fadeOutSeconds);
-      this.vacuumTail=undefined;
+      this.fadeOut(this.vacuumTail, fade);
+      this.vacuumTail = undefined;
     }
-    if (active && this.soundLevel>0) {
-      if (this.vacuumMotor || !this.vacuumSound) return;
-      const {startup,hum}=this.vacuumSound;
-      const when=context.currentTime;
-      this.vacuumMotor={
-        startup:this.startClip(context,effectsOutput,startup,config.gain,{when}),
-        hum:this.startClip(context,effectsOutput,hum,config.gain,{loop:true,when:when+startup.duration})
-      };
+    if (active && this.soundLevel > 0) {
+      if (this.vacuumMotor) return;
+      const intro = effects.buffer('vacuumStart');
+      if (!intro || !effects.buffer('vacuumHum')) return;
+      const when = context.currentTime;
+      const startup = effects.play('vacuumStart', { when });
+      if (!startup) return;
+      const hum = effects.play('vacuumHum', { when: when + intro.duration });
+      if (hum) this.vacuumMotor = { startup, hum };
+      else startup.source.stop();
     } else if (this.vacuumMotor) {
-      this.fadeOut(this.vacuumMotor.startup,config.fadeOutSeconds);
-      this.fadeOut(this.vacuumMotor.hum,config.fadeOutSeconds);
-      this.vacuumMotor=undefined;
-      const clip=this.clips.get(config.stop);
-      if (!silent && this.soundLevel>0 && clip) this.vacuumTail=this.startClip(context,effectsOutput,clip,config.stopGain);
+      this.fadeOut(this.vacuumMotor.startup, fade);
+      this.fadeOut(this.vacuumMotor.hum, fade);
+      this.vacuumMotor = undefined;
+      if (!silent && this.soundLevel > 0) {
+        const tail = this.vacuumTail = effects.play('vacuumStop');
+        tail?.source.addEventListener('ended', () => {
+          if (this.vacuumTail === tail) this.vacuumTail = undefined;
+        }, { once: true });
+      }
     }
   }
 
-  play(sound: GameSound): void {
-    if (this.soundLevel===0) return;
+  async playUiClick(): Promise<void> {
+    if (this.mix?.open || this.suspended || this.soundLevel === 0 || this.loading.signal.aborted) return;
     this.unlock();
-    const context=this.context, effectsOutput=this.effectsOutput;
-    if (!context || !effectsOutput) return;
-    const soundConfig=audioConfig.sounds[sound];
-    const now=context.currentTime;
-    if (now-(this.lastPlayed.get(sound) ?? -Infinity)<soundConfig.cooldown) return;
-    this.lastPlayed.set(sound,now);
-    const clip='sample' in soundConfig && this.clips.get(soundConfig.sample);
-    if (clip) {
-      const rate='rates' in soundConfig ? soundConfig.rates[this.pickupIndex++ % soundConfig.rates.length] : 1;
-      this.startClip(context,effectsOutput,clip,soundConfig.gain,{rate});
-      return;
-    }
-    if (sound==='vacuum') return;
-    const preset='sample' in soundConfig ? audioConfig.sounds.door : soundConfig;
-    const oscillator=context.createOscillator();
-    const envelope=context.createGain();
-    oscillator.type=preset.wave;
-    oscillator.frequency.setValueAtTime(preset.start,now);
-    oscillator.frequency.exponentialRampToValueAtTime(preset.end,now+preset.duration);
-    envelope.gain.setValueAtTime(0.001,now);
-    envelope.gain.linearRampToValueAtTime(preset.gain,now+0.008);
-    envelope.gain.exponentialRampToValueAtTime(0.001,now+preset.duration);
-    oscillator.connect(envelope).connect(effectsOutput);
-    oscillator.start(now);
-    oscillator.stop(now+preset.duration+0.01);
-    oscillator.onended=()=>{ oscillator.disconnect(); envelope.disconnect(); };
+    // The first button press can also be the gesture that starts audio loading.
+    if (!this.effects?.buffer('uiClick')) await this.effects?.ready('uiClick');
+    if (!this.mix?.open && !this.suspended && this.soundLevel > 0 && !this.loading.signal.aborted)
+      this.effects?.play('uiClick');
+  }
+
+  play(sound: GameSound, position?: SoundPosition, delaySeconds = 0): void {
+    if (this.soundLevel === 0 || this.suspended) return;
+    this.unlock();
+    if (this.context) this.effects?.play(sound, { when: this.context.currentTime + delaySeconds, position });
+  }
+
+  setMixerOpen(open: boolean): void {
+    if (!import.meta.env.DEV || !this.mix) return;
+    this.mix.open = open;
+    this.mix.stop();
+    if (this.music && this.context && this.musicSwitch === undefined)
+      this.music.gain.gain.setTargetAtTime(this.musicGain,this.context.currentTime,.015);
+  }
+
+  async previewChannel(id: MixChannel, signal: AbortSignal, ended: () => void): Promise<void> {
+    if (!import.meta.env.DEV || !this.mix?.open || signal.aborted) return;
+    this.unlock();
+    const { context, effects, mix } = this;
+    if (!context || !effects) throw new Error('Audio unavailable');
+    if (isMusicChannel(id)) return mix.listenMusic(id, context, this.musicLevel);
+    await effects.ready(id);
+    if (signal.aborted || this.loading.signal.aborted) return;
+    const source = effects.play(id, { preview: true })?.source;
+    if (!source) throw new Error('Missing audio clip');
+    mix.listen(source, ended);
   }
 
   dispose(): void {
+    this.setWorldLoopsPaused(true);
+    this.spatial.clear();
+    this.mix?.dispose();
     this.setFootsteps(false);
     this.setVacuumActive(false,true);
     if (this.musicSwitch!==undefined) window.clearTimeout(this.musicSwitch);
     this.loading.abort();
-    if (this.music) {
-      this.music.track.pause();
-      this.music.track.removeAttribute('src');
-      this.music.track.load();
-      this.music=undefined;
-    }
-    this.clips.clear();
-    this.vacuumSound=undefined;
+    this.music?.dispose();
+    this.music = undefined;
+    this.effects?.dispose();
+    this.effects = undefined;
     if (this.context) void this.context.close();
   }
 

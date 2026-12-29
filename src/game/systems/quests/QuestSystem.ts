@@ -1,5 +1,6 @@
 import type { Destination, GalaxyTravel, Planet } from '../galaxy/GalaxyTravel';
 import type { PlayerProfile } from '../../data/profile/PlayerProfile';
+import { incubatorConfig } from '../../entities/delivery/config';
 import { barrelQuestConfig, type AlienColor, type CargoType, questConfig as config } from './config';
 import { type BarrelContents, generateBarrelQuest } from './barrelQuest';
 
@@ -30,6 +31,7 @@ export interface ManifestItem {
   appearanceSeed?: number;
   passengerStyle?: 'astronaut'|'snail'|AlienColor;
   incubator?: AlienColor;
+  incubatorReceivedAtMs?: number;
   yaw?: number;
 }
 function validItem(item:ManifestItem){
@@ -39,6 +41,18 @@ function validItem(item:ManifestItem){
 function validIncubator(item:ManifestItem){
   return validItem(item) && !item.barrel && !!item.incubator && config.variants.alien.colors.includes(item.incubator);
 }
+
+/** Wall time includes time spent outside the game and while carrying the case. */
+export function incubatorHoursLeft(item:ManifestItem) {
+  if(!item.incubator || item.incubatorReceivedAtMs===undefined)return undefined;
+  const elapsed=Math.max(0,Date.now()-item.incubatorReceivedAtMs);
+  return Math.ceil(Math.max(0,incubatorConfig.incubationMs-elapsed)/3_600_000);
+}
+
+export function incubatorReady(item:ManifestItem) {
+  return !item.held && item.hp>0 && incubatorHoursLeft(item)===0;
+}
+
 export interface Delivery {
   kind: DeliveryKind;
   count: number;
@@ -57,21 +71,19 @@ export interface QuestState {
   /** Left behind on disembarkation, independent of subsequent deliveries. */
   incubators?: ManifestItem[];
   pet?: PetState;
-  firstAmbushPending?: true;
   signal?: string;
   delivery?: Delivery;
 }
 
 export class QuestSystem {
   readonly state: QuestState;
+  readonly migratedIncubator:boolean=false;
   private ambushActive=false;
   constructor(private readonly travel: GalaxyTravel, private readonly cleared: ReadonlySet<string>,
     private readonly profile: Pick<PlayerProfile,'incubatorQuestCompleted'|'completeIncubatorQuest'>,
     saved?: QuestState, private readonly random = Math.random) {
     this.state = saved ? structuredClone(saved) : {offersMade:0};
     if (!saved) {
-      if(!config.testIncubatorFirst && config.forceFirstBarrelAmbush && !profile.incubatorQuestCompleted)
-        this.state.firstAmbushPending=true;
       this.generate();
     }else{
       this.validateSaved();
@@ -80,10 +92,19 @@ export class QuestSystem {
         this.state.incubatorCompleted=true;
         profile.completeIncubatorQuest();
       }
-      if(config.testIncubatorFirst || profile.incubatorQuestCompleted)delete this.state.firstAmbushPending;
+      // Older cases had no receipt time. Start their clock once on first load.
+      for(const item of this.state.incubators ?? []){
+        const time=item.incubatorReceivedAtMs;
+        if(time===undefined || !Number.isSafeInteger(time) || time<0){
+          item.incubatorReceivedAtMs=Date.now();
+          this.migratedIncubator=true;
+        }
+      }
       if(saved.offersMade===undefined || !Number.isSafeInteger(saved.offersMade) || saved.offersMade<0){
-        this.state.offersMade=saved.delivery?.kind==='alien' ? config.incubatorIntroOffer :
-          saved.firstAmbushPending ? 0 : 1;
+        this.state.offersMade=saved.delivery ? 1 : 0;
+      }
+      if(this.current?.kind==='alien' && !profile.incubatorQuestCompleted){
+        this.state.offersMade=Math.max(this.state.offersMade ?? 0,config.incubatorIntroOffer);
       }
     }
   }
@@ -117,6 +138,7 @@ export class QuestSystem {
         const color=hatched ? this.state.pet!.color : job.items[1].incubator;
         if((!hatched && !validIncubator(job.items[1])) || job.items[0].held ||
           job.items[0].passengerStyle!==color)return this.cancel();
+        if(!hatched)delete job.items[1].incubatorReceivedAtMs;
       }
     }
     if (job.kind === 'barrels') {
@@ -174,11 +196,9 @@ export class QuestSystem {
 
   kindForSignal(seed:number):DeliveryKind {
     if(this.state.incubatorCompleted)return signalKind(seed,false);
-    if(config.testIncubatorFirst)return this.state.offersMade ? signalKind(seed) : 'alien';
     if(!this.profile.incubatorQuestCompleted){
       const next=(this.state.offersMade ?? 0)+1;
       if(next===config.incubatorIntroOffer)return 'alien';
-      if(this.state.firstAmbushPending)return 'barrels';
       if(next<config.incubatorIntroOffer)return signalKind(seed,false);
     }
     return signalKind(seed);
@@ -187,11 +207,7 @@ export class QuestSystem {
   private offer(): Delivery {
     const kind = this.kindForSignal(this.travel.current.seed);
     const variant = config.variants[kind];
-    const manifest=kind==='barrels'?generateBarrelQuest(this.random,this.state.firstAmbushPending).barrels:undefined;
-    if(this.state.firstAmbushPending && manifest){
-      if(!manifest.includes('zombie'))manifest[Math.floor(this.random()*manifest.length)]='zombie';
-      delete this.state.firstAmbushPending;
-    }
+    const manifest=kind==='barrels'?generateBarrelQuest(this.random).barrels:undefined;
     const count = manifest?.length ?? this.pick(variant.counts);
     const hops = this.pick(manifest ? barrelQuestConfig.hops : config.hops);
     const reward = variant.coins[hops] + (count - 1) * variant.extraCoins;
@@ -276,22 +292,10 @@ export class QuestSystem {
     delete this.state.delivery;
   }
 
-  canHatchOnBoard(item:ManifestItem){
-    const job=this.current;
-    return config.testIncubatorFirst && job?.kind==='alien' && job.items[1]===item && !this.state.pet;
-  }
-
   hatch(item:ManifestItem) {
     const cases=this.state.incubators;
-    if(this.state.pet || !item.incubator || item.held || item.hp<=0)return;
-    const job=this.current;
-    if(job && this.canHatchOnBoard(item)){
-      // The passenger still has to reach the destination to earn the fare.
-      job.items.splice(1,1);
-      job.count=job.items.length;
-    }else if(cases?.includes(item)){
-      cases.splice(cases.indexOf(item),1);
-    }else return;
+    if(this.state.pet || !item.incubator || !cases?.includes(item) || !incubatorReady(item))return;
+    cases.splice(cases.indexOf(item),1);
     return this.state.pet={color:item.incubator,point:[...item.point] as Point3};
   }
 
@@ -301,7 +305,11 @@ export class QuestSystem {
     if (job?.phase === 'boarding') job.phase = 'transit';
     else if (job?.phase === 'unloading') {
       if(job.kind==='alien'){
-        if(job.items[1])(this.state.incubators??=[]).push(job.items[1]);
+        const egg=job.items[1];
+        if(egg){
+          egg.incubatorReceivedAtMs=Date.now();
+          (this.state.incubators??=[]).push(egg);
+        }
         this.state.incubatorCompleted=true;
         this.profile.completeIncubatorQuest();
       }

@@ -118,9 +118,14 @@ try {
           'Transport crossed the station hull');
       }
     }
+    let scale = 0;
     for (let frame = 0; frame <= 360; frame++) {
       ship.pose('arrival', frame / 360);
       checkFlight();
+      assert.ok(hull.scaling.x >= scale && hull.scaling.x <= 1 && hull.scaling.z === -hull.scaling.x);
+      scale = hull.scaling.x;
+      if (!frame) assert.ok(scale > 0 && scale < .01);
+      if (boarding.along(hull.position) >= boarding.along(window)) assert.equal(scale, 1);
       if (seenThrough(window)) throughWindow.push(frame);
       if (seenThrough(reactor.airlock.position)) throughAirlock.push(frame);
     }
@@ -134,7 +139,10 @@ try {
     for (let frame = 0; frame <= 180; frame++) {
       ship.pose('departure', frame / 180);
       checkFlight();
+      assert.ok(hull.scaling.x <= scale && hull.scaling.x > 0);
+      scale = hull.scaling.x;
     }
+    assert.ok(scale < .01);
     ship.dispose();
   } finally { engine.dispose(); }
   assert.equal(thirdLevel.waveEnemy, 'FlyZombie');
@@ -220,7 +228,10 @@ try {
         if (clock - actor.spawnedAt > 3) actor.deathComplete = true;
       }
       const wasOpen = cycle.canSpawn;
+      const previousEvent = events.length;
       cycle.update(1/30);
+      assert.equal(cycle.dockingProgress === 1, events[previousEvent] === 'dock', 'One impact per landing');
+      assert.equal(cycle.secondsToDock === 0, events[previousEvent] === 'dock', 'Engine impact matches the docking frame');
       waves.update(1/30);
       if (wasOpen && !cycle.canSpawn) {
         events.push('last kill');

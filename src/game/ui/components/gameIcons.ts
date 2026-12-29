@@ -116,10 +116,9 @@ const artwork={
     <path d="M54 18L32 31V56L54 44Z" fill="#1085cd"/>
     <path d="M16 28L25 33V43L16 38ZM39 33L48 28V38L39 43Z" stroke="none" fill="#dcffff"/>`,
   coin:`
-    <circle cx="32" cy="33" r="28" fill="#d87922"/><circle cx="32" cy="29" r="25" fill="#ffce39" stroke="#ffe590"/>
-    <circle cx="32" cy="29" r="18" stroke="#dc7c16" fill="#ffad15"/>
-    <path d="M32 14L43 28 32 43 21 28Z" stroke="none" fill="#fff292"/>
-    <path d="M13 21Q15 14 25 10" stroke="white" fill="none" stroke-width="5"/>`,
+    <path d="M26 4H38V10H52V24H28V28H46L54 36V47L46 55H38V62H26V55H11V41H36V37H18L10 29V18L18 10H26Z" fill="#118555"/>
+    <path d="M26 2H38V8H52V19H25L23 21V24L25 26H46L54 34V44L46 52H38V59H26V52H11V41H39L41 39V36L39 34H18L10 26V16L18 8H26Z" fill="#59f98b" stroke="none"/>
+    <path d="M10 19V16L18 8H26V2H38V8H52V12H20L13 19ZM11 41H38L41 39V42L38 45H11Z" fill="#caffad" stroke="none"/>`,
   star:`<path d="M32 4L41 21 60 24 46 38 49 58 32 49 15 58 18 38 4 24 23 21Z" fill="#7e6bf1"/>
     <path d="M32 10L39 25 54 27 32 33 10 27 25 25Z" stroke="none" fill="#ffd7ff"/>
     <path d="M32 32L32 45 20 51 23 37Z" stroke="none" fill="#c59aff"/>`,

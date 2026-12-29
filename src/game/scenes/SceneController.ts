@@ -11,9 +11,12 @@ import type { RefitPose } from '../levels/LevelResult';
 import { levels } from '../levels/LevelRegistry';
 import type { LevelId } from '../levels/LevelDefinition';
 import { ProfileStore } from '../data/profile/ProfileStore';
+import { LocalProfileRepository } from '../data/profile/ProfileRepository';
+import type { YandexPlatform } from '../platform/yandex/YandexPlatform';
 import { levelTexts } from '../ui/levelTexts';
 import { texts } from '../ui/texts';
 import { GameAudio } from '../systems/audio/GameAudio';
+import { bindButtonSounds } from '../ui/bindButtonSounds';
 import { FullscreenController } from '../platform/FullscreenController';
 import { requestMouseLock } from '../systems/input/requestMouseLock';
 
@@ -33,23 +36,31 @@ export class SceneController {
   private readonly audio = new GameAudio();
   private state: 'menu' | 'loading' | 'workshop' | TestScene = 'menu';
   private preview?: { dispose(): void };
-  private readonly runs=new RunRepository();
+  private readonly runs: RunRepository;
   private readonly dialogs=new CampaignDialogs();
   private game?: LevelSession;
-  private readonly store = new ProfileStore();
+  private readonly store: ProfileStore;
   private readonly levelButtons = new Map<LevelId, HTMLButtonElement>([
     ['tutorial', document.querySelector<HTMLButtonElement>('#start-tutorial')!],
     ['sandbox', document.querySelector<HTMLButtonElement>('#start-sandbox')!],
     ['stressTest', document.querySelector<HTMLButtonElement>('#start-stress-test')!]
   ]);
 
-  constructor() {
+  constructor(private readonly platform: YandexPlatform) {
+    this.runs = new RunRepository(platform.storage);
+    this.store = new ProfileStore(new LocalProfileRepository(undefined, platform.storage));
+    platform.onPauseChanged = paused => {
+      this.audio.setSuspended(paused);
+      this.game?.setSuspended(paused);
+    };
+    platform.submitExperience(this.store.player.experience);
     document.title=texts.documentTitle;
     document.querySelector<HTMLElement>('#game-title')!.textContent=texts.gameTitle;
     this.workshop.setAttribute('aria-label',texts.gameSceneLabel);
     this.canvas.setAttribute('aria-label',texts.canvasLabel);
     document.querySelector<HTMLButtonElement>('#play-button')!.textContent=texts.continue;
     this.showMenu();
+    bindButtonSounds(document,()=>void this.audio.playUiClick(),this.events.signal);
     this.menu.addEventListener('click',()=>this.audio.unlock(),{capture:true,signal:this.events.signal});
     // The performance harness injects its own hidden fixture buttons.
     for(const id of ['firstLevel','secondLevel','thirdLevel'] as const){
@@ -61,7 +72,13 @@ export class SceneController {
     this.bindButton(this.startButton, touch => this.start(touch));
     this.bindButton(this.newRunButton, touch => this.chooseNewRun(touch,true));
     for (const [id, button] of this.levelButtons) this.bindButton(button, touch => this.start(touch, id));
-    window.addEventListener('pagehide',()=>this.store.save(),{signal:this.events.signal});
+    const checkpoint = () => {
+      this.game?.saveCheckpoint();
+      this.saveProfile();
+      void platform.flush();
+    };
+    window.addEventListener('pagehide',checkpoint,{signal:this.events.signal});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint();},{signal:this.events.signal});
     this.frame.addEventListener('contextmenu',event=>event.preventDefault(),{signal:this.events.signal});
     const preventGesture=(event:Event)=>event.preventDefault();
     this.frame.addEventListener('gesturestart',preventGesture,{passive:false,signal:this.events.signal});
@@ -97,6 +114,11 @@ export class SceneController {
     button.addEventListener('click', () => { void action(touch); touch = false; }, opts);
   }
 
+  private saveProfile() {
+    this.store.save();
+    this.platform.submitExperience(this.store.player.experience);
+  }
+
   private showMenu(): void {
     this.state = 'menu';
     this.menu.hidden = false;
@@ -114,6 +136,9 @@ export class SceneController {
       button.textContent = !ru && id==='sandbox' ? 'Dev Sandbox' : !ru && id==='tutorial' ? 'Tutorial' : !ru && id==='stressTest' ? 'Stress test' : levelTexts[id];
     }
     this.menuStatus.textContent = this.status.textContent = '';
+    if (this.platform.offline) this.menuStatus.textContent = ru ? 'Облако недоступно. Прогресс хранится на устройстве.' : 'Cloud unavailable. Progress is saved on this device.';
+    else if (this.platform.connected) this.menuStatus.textContent =
+      (this.platform.authorized ? (ru ? 'Яндекс Игры' : 'Yandex Games') : (ru ? 'Гость' : 'Guest')) + ' · ' + this.store.player.experience + ' XP';
   }
 
   private async openPreview(name: TestScene): Promise<void> {
@@ -196,16 +221,17 @@ export class SceneController {
         }
         if(level.sandbox)return void this.start(touch,'sandbox',undefined,level.sandbox);
         void this.start(touch,requested==='tutorial' && !completed ? 'tutorial' : campaign ? undefined : requested);
-      },()=>this.backToMenu(!level.sandbox),()=>{if(!level.sandbox)this.store.save();});
+      },()=>this.backToMenu(!level.sandbox),()=>{if(!level.sandbox)this.saveProfile();},this.platform.rewarded);
       if (this.events.signal.aborted) { game.dispose(); return; }
       this.game = game;
+      game.setSuspended(this.platform.paused);
       if(refit)game.resumeRefit(refit);
       await lock;
       if (this.events.signal.aborted) return;
       this.menu.hidden = true;
       this.state = 'workshop';
       if (autoPlay && (touch || document.pointerLockElement === this.canvas)) await game.play(touch);
-      game.start();
+      game.start(playing => this.platform.setPlaying(playing));
     } catch (error) {
       console.error('Failed to load game scene',error);
       if (this.events.signal.aborted) return;
@@ -218,10 +244,11 @@ export class SceneController {
   }
 
   private backToMenu(save=true):void {
+    this.platform.setPlaying(false);
     this.game?.dispose(); this.game=undefined;
     if (document.pointerLockElement===this.canvas) document.exitPointerLock();
     document.body.classList.remove('playing','touch-playing');
-    if(save)this.store.save();
+    if(save)this.saveProfile();
     this.showMenu();
   }
 
@@ -231,6 +258,7 @@ export class SceneController {
     this.preview?.dispose();
     this.game?.dispose();
     this.store.save();
+    this.platform.dispose();
     this.audio.dispose();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     document.body.classList.remove('playing','touch-playing');

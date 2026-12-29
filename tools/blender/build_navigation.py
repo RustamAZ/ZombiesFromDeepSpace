@@ -162,6 +162,24 @@ for i in range(-2,3):
     leaf=orb('Leaf',*end,.112,'A1C63D' if i%2 else '72AB39',(.83,.82,1.28))
     leaf.rotation_euler.y=i*.43
 
+# Match the 3.66 x .84 m shop headers. The face is blank for live localization.
+header_z=4.45
+plate='2B3C51'
+box('Header mount',0,.085,header_z,3.66,.19,.84,'726D81',.15,.016)
+box('Header illuminated edge',0,.185,header_z,3.51,.028,.75,amber,.12,0)
+box('Header enamel',0,.20,header_z,3.43,.018,.67,plate,.096,0)
+for x in (-1.53,1.53):
+    box('Header marker',x,.221,header_z,.1,.024,.31,amber,.044,0)
+    box('Header light',x,.238,header_z,.069,.012,.254,gold,.033,0)
+box('Terminal emblem',-1.02,.222,header_z+.029,.46,.025,.278,gold,.039,0)
+box('Terminal display',-1.02,.24,header_z+.029,.378,.014,.195,plate,.018,0)
+for side in (-1,1):
+    stroke=box('Prompt',-1.12,.253,header_z+.029+side*.025,.077,.014,.033,gold,bevel=0)
+    stroke.rotation_euler.y=side*.67
+box('Cursor',-.985,.253,header_z-.011,.104,.014,.03,gold,bevel=0)
+box('Terminal stand',-1.02,.222,header_z-.134,.093,.025,.055,gold,bevel=0)
+box('Terminal foot',-1.02,.222,header_z-.168,.282,.025,.04,gold,.018,0)
+
 # Export a single opaque vertex-coloured hull. The live glass is drawn in game.
 deps=bpy.context.evaluated_depsgraph_get()
 verts,faces,colors,normals=[],[],[],[]
@@ -199,10 +217,32 @@ console=bpy.data.objects.new('NavigationConsole',mesh)
 scene.collection.objects.link(console)
 bpy.ops.object.select_all(action='DESELECT')
 console.select_set(True)
+anchor=bpy.data.objects.new('Navigation_HeaderAnchor',None)
+scene.collection.objects.link(anchor)
+anchor.location=(.24,-.263,header_z)
+anchor.empty_display_size=.09
+anchor.select_set(True)
 bpy.context.view_layer.objects.active=console
 bpy.ops.export_scene.gltf(filepath=str(root/'public/assets/models/navigation.glb'),export_format='GLB',
     use_selection=True,export_vertex_color='ACTIVE',export_normals=False,export_cameras=False,export_animations=False)
 bpy.data.objects.remove(console,do_unlink=True)
+# Preview lettering belongs to the editable scene only.
+font_path=Path('C:/Windows/Fonts/arialbd.ttf')
+font=bpy.data.fonts.load(str(font_path)) if font_path.exists() else None
+for text,size,h in [('БОРТОВОЙ',.31,.136),('КОМПЬЮТЕР',.225,-.155)]:
+    glyph=bpy.data.curves.new(text,'FONT')
+    glyph.body=text
+    if font:
+        glyph.font=font
+    glyph.size=size
+    glyph.align_x=glyph.align_y='CENTER'
+    glyph.materials.append(paint('FFF1DF'))
+    label=bpy.data.objects.new(text,glyph)
+    scene.collection.objects.link(label)
+    label.parent=anchor
+    label.rotation_euler.x=math.pi/2
+    label.location.z=h
+
 # Pack a sample of the actual in-game texture in the editable file only.
 glass=bpy.data.meshes.new('Current orbit')
 glass.from_pydata([(x,-.657,2.035+z) for x,z in [(-1.56,-.78),(1.56,-.78),(1.56,.78),(-1.56,.78)]],[],[(0,1,2,3)])

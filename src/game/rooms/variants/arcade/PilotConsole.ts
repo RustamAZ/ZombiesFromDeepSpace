@@ -1,10 +1,11 @@
-import {Color3,MeshBuilder,Ray,StandardMaterial,Vector3,type Mesh} from '@babylonjs/core';
+import {Color3,MeshBuilder,Ray,StandardMaterial,Vector2,Vector3,type Mesh} from '@babylonjs/core';
 import type { RoomMount } from '../../RoomModule';
 import type { ArcadeHud } from './ArcadeHud';
 import type { ArcadeVisual } from './ArcadeVisual';
 import { arcadeConfig } from './config';
 
 const cfg=arcadeConfig.seat;
+const servoDirectionCosine=Math.cos(cfg.servoDirectionChangeRadians);
 
 export class PilotConsole {
   private charge:number=cfg.capacity;
@@ -13,6 +14,9 @@ export class PilotConsole {
   private next=0;
   private yaw=0;
   private pitch=0;
+  private readonly servoDirection=Vector2.Zero();
+  private readonly servoTravel=Vector2.Zero();
+  private lastTurnAt=-Infinity;
   private clock=0;
   private side=0;
   private kicks=[0,0];
@@ -47,11 +51,18 @@ export class PilotConsole {
       return {mesh,age:1,delta:new Vector3(),start:new Vector3()};
     });
   }
+  enter(){
+    this.lastTurnAt=-Infinity;
+    this.aim(0,0,false);
+  }
   aim(dx:number,dy:number,fire:boolean){
+    const previousYaw=this.yaw;
+    const previousPitch=this.pitch;
     this.yaw+=dx*cfg.turnRadiansPerPixel;
     this.pitch=Math.min(cfg.maxPitchRadians,Math.max(cfg.minPitchRadians,this.pitch+dy*cfg.turnRadiansPerPixel));
     this.view.node('Pilot_Yaw').rotation.y=-this.yaw;
     this.view.node('Pilot_Pitch').rotation.x=-this.pitch;
+    if(cfg.servoSoundEnabled)this.updateServo(this.yaw-previousYaw,this.pitch-previousPitch);
     for(const n of this.sticks){
       n.rotation.z+=(-Math.tanh(dx/16)*.39-n.rotation.z)*.36;
       n.rotation.x+=(Math.tanh(dy/16)*.32-n.rotation.x)*.36;
@@ -67,6 +78,23 @@ export class PilotConsole {
     camera.position.y+=.012*kick;
     this.hud.meters(this.charge/cfg.capacity,this.ctx.health(),this.heat>0);
   }
+  private updateServo(yawDelta:number,pitchDelta:number){
+    if(!yawDelta && !pitchDelta)return;
+    if(this.clock-this.lastTurnAt>=cfg.servoRestSeconds){
+      this.servoDirection.set(0,0);
+      this.servoTravel.set(0,0);
+    }
+    this.lastTurnAt=this.clock;
+    this.servoTravel.x+=yawDelta;
+    this.servoTravel.y+=pitchDelta;
+    if(this.servoTravel.lengthSquared()<cfg.servoTurnThresholdRadians**2)return;
+    this.servoTravel.normalize();
+    if(Vector2.Dot(this.servoTravel,this.servoDirection)<=servoDirectionCosine){
+      this.servoDirection.copyFrom(this.servoTravel);
+      this.ctx.sound('arcadeTurretTurn',this.view.at('Pilot_Yaw'));
+    }
+    this.servoTravel.set(0,0);
+  }
   private pulse(){
     this.next=Math.max(-cfg.maxCatchUpSeconds,this.next)+cfg.intervalSeconds;
     this.idle=0;
@@ -75,9 +103,9 @@ export class PilotConsole {
     const tube=this.tubes[this.side];
     this.kicks[this.side]=1;
     this.effectsPending=true;
-    this.side=1-this.side;
-    this.ctx.sound('turret');
     const start=this.view.at(tube.name,0,0,-2.54);
+    this.ctx.sound(this.side===0?'arcadeShotLeft':'arcadeShotRight',start);
+    this.side=1-this.side;
     const forward=new Vector3(Math.sin(this.yaw),0,Math.cos(this.yaw));
     const right=new Vector3(forward.z,0,-forward.x);
     for(let i=0;i<cfg.raysPerShot;i++){

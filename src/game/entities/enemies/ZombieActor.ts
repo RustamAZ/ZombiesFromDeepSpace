@@ -9,6 +9,7 @@ import type { NavigationCell, NavigationGrid } from '../../systems/navigation/Na
 import type { PathBuildQueue } from '../../systems/navigation/PathBuildQueue';
 import type { Impact } from '../projectiles/Projectile';
 import { Enemy, type EnemyConfig, type EnemyTarget, type MechanismsIn } from './Enemy';
+import { zombieVoiceIntervalSeconds } from './config';
 import { EnemyController } from './services/EnemyController';
 import type { ZombieCollisionBody } from './services/ZombieCollisionBody';
 import { ZombieTargetPriority } from './services/ZombieTargetPriority';
@@ -37,6 +38,7 @@ export interface ZombieWorld {
 export interface ZombieOptions {
   visualMode: ZombieVisualMode;
   destructionEnabled: boolean;
+  onVoice?: (position: Readonly<Vector3>) => void;
   onDefeated(position: Vector3): void;
 }
 
@@ -52,6 +54,7 @@ export abstract class ZombieActor extends Enemy {
   protected deathTime=-1;
   protected deathCollapsed=false;
   protected health: number;
+  private voiceInSeconds?: number;
 
   protected constructor(spawn: Vector3, protected readonly world: ZombieWorld, config: EnemyConfig) {
     super();
@@ -77,6 +80,15 @@ export abstract class ZombieActor extends Enemy {
   abstract readonly config: EnemyConfig & { deathFallSeconds: number };
 
   getMeleeContact(ray: Ray) { return this.body.getMeleeContact(ray); }
+
+  protected updateVoice(dt: number, play: ZombieOptions['onVoice']): void {
+    if (!play) return;
+    this.voiceInSeconds ??= Math.random() * zombieVoiceIntervalSeconds;
+    this.voiceInSeconds -= dt;
+    if (this.voiceInSeconds > 0) return;
+    this.voiceInSeconds += zombieVoiceIntervalSeconds;
+    play(this.position);
+  }
 
   setChill(stage: 0|1|2|3,speedMultiplier: number) {
     if(this.state==='dead' || (this.chill===stage && this.speedMultiplier===speedMultiplier))return;

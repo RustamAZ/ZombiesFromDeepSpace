@@ -17,6 +17,7 @@ import { vacuumButtonHandConfig } from '../../entities/player/interactionHand/co
 import { hammerConfig } from '../../entities/weapons/variants/hammer/config';
 import { Hammer } from '../../entities/weapons/variants/hammer/Hammer';
 import { HammerView } from '../../entities/weapons/variants/hammer/view/HammerView';
+import { hammerVisualConfig } from '../../entities/weapons/variants/hammer/view/visualConfig';
 import { Vacuum } from '../../entities/weapons/variants/vacuum/Vacuum';
 import { VacuumView } from '../../entities/weapons/variants/vacuum/view/VacuumView';
 import { PlayerEquipment } from '../../entities/weapons/PlayerEquipment';
@@ -62,7 +63,8 @@ export class FirstPersonGame {
   private time = 0;
 
   static async create(canvas: HTMLCanvasElement, audio: GameAudio, level: LevelDefinition,
-    profile: PlayerProfile, onResult: LevelResult, onMenu: () => void, saveProgress: () => void): Promise<FirstPersonGame> {
+    profile: PlayerProfile, onResult: LevelResult, onMenu: () => void, saveProgress: () => void,
+    rewarded?:()=>Promise<boolean>): Promise<FirstPersonGame> {
     const physics = await HavokPhysics();
     const engine = new Engine(canvas, true, { stencil: true });
     engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, renderingConfig.maxDevicePixelRatio));
@@ -81,7 +83,7 @@ export class FirstPersonGame {
       const experimentEnabled = (devTools && !level.sandbox) || new URLSearchParams(location.search).has('zombieExperiment');
       const assets = await WorkshopAssets.load(scene, level);
       game = new FirstPersonGame(canvas, engine, scene, audio, level, profile, onResult, onMenu, saveProgress,
-        assets, experimentEnabled);
+        assets, experimentEnabled, rewarded);
       await scene.whenReadyAsync();
       return game;
     } catch (error) {
@@ -115,12 +117,13 @@ export class FirstPersonGame {
   private readonly vacuumHandView?: InteractionHandView;
   private readonly tuning?: PoseTuningController;
   private defeat?: LevelResultScreen;
+  private rescuing=false;
 
   private constructor(private readonly canvas: HTMLCanvasElement, private readonly engine: Engine,
     private readonly scene: Scene, private readonly audio: GameAudio, readonly level: LevelDefinition,
     private readonly profile: PlayerProfile, private readonly onResult: LevelResult,
     private readonly onMenu: () => void, private readonly saveProgress: () => void,
-    private readonly assets: WorkshopAssets, experimentEnabled: boolean) {
+    private readonly assets: WorkshopAssets, experimentEnabled: boolean, private readonly rewarded?:()=>Promise<boolean>) {
     this.environment = new SpaceEnvironment(scene);
     this.player = new PlayerCharacter(scene, new Vector3(...level.playerSpawn));
     this.player.camera.rotation.y = level.playerSpawnYaw ?? 0;
@@ -130,17 +133,18 @@ export class FirstPersonGame {
     if (perf !== 'off') this.frameProfiler = new FrameProfiler(engine, perf === 'visible');
     const damage = this.damage;
     this.projectiles = new ProjectileSystem(scene, {
-      directHit: (contact, impact) => damage.hit(contact, impact.source===this.player
-        ? {...impact,damage:this.workshop.buffs.heroDamage(impact.damage)} : impact),
+      directHit: (contact, impact) => damage.hit(contact, impact.source===this.player && impact.weapon==='blaster'
+        ? {...impact,damage:this.workshop.buffs.blasterDamage(impact.damage)} : impact),
       worldHit: (contact, impact) => damage.hit(contact, impact, false),
       targetsInBlast: (contact, radius) => damage.targetsInBlast(contact, radius)
-    }, () => this.audio.play('impact'), mesh => damage.isEnemyHitMesh(mesh));
+    }, point => this.audio.play('impact', point), mesh => damage.isEnemyHitMesh(mesh));
     const initialZombieMode: ZombieVisualMode = assets.zombie || assets.flyZombie || assets.chefZombie || assets.tankZombie ? 'imported-animated' : 'procedural';
-    this.workshop = new Workshop(scene, this.projectiles, damage, this.profile, level, () => this.lose(), sound => this.audio.play(sound),
+    this.workshop = new Workshop(scene, this.projectiles, damage, this.profile, level, () => this.lose(), (sound, point) => this.audio.play(sound, point),
       { asset: assets.zombie, flyAsset: assets.flyZombie, chefAsset:assets.chefZombie, tankAsset:assets.tankZombie,
         mode: initialZombieMode, destructionEnabled: true },
       assets, this.heldItemMotion.anchor, this.player,
-      {camera:this.player.camera,health:()=>this.player.health/this.player.maxHealth,saveProgress},this.frameProfiler);
+      {camera:this.player.camera,health:()=>this.player.health/this.player.maxHealth,saveProgress,
+        createWorldLoop:this.audio.createWorldLoop},this.audio.syncDockingSound,this.frameProfiler);
     this.hud = new RunHud(level,this.workshop.cleanup);
     this.frameProfiler?.attach(this.workshop.statistics,scene,this.hud.root,this.hud.fps);
     this.worldLabels = new WorldLabelsOverlay(scene, this.workshop);
@@ -161,8 +165,22 @@ export class FirstPersonGame {
         new ProjectileSpawner(blasterView.muzzle, this.projectiles, this.player), blasterView,
         mesh => damage.isLivingEnemyMesh(mesh))),
       new WeaponSlot('maintenance', 2, new Hammer(hammerView, {
-        strike: (context, config) => this.workshop.hammer.strike(context,
-          {...config,damage:this.workshop.buffs.heroDamage(config.damage)}, this.player.feet)
+        strike: (context, config) => {
+          const hammer = this.workshop.hammer;
+          // The swing reaches full extension halfway through the animation.
+          const contactDelay = hammerVisualConfig.swingDurationSeconds / 2;
+          const applied = hammer.strike(context, config, this.player.feet, (effect, point) => {
+            if (effect === 'repair') return this.audio.play('repair', point, contactDelay);
+            this.audio.play('hammerSwing');
+            this.audio.play(effect === 'enemyHit' ? 'hammerZombieHit' : 'hammerHit', point, contactDelay);
+          });
+          if (!applied) {
+            this.audio.play('hammerSwing');
+            const point = hammer.solidContact(context.aimRay, config.meleeRange);
+            if (point) this.audio.play('hammerHit', point, contactDelay);
+          }
+          return applied;
+        }
       })),
       new WeaponSlot('cleanup', 3, vacuum),
     ] as const;
@@ -194,10 +212,9 @@ export class FirstPersonGame {
           const {x,y,z}=this.player.feet,rotation=this.player.camera.rotation;
           this.onResult(true,refit ? {feet:[x,y,z],yaw:rotation.y,pitch:rotation.x,
             equipment:this.player.equipment.selectedId,touch:this.pausedFromTouch} : undefined);
-        },()=>this.refreshLoadout());
-        window.addEventListener('pagehide',()=>this.campaign?.save(),{signal:this.events.signal});
+        },()=>this.refreshLoadout(),rewarded);
       }
-      this.galaxyMap=new GalaxyMap(this.workshop.navigation.travel,resume,this.campaign);
+      this.galaxyMap=new GalaxyMap(this.workshop.navigation.travel,resume,this.campaign,()=>this.audio.play('planetJump'));
     }
     if ((devTools && !level.sandbox) || new URLSearchParams(location.search).has('turretDebug'))
       this.turretVisibilityHud = new TurretVisibilityHud(this.workshop.defenses);
@@ -250,6 +267,13 @@ export class FirstPersonGame {
     this.equipmentHud.update(this.player.equipment, this.workshop.canMaintain,this.workshop.tutorial?.lockedSlot);
     this.turretStatusHud.update();
     const opts = { signal: this.events.signal };
+    if (devTools) window.addEventListener('keydown', event => {
+      if (event.code !== 'F4' || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (!this.playing && !this.settings.isOpen) return;
+      event.preventDefault();
+      if (!this.settings.isOpen) this.openSettings();
+      void this.settings.toggleMixer(audio);
+    }, opts);
     document.addEventListener('pointerlockchange', () => {
       const wasPlaying = document.body.classList.contains('playing');
       this.syncInput();
@@ -280,12 +304,20 @@ export class FirstPersonGame {
     this.turretStatusHud?.dispose();
     this.equipmentHud = new EquipmentHud(this.hud.root,equipment,id=>{
       if(this.playing && !this.workshop.rooms.activeControl && this.canSelect(id))
-        this.player.selectEquipment(id,this.input.primaryAction);
+        this.switchEquipment(id);
     });
     this.turretStatusHud = new TurretStatusHud(this.hud.root,this.workshop.placedTurrets,this.workshop.layout);
   }
 
+  private suspended = false;
+  setSuspended(value:boolean) {
+    if(this.suspended === value)return;
+    this.suspended = value;
+    this.syncInput();
+  }
+  saveCheckpoint(){this.campaign?.save();}
   private get playing(): boolean {
+    if(this.suspended)return false;
     return !this.defeat && !this.sandboxPanel?.isOpen && !(this.galaxyMap?.isOpen || this.campaign?.isOpen) && (this.touchPlaying || document.pointerLockElement === this.canvas);
   }
 
@@ -298,6 +330,8 @@ export class FirstPersonGame {
   async play(touch: boolean): Promise<void> {
     if (this.defeat || this.sandboxPanel?.isOpen || (this.galaxyMap?.isOpen || this.campaign?.isOpen)) return;
     this.audio.unlock();
+    this.player.camera.getViewMatrix(true);
+    this.audio.spatial.update(this.player.camera.globalPosition, this.player.camera.rotation.y);
     this.pausedFromTouch = touch;
     this.touchPlaying = touch;
     this.input.setMode(touch ? 'mobile' : 'desktop');
@@ -311,6 +345,7 @@ export class FirstPersonGame {
   }
 
   private syncInput(): void {
+    this.audio.setWorldLoopsPaused(!this.playing);
     this.audio.setMusicDucked(!this.playing || !!this.tuning?.isOpen);
     this.audio.setFootsteps(false);
     this.audio.setVacuumActive(false,true);
@@ -332,10 +367,13 @@ export class FirstPersonGame {
     this.settings.open(exit);
   }
 
-  start(onReady?:(world:Workshop,player:PlayerCharacter,session:CampaignSession)=>void): void {
+  start(onReady?:(world:Workshop,player:PlayerCharacter,session:CampaignSession)=>void,
+    onPlaying?:(playing:boolean)=>void): void {
     this.campaign?.start();
     if(import.meta.env.DEV && this.campaign)onReady?.(this.workshop,this.player,this.campaign);
     this.engine.runRenderLoop(() => {
+      onPlaying?.(this.playing && !this.tuning?.isOpen && !this.settings.isOpen);
+      if(this.suspended)return;
       // The modal owns the screen. Keep the last 3D frame until play resumes.
       if ((this.galaxyMap?.isOpen || this.campaign?.isOpen)) return;
       const profiler = this.frameProfiler;
@@ -367,7 +405,7 @@ export class FirstPersonGame {
         this.consumeEquipmentSelection(!!control);
         let presses=this.input.consumePrimaryPresses();
         if(this.input.consume('repair') && !control && this.repairPrice()!==undefined){
-          this.player.selectEquipment('maintenance',false);
+          this.switchEquipment('maintenance', false);
           this.repairPending=true;
         }
         // Wait for the normal equip animation, then recheck the aim before striking.
@@ -395,7 +433,7 @@ export class FirstPersonGame {
           }
           observe?.({kind:'step',dt});
           const interacted=this.workshop.interactions.tryInteract(this.player.feet, aim, this.player.equipment.selectedSlot.item);
-          if (interacted && action.e==='ingredient') this.player.selectEquipment('consumable',this.input.primaryAction);
+          if (interacted && action.e==='ingredient') this.player.selectEquipment('consumable', this.input.primaryAction);
           if (interacted && action.e && handPressActions.has(action.e) && this.handView) {
             this.player.cancelPrimaryAction();
             this.handView.press(action.ePosition, this.player.camera);
@@ -416,6 +454,8 @@ export class FirstPersonGame {
         this.handView?.update(dt);
         this.heldItemMotion.update(dt, this.player.movementSpeedRatio, environment?.shiver);
         this.player.bodyView.update(dt,this.heldItemMotion.walkPhase,!busy);
+        this.player.camera.getViewMatrix();
+        this.audio.spatial.update(this.player.camera.globalPosition, this.player.camera.rotation.y);
         this.workshop.carry.item?.updateCarry?.(dt, this.player.movementSpeedRatio);
         if (profiler) profiler.add('heldItem', profiler.stamp() - started);
         started = profiler?.stamp() ?? 0;
@@ -431,6 +471,10 @@ export class FirstPersonGame {
         const trackedBefore = profiler?.worldTrackedMs ?? 0;
         started = profiler?.stamp() ?? 0;
         this.workshop.update(dt, this.player, this.time, this.player.equipment.selectedSlot.item instanceof Hammer);
+        if(this.rescuing && !this.workshop.waves.inCombat){
+          this.rescuing=false;
+          this.player.invulnerable=false;
+        }
         this.audio.setMusicMode(this.workshop.waves.inCombat && !this.defeat ? 'attack' : 'lobby');
         this.hud.showFrost(this.workshop.rooms.playerEffect?.frostOpacity ?? 0);
         if (profiler) profiler.add('world', profiler.stamp() - started - (profiler.worldTrackedMs - trackedBefore));
@@ -448,6 +492,10 @@ export class FirstPersonGame {
         else if (this.player.isDead) this.lose();
         else this.campaign?.update();
         if (profiler) profiler.add('ui', profiler.stamp() - started);
+        if(this.campaign?.isOpen){
+          profiler?.endFrame();
+          return;
+        }
       } else {
         this.player.stopMovement();
         this.heldItemMotion.update(dt, 0);
@@ -488,6 +536,8 @@ export class FirstPersonGame {
   }
 
   dispose(): void {
+    this.audio.setWorldLoopsPaused(true);
+    this.audio.spatial.clear();
     this.audio.setMusicMode('lobby');
     this.audio.setMusicDucked(true);
     this.audio.setFootsteps(false);
@@ -521,7 +571,9 @@ export class FirstPersonGame {
     this.settings.close();
     this.tuning?.hide();
     observe?.({kind:'lost'});
-    if(!this.workshop.tutorial)this.level.campaign?.end();
+    const video=this.rewarded;
+    const world=this.workshop;
+    const restore=world.tutorial ? undefined : this.level.campaign?.end(!!video && world.waves.inCombat);
     this.audio.setMusicMode('lobby');
     this.audio.play('lose');
     const completed = this.workshop.scenario.defeatCompletesLevel;
@@ -529,7 +581,24 @@ export class FirstPersonGame {
       this.level.recordCompletion?.(this.profile);
       this.saveProgress();
     }
-    this.defeat = new LevelResultScreen(completed, () => this.onResult(completed || (this.level.id==='tutorial' && !this.workshop.tutorial)), this.onMenu);
+    const rescue=restore && video ? {
+      claim:async ()=>{
+        if(!await video() || this.events.signal.aborted || !world.waves.cancelRemainingLandings())return false;
+        restore();
+        world.zombies.clearAttackers();
+        world.core.rescue();
+        this.player.health=Math.max(1,this.player.health);
+        this.rescuing=true;
+        this.player.invulnerable=true;
+        return true;
+      },
+      resume:()=>{
+        this.defeat?.dispose();
+        this.defeat=undefined;
+        void this.play(this.pausedFromTouch).catch(()=>this.settings.open());
+      }
+    } : undefined;
+    this.defeat = new LevelResultScreen(completed, () => this.onResult(completed || (this.level.id==='tutorial' && !this.workshop.tutorial)), this.onMenu,rescue);
     this.touchPlaying = false; this.syncInput();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
   }
@@ -552,6 +621,10 @@ export class FirstPersonGame {
     return (!lock || id===lock) && (id!=='cleanup' || this.workshop.canMaintain);
   }
 
+  private switchEquipment(id: EquipmentSlotId, primaryPressed = this.input.primaryAction): void {
+    if (this.player.selectEquipment(id, primaryPressed)) this.audio.play('weaponSwitch');
+  }
+
   private consumeEquipmentSelection(blocked:boolean): void {
     const commands: readonly [Parameters<InputController['consume']>[0], EquipmentSlotId][] = [
       ['selectPrimary', 'primary'], ['selectMaintenance', 'maintenance'], ['selectCleanup', 'cleanup'],
@@ -559,13 +632,13 @@ export class FirstPersonGame {
     ];
     for (const [command, id] of commands) {
       if (!this.input.consume(command) || blocked || !this.canSelect(id)) continue;
-      this.player.selectEquipment(id, this.input.primaryAction);
+      this.switchEquipment(id);
     }
   }
 
   private enforceEquipmentAvailability(): void {
     if (!this.player.equipment.selectedSlot.item.selectable ||
         this.player.equipment.selectedId === 'cleanup' && !this.workshop.canMaintain)
-      this.player.selectEquipment('primary', this.input.primaryAction);
+      this.switchEquipment('primary');
   }
 }

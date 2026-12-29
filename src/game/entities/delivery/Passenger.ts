@@ -1,6 +1,7 @@
 import { type Scene, Vector3 } from '@babylonjs/core';
 import { NavigationAgent } from '../../systems/navigation/NavigationAgent';
 import type { NavigationGrid } from '../../systems/navigation/NavigationGrid';
+import type { PlayerBlockers } from '../../systems/movement/PlayerBlockers';
 import type { ManifestItem } from '../../systems/quests/QuestSystem';
 import { DeliveryTarget } from './DeliveryTarget';
 import { AstronautVisual } from './variants/astronaut/AstronautVisual';
@@ -18,12 +19,12 @@ export class Passenger extends DeliveryTarget {
   private line?:'passengerThanks'|'passengerHelp';
   private speechLeft=0;
 
-  constructor(scene:Scene,item:ManifestItem,private readonly grid:NavigationGrid,yaw=0){
+  constructor(scene:Scene,item:ManifestItem,private readonly grid:NavigationGrid,blockers:PlayerBlockers,yaw=0){
     const snail=item.passengerStyle==='snail';
     const color=item.passengerStyle==='lime'||item.passengerStyle==='purple'?item.passengerStyle:undefined;
     const {width,height,speed}=color ? alienConfig : snail ? snailConfig : cfg;
     const visual=color ? new AlienVisual(scene,color) : new (snail ? SnailVisual : AstronautVisual)(scene,item.appearanceSeed ?? 0);
-    super(visual.mesh,item,width/2,height*(color==='lime'?alienConfig.limeHeightRatio:1));
+    super(visual.mesh,item,width/2,height*(color==='lime'?alienConfig.limeHeightRatio:1),blockers);
     this.speed=speed;
     this.visual=visual;
     this.mesh.rotation.y=yaw;

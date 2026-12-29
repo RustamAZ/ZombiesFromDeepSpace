@@ -1,5 +1,6 @@
 import { type AssetContainer, Color3, type Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core';
 import { mountLocalizedSign } from '../../shared/rendering/LocalizedSign';
+import { shipFlybyScale } from '../../shared/rendering/shipFlybyScale';
 import { dockConfig as cfg } from './config';
 
 const smooth = (v:number) => v*v*(3-2*v);
@@ -12,6 +13,8 @@ export class DeliveryDockVisual {
   private readonly shuttle: TransformNode;
   private readonly lower;
   private readonly upper;
+
+  readonly shuttlePosition = Vector3.Zero();
 
   constructor(scene: Scene, model: AssetContainer, position: Vector3, yaw: number, private readonly radius: number) {
     const root = model.meshes[0];
@@ -47,6 +50,7 @@ export class DeliveryDockVisual {
   private approach(flight:number) {
     const pass = cfg.windowPass;
     const time = flight*(pass.seconds+pass.dockingSeconds);
+    this.shuttle.scaling.setAll(shipFlybyScale(time/pass.seconds));
     const speed = pass.startMeters/pass.seconds;
     // The window is one sector clockwise from the hatch. The glTF root mirrors local X.
     const center = (this.radius+pass.clearanceMeters)*Math.SQRT1_2;
@@ -74,9 +78,13 @@ export class DeliveryDockVisual {
     this.shuttle.setEnabled(flight > 0);
     if (approaching && flight < 1) this.approach(flight);
     else {
-      this.shuttle.position.set(0,0,cfg.collar + (1-smooth(flight))*cfg.departureMeters);
+      const remaining = smooth(flight);
+      this.shuttle.scaling.setAll(shipFlybyScale(remaining));
+      this.shuttle.position.set(0,0,cfg.collar + (1-remaining)*cfg.departureMeters);
       this.shuttle.rotation.y = 0;
     }
+    // The glTF root mirrors the flight path. Keep a live world position even between renders.
+    Vector3.TransformCoordinatesToRef(this.shuttle.position, this.shuttle.parent!.getWorldMatrix(), this.shuttlePosition);
     this.ship[1].position.x = smooth(outer)*cfg.splitMeters;
     this.ship[2].position.x = -this.ship[1].position.x;
     for (const mesh of this.lower) mesh.position.y = cfg.liftMeters*smooth(inner);

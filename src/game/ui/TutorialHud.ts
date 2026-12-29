@@ -18,7 +18,7 @@ const quests:Record<TutorialStep,[string,string]>={
   unload:['Направь пылесос внутрь шлюза и выгрузи мусор.','Aim inside the airlock and empty the vacuum.'],
   close:['Отойди от проёма и дай шлюзу закрыться.','Step back and let the airlock close.'],
   eject:['А теперь смело жми кнопку «Сброс»!','Now press the Eject button!'],
-  buyAmmo:[`Монеты на припасы (+${tutorialRules.supplyCoins}). Купи ящик патронов для нашей турели.`,`Here are ${tutorialRules.supplyCoins} coins. Buy an ammo crate for our turret.`],
+  buyAmmo:[`Держи ${tutorialRules.supplyCoins} $. Купи ящик патронов для нашей турели.`,`Here's $${tutorialRules.supplyCoins}. Buy an ammo crate for our turret.`],
   takeAmmo:['Подними ящик с патронами.','Pick up the ammo crate.'],
   deliver:['Отнеси ящик к первой турели и положи рядом с ней.','Carry the crate to your first turret and set it down beside it.'],
   buyTurret:['Давай купим и установим вторую турель!','Let’s buy and install another turret!'],

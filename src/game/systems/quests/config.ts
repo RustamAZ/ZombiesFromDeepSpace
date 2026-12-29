@@ -6,10 +6,7 @@ export const barrelQuestConfig = {
 
 /** Relative weights, coins per delivery (indexed by system jumps) and HP per unit. */
 export const questConfig = {
-  // Playtest override for every profile. Disable to restore the normal intro.
-  testIncubatorFirst: true,
   // Intro sequence until the first successful incubator delivery on this profile.
-  forceFirstBarrelAmbush: true,
   incubatorIntroOffer: 2,
   signalChance: 1,
   snailChance: .5,

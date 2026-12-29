@@ -8,10 +8,17 @@ export const trashAirlockConfig={
   outerDoorSeconds:0.65,
   ejectSeconds:1.15,
   buttonInteractionRange:2.6,
-  loadInteractionRange:3.2,
-  maximumVisualCubes:28,
-  cubeSpeed:7,
-  cubeAcrossSpeed:4.2
+  loadInteractionRange:3.2
+} as const;
+
+export const airlockDebrisConfig = {
+  maxVisiblePieces:28,
+  pile:{radiusMeters:1.05, depthRatio:.76, slope:.82, dropSamples:24},
+  voxelMeters:.045,
+  speedMetersPerSecond:7,
+  maxDriftMetersPerSecond:1.75,
+  shrinkStartBeyondHatchMeters:2.5,
+  vanishBeyondHatchMeters:14
 } as const;
 
 // Dimensions in metres, in the local frame of the sector 07 wall.

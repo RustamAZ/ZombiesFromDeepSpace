@@ -1,4 +1,5 @@
-import { Mesh, PhysicsAggregate, PhysicsShapeType, Vector3 } from '@babylonjs/core';
+import { Mesh, PhysicsShapeType, Vector3 } from '@babylonjs/core';
+import { attachPhysicalBlocker } from '../../../systems/movement/physicalBlocker';
 import type { NavigationGrid } from '../../../systems/navigation/NavigationGrid';
 
 export function registerMapSolid(grid: NavigationGrid, mesh: Mesh, width: number, height: number, depth: number,
@@ -15,7 +16,7 @@ export function registerMapSolid(grid: NavigationGrid, mesh: Mesh, width: number
   };
   grid.add(solid);
   mesh.isPickable = mesh.checkCollisions = true;
-  const body=new PhysicsAggregate(mesh, octagonal ? PhysicsShapeType.CONVEX_HULL : PhysicsShapeType.BOX,
-    { mass: 0, friction: 0.65 }, mesh.getScene());
+  const body=attachPhysicalBlocker(mesh, { mass: 0, friction: 0.65 },
+    octagonal ? PhysicsShapeType.CONVEX_HULL : PhysicsShapeType.BOX);
   return ()=>{grid.remove(solid);body.dispose();};
 }

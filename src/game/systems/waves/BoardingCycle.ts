@@ -30,6 +30,10 @@ export class BoardingCycle {
   }
 
   get canSpawn(): boolean { return this.phase === 'open'; }
+  get secondsToDock() {
+    if (this.phase === 'approaching') return (1 - this.fraction) * this.flightSeconds;
+    if (this.dockingProgress === 1) return 0;
+  }
 
   prepare(wave: number, seconds: number): void {
     if (this.phase !== 'away' || this.wave === wave || seconds > config.approachSeconds) return;

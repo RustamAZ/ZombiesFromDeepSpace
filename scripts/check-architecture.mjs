@@ -30,10 +30,16 @@ function visit(file, trail) {
 }
 
 visit(path.resolve('src/main.ts'), []);
+visit(path.resolve('src/game/dev/barrelPreview.ts'), []);
+const catalog = readFileSync('CONFIG.md', 'utf8');
 for (const file of modules) {
-  if (!visited.has(file)) errors.push('Unreachable from src/main.ts: ' + label(file));
+  if (!visited.has(file)) errors.push('Unreachable from application and preview entries: ' + label(file));
+  const name = label(file);
+  if (name.startsWith('src/game/') && /config\.ts$/i.test(name) && !catalog.includes(`](${name})`)) {
+    errors.push('Missing CONFIG.md entry: ' + name);
+  }
 }
-for (const name of ['AGENTS.md', 'TASKS.md', 'docs/performance/README.md']) {
+for (const name of ['CONFIG.md', 'CONFIGS.md', 'ROOMS.md', 'AGENTS.md', 'TASKS.md', 'docs/performance/README.md']) {
   const guide = readFileSync(name, 'utf8');
   for (const [, target] of guide.matchAll(/\]\(((?![a-z]+:|#)[^()#\s]+)\)/g)) {
     if (!existsSync(path.resolve(path.dirname(name), target))) errors.push('Missing ' + name + ' target: ' + target);

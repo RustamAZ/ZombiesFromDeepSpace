@@ -1,4 +1,5 @@
-import { type AssetContainer, MeshBuilder, PhysicsAggregate, PhysicsShapeType, type Scene, Vector3 } from '@babylonjs/core';
+import { type AssetContainer, MeshBuilder, type PhysicsAggregate, type Scene, Vector3 } from '@babylonjs/core';
+import { attachPhysicalBlocker } from '../../systems/movement/physicalBlocker';
 import type { ReactorRoomLayout } from '../../levels/layout/ReactorRoomLayout';
 import type { NavigationGrid } from '../../systems/navigation/NavigationGrid';
 import { DeliveryDockVisual } from './DeliveryDockVisual';
@@ -9,6 +10,8 @@ export class DeliveryDock {
   private flight = 0;
   private approaching = false;
   dockingProgress = 0;
+  secondsToDock?: number;
+  get shuttlePosition() { return this.visual.shuttlePosition; }
   private outer = 0;
   private inner = 0;
   private readonly gate;
@@ -21,7 +24,7 @@ export class DeliveryDock {
   get open() { return this.outer === 1 && this.inner === 1; }
   get away() { return this.flight === 0; }
 
-  constructor(private readonly scene:Scene, private readonly room:ReactorRoomLayout, model:AssetContainer,
+  constructor(scene:Scene, private readonly room:ReactorRoomLayout, model:AssetContainer,
     private readonly grid:NavigationGrid) {
     this.origin = this.point(0);
     this.forward = this.point(1).subtract(this.origin);
@@ -41,7 +44,7 @@ export class DeliveryDock {
     if (closed === !!this.barrier) return;
     this.gate.isPickable = this.gate.checkCollisions = closed;
     this.barrier?.dispose();
-    this.barrier = closed ? new PhysicsAggregate(this.gate,PhysicsShapeType.BOX,{mass:0},this.scene) : undefined;
+    this.barrier = closed ? attachPhysicalBlocker(this.gate) : undefined;
     if (closed) this.grid.add(this.bounds);
     else this.grid.remove(this.bounds);
   }
@@ -56,6 +59,7 @@ export class DeliveryDock {
   }
 
   restoreDocked() {
+    this.secondsToDock = undefined;
     this.dockingProgress = 0;
     this.flight = 1;
     this.visual.pose(this.flight,this.outer,this.inner);
@@ -71,9 +75,11 @@ export class DeliveryDock {
     const duration = this.approaching ? seconds + dockingSeconds : cfg.departureSeconds;
     const step = dt/duration;
     this.dockingProgress = 0;
+    this.secondsToDock = undefined;
     if (visit && !this.ready) {
       this.flight = Math.min(1,this.flight+step);
-      this.dockingProgress = Math.max(0, 1 - (1 - this.flight) * duration / dockingSeconds);
+      this.secondsToDock = (1 - this.flight) * duration;
+      this.dockingProgress = Math.max(0, 1 - this.secondsToDock / dockingSeconds);
     } else if (visit && access) {
       // Docking enables the offer. Only an accepted delivery opens both hatches.
       this.outer = Math.min(1,this.outer+door);

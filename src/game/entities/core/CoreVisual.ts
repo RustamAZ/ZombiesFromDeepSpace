@@ -1,6 +1,6 @@
 import type { RoomVisibility } from '../../systems/rooms/RoomVisibility';
 import { type AssetContainer, Color3, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core';
-import { addStaticBlocker } from '../staticBlocker';
+import { addStaticBlocker } from '../../systems/movement/physicalBlocker';
 import { ReactorColumn } from './ReactorColumn';
 
 export class CoreVisual {
@@ -22,7 +22,7 @@ export class CoreVisual {
     base.parent=this.root; base.position.y=0.25; base.material=shell;
     const crystal=MeshBuilder.CreateBox('core-crystal',{size:1.15},scene);
     crystal.parent=this.root; crystal.position.y=1.05; crystal.rotation.y=Math.PI/4; crystal.material=glow;
-    addStaticBlocker(scene,this.root,'core-blocker',new Vector3(2.6,1.7,2.6),0.85);
+    addStaticBlocker(this.root,'core-blocker',new Vector3(2.6,1.7,2.6),0.85);
   }
 
   update(timeSeconds: number, visibility?: RoomVisibility): void {

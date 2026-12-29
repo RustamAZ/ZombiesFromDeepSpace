@@ -49,13 +49,14 @@ export class ClawMachine{
     this.z=Scalar.Clamp(this.z-z*d,cfg.back,cfg.front);
     this.pose(this.x,this.z,.38,0);
     this.noFunds=Math.max(0,this.noFunds-dt);
-    this.hud.grab(this.noFunds?'Не хватает монет':'Помести точку целиком в жёлтое кольцо');
+    this.hud.grab(this.noFunds?'Не хватает денег':'Помести точку целиком в жёлтое кольцо');
     if(!primary && !confirm)return;
-    if(this.used || !this.ctx.spend(cfg.price)){
+    const position=this.view.at('Star_Catcher',0,1.5,0);
+    if(this.used || !this.ctx.spend(cfg.price,position)){
       this.noFunds=cfg.noFundsSeconds;
       return;
     }
-    this.ctx.sound('purchase');
+    this.ctx.sound('arcadeDrop',position);
     this.used=true;
     // Lock the result on press so physics during descent cannot turn a miss into a win.
     this.target=this.pile.top(this.x,this.z);
@@ -86,6 +87,7 @@ export class ClawMachine{
       this.pose(x,z,.38+(this.bottom-.38)*ease(Math.min(t/.76,1)),Math.max(0,(t-.76)/.24));
       if(t===1){
         this.caught=this.pile.grab(x,z,this.target);
+        this.ctx.sound(this.caught?'arcadeWin':'arcadeLose',this.view.at('Star_Catcher',0,1.5,0));
         this.target=undefined;
         this.change('lift');
       }

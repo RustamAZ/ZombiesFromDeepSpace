@@ -34,7 +34,7 @@ if (!gameChunk) throw new Error('Cannot locate FirstPersonGame in the production
 const destruction = process.argv[3] === 'destruction';
 const frameDrops = process.argv[3] === 'frame-drops';
 const mobileFire = process.argv[3] === 'mobile-autofire';
-const roomTest = ['sandbox','tutorial','campaign','storage','greenhouse','cryo','canteen','flight','arcade','stress','visibility','box-drop','reactor-clearance','unstuck'].includes(process.argv[3]);
+const roomTest = ['guides','sandbox','repairs','tutorial','campaign','recovery','ship','delivery','storage','greenhouse','cryo','canteen','flight','arcade','stress','visibility','box-drop','reactor-clearance','unstuck','audio-settings','conveyor-audio','combat-audio'].includes(process.argv[3]);
 const scenarioName = roomTest || frameDrops || destruction || mobileFire ? process.argv[3] : 'scenario';
 const scenario = readFileSync(new URL(`./${scenarioName}.mjs`, import.meta.url), 'utf8');
 const seed = 427;

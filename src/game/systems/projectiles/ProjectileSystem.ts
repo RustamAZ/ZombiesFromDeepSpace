@@ -20,7 +20,7 @@ export class ProjectileSystem {
   private readonly impactContext: ProjectileImpactContext;
 
   constructor(private readonly scene: Scene, world: Omit<ProjectileImpactContext,'burst'>,
-    private readonly onImpact:()=>void = () => {},
+    private readonly onImpact:(point:Vector3)=>void = () => {},
     private readonly isEnemyHitMesh:(mesh:AbstractMesh)=>boolean = () => false) {
     this.material = new StandardMaterial('charge', scene);
     this.material.emissiveColor = Color3.FromHexString('#FFDB47');
@@ -66,7 +66,7 @@ export class ProjectileSystem {
     projectile.onImpact({mesh:hit.pickedMesh,point:hit.pickedPoint,direction:ray.direction,normal}, this.impactContext);
     observe?.({kind:'impactEnd'});
     if (projectile.config.visual === 'bubble') this.soap.pop(hit.pickedPoint, normal);
-    this.onImpact();
+    this.onImpact(hit.pickedPoint);
     return true;
   }
 

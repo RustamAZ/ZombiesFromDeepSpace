@@ -105,7 +105,7 @@ export class ArcadeRoom implements RoomModule,RoomControl {
       // Keep the horizon in sync with yaw and pitch even after the recoil roll settles.
       cam.updateUpVectorFromRotation=true;
       cam.fov=cfg.seat.fovRadians;
-      this.pilot.aim(0,0,false);
+      this.pilot.enter();
     }else{
       this.claw.enter();
     }
@@ -134,7 +134,7 @@ export class ArcadeRoom implements RoomModule,RoomControl {
     if(combat && !this.claw.moving){this.leave();return;}
     this.claw.update(dt,kind=>{
       this.leave();
-      if(kind && this.prizes.award(kind))this.ctx.sound('coin');
+      if(kind)this.prizes.award(kind);
     });
   }
   completeWave(){this.claw.completeWave();}

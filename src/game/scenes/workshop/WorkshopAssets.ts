@@ -30,7 +30,8 @@ export class WorkshopAssets {
     readonly hand?: ModelAsset, readonly vacuumHand?: ModelAsset, readonly reactorRoom?: AssetContainer,
     readonly reactorCore?: AssetContainer, readonly turretShop?: AssetContainer, readonly ammoShop?: AssetContainer, readonly ammoCrate?: AssetContainer,
     readonly trashAirlock?: AssetContainer, readonly boardingShip?: AssetContainer, readonly roomModels = new Map<string,AssetContainer>(),
-    readonly navigation?:AssetContainer, readonly delivery?:AssetContainer, readonly infoTerminal?:AssetContainer) { }
+    readonly navigation?:AssetContainer, readonly delivery?:AssetContainer, readonly infoTerminal?:AssetContainer,
+    readonly passage?:AssetContainer) { }
 
   static async load(scene: Scene, level: LevelDefinition): Promise<WorkshopAssets> {
     const roomModels = new Map<string,AssetContainer>();
@@ -75,7 +76,8 @@ export class WorkshopAssets {
       Promise.all([...models].map(async file=>roomModels.set(file,await loadRoom(file,scene)))).then(()=>roomModels),
       level.rooms.core.reactorCeiling ? loadRoom('navigation.glb?v=header1',scene) : undefined,
       level.campaign ? loadRoom('delivery.glb',scene) : undefined,
-      level.campaign ? loadRoom('info-terminal.glb',scene) : undefined
+      level.campaign ? loadRoom('info-terminal.glb',scene) : undefined,
+      level.tunnels.length || level.waveBoarding ? loadRoom('passage.glb',scene) : undefined
     ] as const);
     return new WorkshopAssets(...assets);
   }
@@ -102,6 +104,7 @@ export class WorkshopAssets {
     this.navigation?.dispose();
     this.delivery?.dispose();
     this.infoTerminal?.dispose();
+    this.passage?.dispose();
     this.turretShop?.dispose();
     this.ammoShop?.dispose();
     this.ammoCrate?.dispose();

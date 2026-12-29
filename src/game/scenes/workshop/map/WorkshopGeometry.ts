@@ -3,6 +3,7 @@ import { registerMapSolid } from './registerMapSolid';
 import { ReactorRoomView } from './ReactorRoomView';
 import { RoomLayout } from '../../../levels/layout/RoomLayout';
 import { NavigationGrid } from '../../../systems/navigation/NavigationGrid';
+import type { PlayerBlockers } from '../../../systems/movement/PlayerBlockers';
 import { cellSpacing, doorHeight, doorWidth, halfRoom, type Room } from '../../../levels/layout/workshopLayout';
 import type { LevelDefinition } from '../../../levels/LevelDefinition';
 import { CleanupButton } from '../../../entities/cleanup/CleanupButton';
@@ -17,6 +18,8 @@ import { ReactorAirlockPanel } from '../../../entities/airlock/ReactorAirlockPan
 import { AirlockDoor } from '../../../entities/airlock/AirlockDoor';
 import { WorkshopDoors } from './WorkshopDoors';
 import { ClosedDoorOcclusion } from './ClosedDoorOcclusion';
+import { PassageView } from './PassageView';
+import { reactorFixtures } from './config';
 
 const paint = {
   navy: '#223D4B', teal: '#278784', mint: '#9CDED0', white: '#F2ECCD',
@@ -28,6 +31,7 @@ type Paint = keyof typeof paint;
 export class WorkshopGeometry {
   private readonly materials = new Map<Paint, StandardMaterial>();
   private readonly trim: Mesh[] = [];
+  private readonly passages: PassageView[] = [];
   private reactorView?: ReactorRoomView;
   readonly cleanupButtons: CleanupButton[] = [];
   readonly doorOcclusion: ClosedDoorOcclusion;
@@ -38,8 +42,8 @@ export class WorkshopGeometry {
   private get level(): LevelDefinition { return this.layout.level; }
 
   constructor(private readonly scene: Scene, private readonly layout: RoomLayout,
-    private readonly grid: NavigationGrid, private readonly doors: WorkshopDoors, reactorRoom?: AssetContainer,
-    airlockModel?: AssetContainer) {
+    private readonly grid: NavigationGrid, private readonly doors: WorkshopDoors, blockers: PlayerBlockers, reactorRoom?: AssetContainer,
+    airlockModel?: AssetContainer, private readonly passageModel?: AssetContainer) {
     this.doorOcclusion = new ClosedDoorOcclusion(doors.items);
     layout.entries.forEach(([id, room], index) => {
       if (id === 'core' && layout.reactor) {
@@ -47,13 +51,14 @@ export class WorkshopGeometry {
         this.reactorView = new ReactorRoomView(scene, layout.reactor, grid, reactorRoom, !!this.level.campaign);
       } else if (!room.module) this.buildRoom(id, room, index + 1);
     });
-    if (this.level.trashAirlock) this.trashAirlock = this.buildTrashAirlock(this.level.trashAirlock, airlockModel);
+    if (this.level.trashAirlock) this.trashAirlock = this.buildTrashAirlock(this.level.trashAirlock, blockers, airlockModel);
     for (const [a, b] of this.level.tunnels) this.buildTunnel(a, b);
     this.buildBoarding();
   }
 
   extendBoarding(id:string){
     // The existing collar already spans exactly the gap between modules.
+    this.passages[this.passages.length - 1].destination = id;
     const oldDoor=this.doors.items[this.boardingDoorIndex!];
     oldDoor.accessLocked=oldDoor.damageLocked=false;
     this.removeDeck?.();
@@ -63,6 +68,14 @@ export class WorkshopGeometry {
     this.tunnelDoor(id,entry,new Vector3(0,0,1),1);
     this.buildBoarding();
     return first;
+  }
+
+  updateSignals(seconds: number, attack: boolean, locked?: string) {
+    for (const passage of this.passages) passage.update(seconds, attack, locked);
+  }
+
+  disposePassages() {
+    for (const passage of this.passages) passage.dispose();
   }
 
   private buildBoarding(){
@@ -280,20 +293,23 @@ export class WorkshopGeometry {
   private lineTunnel(a: string, b: string | undefined, start: Vector3, end: Vector3, axis: Vector3): void {
     const sin = axis.x, cos = axis.z, yaw = Math.atan2(sin, cos);
     const x = (start.x+end.x)/2, z = (start.z+end.z)/2, length = Vector3.Distance(start, end);
-    const section = (color: Paint, across: number, y: number, along: number,
-      w: number, h: number, d: number, solid = false) =>
-      this.box(color, x + sin * along + cos * across, y+start.y, z + cos * along - sin * across, w, h, d, solid, 0, color === 'floor', yaw);
-
-    section('floor', 0, -0.2, 0, doorWidth, 0.4, length, true);
-    // The imported jamb already lines the first metre of the corridor. Meet
-    // its back edge so rails and ceiling paint cannot cross the moving leaves.
+    if (!this.passageModel) throw new Error('Missing passage model');
     const near = a === 'core' ? this.reactorView?.passageDepth ?? 0 : 0;
     const far = b === 'core' ? this.reactorView?.passageDepth ?? 0 : 0;
     const linerCenter = (near-far)/2, linerLength = length-near-far;
-    section('teal', 0, doorHeight + 0.15, linerCenter, doorWidth + 0.6, 0.3, linerLength, true);
+    // The reactor frame bounds include the sill beyond the ends of the jambs.
+    const sill = reactorFixtures.passageSillOverhang;
+    this.passages.push(new PassageView(this.scene, this.passageModel, new Vector3(x,start.y,z),
+      yaw, length, Math.max(0, near-sill), Math.max(0, far-sill), b));
+    const solid = (color: Paint, across: number, y: number, along: number, w: number, h: number, d: number) => {
+      const body = this.box(color, x + sin * along + cos * across, y+start.y,
+        z + cos * along - sin * across, w, h, d, true, 0, color === 'floor', yaw);
+      body.isVisible = false;
+    };
+    solid('floor', 0, -0.2, 0, doorWidth, 0.4, length);
+    solid('teal', 0, doorHeight + 0.15, linerCenter, doorWidth + 0.6, 0.3, linerLength);
     for (const side of [-1, 1]) {
-      section('navy', side * (doorWidth / 2 + 0.15), doorHeight / 2, linerCenter, 0.3, doorHeight, linerLength, true);
-      section('mint', side * (doorWidth / 2 - 0.02), 1.12, linerCenter, 0.05, 0.11, linerLength);
+      solid('navy', side * (doorWidth / 2 + 0.15), doorHeight / 2, linerCenter, 0.3, doorHeight, linerLength);
       const end = side * length / 2;
       const room = side === -1 ? a : b;
       if (room && (!this.level.singleTunnelDoor || side === -1)) {
@@ -301,11 +317,6 @@ export class WorkshopGeometry {
         this.tunnelDoor(room,position,axis,side);
       }
     }
-    for (const along of [-1.4, 0, 1.4]) {
-      if ((near && along-.11 < -length/2+near) || (far && along+.11 > length/2-far)) continue;
-      section('white', 0, doorHeight - 0.06, along, 1.65, 0.12, 0.22);
-    }
-    this.mergeTrim();
   }
 
   private tunnelDoor(room:string,position:Vector3,axis:Vector3,side:number){
@@ -324,7 +335,7 @@ export class WorkshopGeometry {
     if (!skin?.inspectionWindow) this.doorOcclusion.add(slot, position, yaw, halfWidth);
   }
 
-  private buildTrashAirlock(definition: NonNullable<LevelDefinition['trashAirlock']>, model?: AssetContainer): TrashAirlock {
+  private buildTrashAirlock(definition: NonNullable<LevelDefinition['trashAirlock']>, blockers: PlayerBlockers, model?: AssetContainer): TrashAirlock {
     const room = this.level.rooms[definition.roomId];
     if (!room) throw new Error(`Unknown trash airlock room: ${definition.roomId}`);
     const anchor = definition.side === 'reactor-bay' ? this.layout.reactor!.airlock : {
@@ -338,7 +349,7 @@ export class WorkshopGeometry {
       const panel = new ReactorAirlockPanel(model, this.layout.reactor!.center);
       const center = wallCenter.add(across.scale(reactorAirlockConfig.across));
       this.reactorChamberColliders(center, outward, across, yaw);
-      const door = new AirlockDoor(this.scene, center, yaw, reactorAirlockConfig.openingWidth,
+      const door = new AirlockDoor(this.scene, center, yaw, reactorAirlockConfig.openingWidth, blockers,
         p => panel.setInnerProgress(p), panel.doorTarget, reactorAirlockConfig);
       return new TrashAirlock(door, new TrashAirlockVisual(this.scene, center, outward, across, panel,
         reactorAirlockConfig.width, reactorAirlockConfig.floor, panel.chamberTarget));
@@ -362,7 +373,7 @@ export class WorkshopGeometry {
     this.box('teal', outer.x, 4.2, outer.z, trashAirlockConfig.innerDoorWidth, 2.4, 0.35, true, 0, false, yaw);
     // The visible outer leaves animate, while this transparent closed-door collision keeps space inaccessible.
     this.box('glass', outer.x, 1.5, outer.z, trashAirlockConfig.innerDoorWidth, 3, 0.18, true, 0, false, yaw);
-    const innerDoor = new AirlockDoor(this.scene, wallCenter.clone(), yaw, trashAirlockConfig.innerDoorWidth);
+    const innerDoor = new AirlockDoor(this.scene, wallCenter.clone(), yaw, trashAirlockConfig.innerDoorWidth, blockers);
     this.mergeTrim();
     return new TrashAirlock(innerDoor,
       new TrashAirlockVisual(this.scene, wallCenter, outward, across,

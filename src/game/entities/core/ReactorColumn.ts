@@ -1,7 +1,7 @@
 import type { AbstractMesh, AnimationGroup, AssetContainer, TransformNode } from '@babylonjs/core';
 import { Vector3 } from '@babylonjs/core';
 import type { RoomVisibility } from '../../systems/rooms/RoomVisibility';
-import { addStaticBlocker } from '../staticBlocker';
+import { addStaticBlocker } from '../../systems/movement/physicalBlocker';
 import { reactorBaseWidth, coreTargetConfig } from './config';
 
 /** The room has one core. WorkshopAssets owns its GLB and the embedded idle clip. */
@@ -23,7 +23,7 @@ export class ReactorColumn {
     crystal.computeWorldMatrix(true);
     idle.start(true);
     idle.pause();
-    addStaticBlocker(root.getScene(), root, 'core-blocker', new Vector3(reactorBaseWidth, coreTargetConfig.blockerHeightMeters, reactorBaseWidth), coreTargetConfig.blockerHeightMeters / 2);
+    addStaticBlocker(root, 'core-blocker', new Vector3(reactorBaseWidth, coreTargetConfig.blockerHeightMeters, reactorBaseWidth), coreTargetConfig.blockerHeightMeters / 2);
   }
 
   update(timeSeconds: number, visibility?: RoomVisibility): void {

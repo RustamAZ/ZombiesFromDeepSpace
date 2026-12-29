@@ -1,28 +1,38 @@
 import { Color3, Mesh, MeshBuilder, type Ray, Scene, StandardMaterial, Vector3 } from '@babylonjs/core';
 import type { SlidingDoorState } from '../doors/SlidingDoor';
+import type { PlayerBlockers } from '../../systems/movement/PlayerBlockers';
 import { airlockDoorConfig as config } from './config';
 
 export class AirlockDoor {
   readonly config=config;
   private readonly panels:Mesh[]=[];
   private readonly closed:Vector3[]=[];
-  private readonly blockers:{position:Vector3;radius:number}[];
+  private readonly liftPoints:Vector3[]=[];
+  private readonly detachBlockers:(()=>void)[]=[];
   readonly interactionTarget:Vector3;
   private stateValue:SlidingDoorState='closed';
   private progress=0;
   private locked=false;
 
   constructor(scene:Scene,readonly position:Vector3,readonly yaw:number,private readonly width:number,
+    blockers:PlayerBlockers,
     private readonly lift?:(progress:number)=>void,target?:Vector3,
     private readonly opening:{floor:number;height:number}={floor:0,height:config.heightMeters}) {
     const axis=new Vector3(Math.cos(yaw),0,-Math.sin(yaw));
     this.interactionTarget=target ?? position.add(new Vector3(0,config.heightMeters/2,0));
-    const count=Math.ceil(width/(2*config.blockerRadiusMeters));
-    const spacing=width/count;
-    this.blockers=Array.from({length:count},(_,i)=>({
-      position:position.add(axis.scale((i+.5)*spacing-width/2)),radius:spacing/2
-    }));
-    if(lift) return;
+    if(lift) {
+      const count=Math.ceil(width/(2*config.blockerRadiusMeters));
+      const spacing=width/count;
+      for(let i=0;i<count;i++){
+        const point=position.add(axis.scale((i+.5)*spacing-width/2));
+        this.liftPoints.push(point);
+        this.detachBlockers.push(blockers.attach({
+          position:point, radius:spacing/2, height:opening.height, bottomOffset:opening.floor,
+          active:()=>this.progress<config.liftClearFraction
+        }));
+      }
+      return;
+    }
     const halfWidth=width/2;
     const create=(name:string,offset:number)=>{
       const panel=MeshBuilder.CreateBox(name,{width:halfWidth,height:config.heightMeters,depth:config.depthMeters},scene);
@@ -30,6 +40,10 @@ export class AirlockDoor {
       const material=new StandardMaterial(`${name}-material`,scene);
       material.diffuseColor=Color3.FromHexString('#D85840'); material.specularColor=Color3.Black();
       panel.material=material; panel.isPickable=true; panel.checkCollisions=false;
+      this.detachBlockers.push(blockers.attach({
+        position:panel.position, radius:config.blockerRadiusMeters, height:config.heightMeters, bottomOffset:-config.heightMeters/2,
+        active:()=>this.stateValue==='closed' || this.stateValue==='closing'
+      }));
       return panel;
     };
     this.panels=[create('airlock-inner-left',-width/4),create('airlock-inner-right',width/4)];
@@ -37,11 +51,6 @@ export class AirlockDoor {
   }
   get state():SlidingDoorState { return this.stateValue; }
   get isLocked():boolean { return this.locked; }
-  get movementBlockers():readonly {position:Vector3;radius:number}[] {
-    if(this.lift) return this.progress>=config.liftClearFraction ? [] : this.blockers;
-    if(this.stateValue==='open' || this.stateValue==='opening') return [];
-    return this.panels.map(panel=>({position:panel.position,radius:config.blockerRadiusMeters}));
-  }
   inRange(point:Vector3):boolean {
     return Vector3.DistanceSquared(point,this.position)<=this.config.interactionRange**2;
   }
@@ -67,7 +76,7 @@ export class AirlockDoor {
       this.updatePanels();
       if(this.progress===1) this.stateValue='open';
     } else if(this.stateValue==='closing') {
-      if(this.lift ? this.blockers.some(b=>occupied(b.position)) : occupied(this.position)) {
+      if(this.lift ? this.liftPoints.some(occupied) : occupied(this.position)) {
         this.stateValue='opening'; return;
       }
       this.progress=Math.max(0,this.progress-dt/this.config.slideDurationSeconds);
@@ -81,7 +90,10 @@ export class AirlockDoor {
   }
   close():void { if(this.stateValue!=='closed') this.stateValue='closing'; }
   setLocked(locked:boolean):void { this.locked=locked; if(locked) this.close(); }
-  dispose():void { for(const panel of this.panels) panel.dispose(false,true); }
+  dispose():void {
+    for(const detach of this.detachBlockers) detach();
+    for(const panel of this.panels) panel.dispose(false,true);
+  }
 
   private updatePanels():void {
     if(this.lift) { this.lift(this.progress); return; }

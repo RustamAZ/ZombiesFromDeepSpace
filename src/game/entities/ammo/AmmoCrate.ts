@@ -1,6 +1,8 @@
 import { observe } from '../../shared/combatProbe';
-import { type AssetContainer, PhysicsAggregate, PhysicsShapeType, Quaternion, type Scene, type TransformNode, Vector3 } from '@babylonjs/core';
+import { type AssetContainer, type PhysicsAggregate, Quaternion, type Scene, type TransformNode, Vector3 } from '@babylonjs/core';
+import { attachPhysicalBlocker } from '../../systems/movement/physicalBlocker';
 import type { CarryItem } from '../carry/CarrySlot';
+import { onFirstFloorContact } from '../../systems/interaction/onFirstFloorContact';
 import { AmmoCrateVisual } from './AmmoCrateVisual';
 import { ammoCrateConfig, ammoCratePhysics, type AmmoCrateConfig } from './config';
 
@@ -28,13 +30,16 @@ export class AmmoCrate implements CarryItem {
     observe?.({kind:'crate',crate:this,action:'taken'});
   }
 
-  place(floor: Vector3, yaw = 0): void {
-    this.placeBody(floor.add(new Vector3(0, this.config.height / 2, 0)), yaw);
+  place(floor: Vector3, yaw = 0) {
+    const { body } = this.placeBody(floor.add(new Vector3(0, this.config.height / 2, 0)), yaw);
     observe?.({kind:'crate',crate:this,action:'placed'});
+    return body;
   }
 
-  eject(outlet: Vector3, forward: Vector3): void {
-    this.placeBody(outlet, Math.atan2(forward.x, forward.z)).body.setLinearVelocity(forward.scale(ammoCratePhysics.ejectionSpeed));
+  eject(outlet: Vector3, forward: Vector3, onLanded: (point: Vector3) => void): void {
+    const { body } = this.placeBody(outlet, Math.atan2(forward.x, forward.z));
+    onFirstFloorContact(body, onLanded);
+    body.setLinearVelocity(forward.scale(ammoCratePhysics.ejectionSpeed));
     observe?.({kind:'crate',crate:this,action:'dispensed'});
   }
 
@@ -44,8 +49,7 @@ export class AmmoCrate implements CarryItem {
     const root = this.visual.root;
     root.position.copyFrom(center);
     Quaternion.FromEulerAnglesToRef(0, yaw, 0, root.rotationQuaternion!);
-    root.computeWorldMatrix(true);
-    this.aggregate = new PhysicsAggregate(root, PhysicsShapeType.BOX, ammoCratePhysics, root.getScene());
+    this.aggregate = attachPhysicalBlocker(root, ammoCratePhysics);
     return this.aggregate;
   }
 

@@ -6,8 +6,8 @@ import { CargoCrate } from '../../entities/delivery/CargoCrate';
 import { Passenger } from '../../entities/delivery/Passenger';
 import { ShipPet } from '../../entities/pets/ShipPet';
 import { petConfig } from '../../entities/pets/config';
-import { playerConfig } from '../../entities/player/config';
-import { parcelConfig as box, passengerConfig as npc } from '../../entities/delivery/config';
+import type { PlayerBlockers } from '../movement/PlayerBlockers';
+import { incubatorConfig, parcelConfig as box, passengerConfig as npc } from '../../entities/delivery/config';
 import type { RoomVisibility } from '../rooms/RoomVisibility';
 import { DeliveryDock } from '../../entities/deliveryDock/DeliveryDock';
 import { dockConfig as port } from '../../entities/deliveryDock/config';
@@ -45,19 +45,6 @@ export class DeliveryWorld {
   private transferred=0;
   get transferCount(){return this.transferred;}
 
-  appendMovementBlockers(blockers: { position: Vector3; radius: number }[], playerFeet: Vector3) {
-    for (const unit of this.targets) {
-      if (unit instanceof Passenger || unit.item.incubator) this.addBlocker(unit, playerFeet, blockers);
-    }
-    for (const crate of this.keepsakes) this.addBlocker(crate, playerFeet, blockers);
-  }
-
-  private addBlocker(unit: Passenger | CargoCrate, playerFeet: Vector3, blockers: { position: Vector3; radius: number }[]) {
-    if (!unit.isAlive || unit.item.held) return;
-    if (playerFeet.y >= unit.feet.y + unit.visibilityHeight || playerFeet.y + playerConfig.bodyHeight <= unit.feet.y) return;
-    blockers.push(unit.movementBlocker);
-  }
-
   get passengerSpeech(){
     const speaker=this.passenger;
     const line=speaker?.speech;
@@ -65,38 +52,28 @@ export class DeliveryWorld {
   }
   requestOffer=false;
   checkpointNeeded=false;
+  pendingBonus=0;
 
   constructor(private readonly scene:Scene, private readonly layout:RoomLayout,
     private readonly doors:readonly SlidingDoor[], model:AssetContainer,
     private readonly grid:NavigationGrid, private readonly carry:CarrySlot, private readonly aiming:Aiming,
     private readonly wallet:RunProfile, private readonly quests:QuestSystem,
     private readonly spawn:SpawnAmbusher, private readonly canAmbush:(player:Vector3)=>boolean,
-    private readonly visibility?:RoomVisibility) {
+    private readonly blockers:PlayerBlockers, private readonly visibility?:RoomVisibility) {
     this.dock=new DeliveryDock(scene,layout.reactor!,model,grid);
     for(const item of quests.state.incubators ?? []){
-      const crate=new CargoCrate(scene,item,this.dock.yaw);
-      this.keepIncubator(crate);
-      if(item.held)this.carry.take(crate);
+      const crate=new CargoCrate(scene,item,this.dock.yaw,blockers);
+      this.keepsakes.push(crate);
+      if(item.held)this.carry.take(crate,'restore');
     }
     if(quests.state.pet)this.createPet(quests.state.pet);
     if(quests.needsShuttle)this.dock.restoreDocked();
     this.sync();
   }
 
-  private keepIncubator(crate:CargoCrate){
-    crate.startIncubation();
-    this.keepsakes.push(crate);
-  }
-
-  private activateOnBoard(crate:CargoCrate){
-    if(this.quests.canHatchOnBoard(crate.item) && this.dock.depth(crate.feet)<-port.playerClearance)
-      crate.startIncubation();
-  }
-
   private createPet(state:PetState){
     const pet=this.pet=new ShipPet(this.scene,state,this.grid);
-    this.petPatrol=new PassengerPatrol(pet,this.dock,this.layout,this.doors,pet.grid,
-      {pauseSeconds:petConfig.pauseSeconds,roamCore:true});
+    this.petPatrol=new PassengerPatrol(pet,this.dock,this.layout,this.doors,pet.grid,petConfig.pauseSeconds);
     return pet;
   }
 
@@ -118,7 +95,7 @@ export class DeliveryWorld {
       this.transferred=0;
       if(!this.targets.length)for(const [i,item] of job.items.entries()){
         if(job.kind==='passenger' || (job.kind==='alien' && i===0)){
-          this.passenger=new Passenger(this.scene,item,this.grid,this.dock.yaw+Math.PI);
+          this.passenger=new Passenger(this.scene,item,this.grid,this.blockers,this.dock.yaw+Math.PI);
           this.patrol=new PassengerPatrol(this.passenger,this.dock,this.layout,this.doors,this.grid);
           this.targets.push(this.passenger);
         }else{
@@ -128,16 +105,15 @@ export class DeliveryWorld {
             if(oldSlot.equalsWithEpsilon(Vector3.FromArray(item.point),.001))
               this.loadingPoint(job,i).toArray(item.point);
           }
-          const parcel=new CargoCrate(this.scene,item,this.dock.yaw);
+          const parcel=new CargoCrate(this.scene,item,this.dock.yaw,this.blockers);
           this.targets.push(parcel);
-          if(item.incubator)this.activateOnBoard(parcel);
-          if(item.held)this.carry.take(parcel);
+          if(item.held)this.carry.take(parcel,'restore');
         }
       }
       this.lastHealth=this.totalHealth();
       if(job.phase==='transit' && this.phase==='boarding')this.passenger?.boarded();
       if(job.phase==='unloading')this.tell('Встречающий челнок на подходе!','Receiving shuttle approaching!');
-      if(job.phase==='boarding')this.passenger?.moveTo(this.dock.point(-npc.patrol[0][0]));
+      if(job.phase==='boarding')this.passenger?.moveTo(this.dock.point(-npc.dockInsetMeters));
       if(job.phase==='unloading')this.patrol?.travelTo(this.dock.point(port.loadingDepth));
     }
     this.phase=job?.phase;
@@ -204,11 +180,8 @@ export class DeliveryWorld {
     if(parcel && this.aimingAtEgg(parcel,aim)){
       const state=this.quests.hatch(parcel.item);
       if(!state)return false;
-      const active=this.targets.indexOf(parcel);
-      if(active>=0){
-        this.targets.splice(active,1);
-        this.lastHealth=this.totalHealth();
-      }else this.keepsakes.splice(this.keepsakes.indexOf(parcel),1);
+      this.keepsakes.splice(this.keepsakes.indexOf(parcel),1);
+      parcel.stopBlockingPlayer();
       this.createPet(state).emerge(parcel,aim.origin);
       this.checkpointNeeded=true;
       return true;
@@ -234,10 +207,7 @@ export class DeliveryWorld {
     if(!drop)return false;
     this.carry.release();
     item.place(drop.floor,drop.yaw);
-    if(item.item.incubator){
-      this.activateOnBoard(item);
-      this.checkpointNeeded=true;
-    }
+    if(item.item.incubator)this.checkpointNeeded=true;
     return true;
   }
 
@@ -253,10 +223,6 @@ export class DeliveryWorld {
     if(job?.phase!==this.phase)this.sync();
     if(this.carry.item instanceof CargoCrate)this.carry.item.carriedAt(player);
     for(const crate of this.keepsakes)crate.updateIncubator(dt);
-    if(job?.kind==='alien'){
-      const crate=this.targets[1];
-      if(crate instanceof CargoCrate)crate.updateIncubator(dt);
-    }
     if(this.pet && this.petPatrol){
       const running=!this.pet.hatching && this.petPatrol.update(dt,combat,false);
       this.pet.update(dt,running,this.visibility?.visible(this.pet.feet,petConfig.bird.top) ?? true);
@@ -333,7 +299,7 @@ export class DeliveryWorld {
       // Keep the live mesh and any active hand binding, but remove it from enemy targeting.
       const crate=this.targets.find((t):t is CargoCrate=>t instanceof CargoCrate && !!t.item.incubator)!;
       this.targets.splice(this.targets.indexOf(crate),1);
-      this.keepIncubator(crate);
+      this.keepsakes.push(crate);
     }
     this.sync();
     if(reward!==undefined)this.pay(reward,leaveCase);
@@ -342,9 +308,13 @@ export class DeliveryWorld {
 
   private pay(reward:number,forgottenCase=false){
     this.wallet.addCoins(reward);
-    if(forgottenCase)return this.tell('Кажется, предыдущий инопланетянин забыл свою посылку. Интересно, что там?',
-      'Looks like our alien passenger left a package behind. I wonder what’s inside?');
-    this.tell('Доставка выполнена! +'+reward+' монет.','Delivery complete! +'+reward+' coins.');
+    this.pendingBonus=reward;
+    if(forgottenCase){
+      const hours=incubatorConfig.incubationMs/3_600_000;
+      return this.tell(`Кажется, пришелец забыл свою посылку! Через ${hours} ч узнаем, кто внутри.`,
+        `Our alien passenger left a package! In ${hours} hours we’ll find out who’s inside.`);
+    }
+    this.tell('Доставка выполнена! +'+reward+' $','Delivery complete! +$'+reward);
   }
 
   hint(combat:boolean){

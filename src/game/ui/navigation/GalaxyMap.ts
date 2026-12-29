@@ -49,7 +49,8 @@ export class GalaxyMap {
   private confirming=false;
   private readonly confirmation=new CampaignDialogs();
 
-  constructor(private readonly travel:GalaxyTravel,private readonly resume:()=>void,private readonly actions?:CampaignActions) {
+  constructor(private readonly travel:GalaxyTravel,private readonly resume:()=>void,private readonly actions?:CampaignActions,
+    private readonly onPlanetJump?:()=>void) {
     this.selected=travel.current;
     this.dialog.className='galaxy-map';
     this.dialog.setAttribute('aria-labelledby','nav-title');
@@ -357,6 +358,7 @@ export class GalaxyMap {
     chart.append(marker);
     this.dialog.querySelector('.nav-jump')!.textContent=this.t.travel;
     this.flight=marker.animate([position(from),position(to)],{duration:260,easing:'ease-in-out',fill:'forwards'});
+    if(to.kind==='planet')this.onPlanetJump?.();
     this.flight.onfinish=()=>{
       marker.remove();
       this.transitionTo(to,abandonConfirmed);
