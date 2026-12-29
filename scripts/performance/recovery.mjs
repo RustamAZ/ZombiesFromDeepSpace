@@ -129,6 +129,7 @@ export async function runScenario(gameModule){
     run.recovery.scrap=[];
     game.campaign.update();
     check(!w.recovery && w.rooms.grid.hasRoomCapacity(kind),'Usable '+kind);
+    await new Promise(requestAnimationFrame);
     click('.run-panel[open] .go');
     if(kind==='greenhouse'){
       checkDockedGarden(w);

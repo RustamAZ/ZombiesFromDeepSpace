@@ -72,9 +72,24 @@ export class RecoveryWorld {
       // Older saves put each group in a tight cross. Keep its area and collected count.
       const restored:Point3[]=[];
       for(const point of s.scrap ?? []){
-        if(!this.crowded(restored,point[0],point[2]) || this.scatter(new Vector3(...point),restored,1))
-          restored.push(point);
-        else this.checkpointNeeded=true;
+        if(this.crowded(restored,point[0],point[2])){
+          const origin=new Vector3(...point);
+          // An old pile can straddle a fixture. A path starting inside the
+          // fixture always fails, so scatter from a nearby clear chip instead.
+          if(!this.grid.passable(origin,origin)){
+            const neighbor=s.scrap?.find(([x,y,z])=>{
+              if(Math.hypot(x-origin.x,z-origin.z)>cfg.pileSpreadMeters)return false;
+              const p=new Vector3(x,y,z);
+              return this.grid.passable(p,p);
+            });
+            if(neighbor)origin.set(...neighbor);
+          }
+          if(!this.scatter(origin,restored,1)){
+            this.checkpointNeeded=true;
+            continue;
+          }
+        }
+        restored.push(point);
       }
       s.scrap=restored;
       this.residents=s.residents.map(r=>this.zombies.spawnResident(new Vector3(...r.position),r.hp));

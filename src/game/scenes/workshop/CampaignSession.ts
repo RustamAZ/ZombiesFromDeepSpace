@@ -10,7 +10,8 @@ import { CampaignDialogs } from '../../ui/navigation/CampaignDialogs';
 export class CampaignSession implements CampaignActions {
   private readonly dialogs=new CampaignDialogs();
   private initialized=false;
-  get isOpen(){return this.dialogs.isOpen;}
+  private unlockFrame?:number;
+  get isOpen(){return this.unlockFrame!==undefined || this.dialogs.isOpen;}
   constructor(readonly campaign:Campaign,private readonly world:Workshop,
     private readonly player:PlayerCharacter,private readonly saveProfile:()=>void,
     private readonly pause:()=>void,private readonly resume:()=>void,private readonly reload:(refit?:boolean)=>void,
@@ -101,13 +102,18 @@ export class CampaignSession implements CampaignActions {
       } finally {busy=false;}
     };
   }
+  private showUnlock(kind:RoomKind){
+    // Stop firing and release pointer lock before moving focus to the guide.
+    // Keep the session paused across the frame boundary, including pointerlockchange.
+    this.unlockFrame=requestAnimationFrame(()=>{
+      this.unlockFrame=undefined;
+      if(!this.dialogs.moduleInfo(kind,true,this.resume))this.resume();
+    });
+    this.pause();
+  }
   update(){
     if(this.player.isDead || this.world.core.isDestroyed || this.isOpen)return;
     const {info,recovery}=this.world;
-    if(recovery?.checkpointNeeded){
-      recovery.checkpointNeeded=false;
-      this.save();
-    }
     if(recovery?.complete){
       const kind=this.campaign.finishRecovery();
       if(kind){
@@ -115,9 +121,14 @@ export class CampaignSession implements CampaignActions {
         this.world.defenses.buildStartingTurrets(kind);
         this.save();
         this.saveProfile();
-        if(this.dialogs.moduleInfo(kind,true,this.resume))this.pause();
+        this.showUnlock(kind);
         return;
       }
+    }
+    // The final kill already saved the unlocked ship above.
+    if(recovery?.checkpointNeeded){
+      recovery.checkpointNeeded=false;
+      this.save();
     }
     if(info?.requested){
       const kind=info.requested;
@@ -174,6 +185,8 @@ export class CampaignSession implements CampaignActions {
     this.pause();
   }
   dispose(){
+    if(this.unlockFrame!==undefined)cancelAnimationFrame(this.unlockFrame);
+    this.unlockFrame=undefined;
     this.save();
     this.initialized=false;
     this.dialogs.dispose();

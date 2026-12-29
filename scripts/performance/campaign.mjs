@@ -256,6 +256,7 @@ export async function runScenario(gameModule) {
   for(let i=0;i<10;i++)step();
   eject(next);
   step();
+  await new Promise(requestAnimationFrame);
   check(!save().recovery && next.profile.unlockedModules.includes(state.kind) && document.querySelector('.guide-tips'),'Unlocked after eject');
   click('.run-panel[open] .go');
   for(const {kind,target} of world.info.panels){
